@@ -5,8 +5,8 @@ mod start;
 use std::mem;
 
 use forb_core::{
-    ArgumentProblem, FoundJava, GameSettings, GameSwitch, Opinions, StartIn, can_sandbox,
-    can_show_on_discord, total_memory_mb,
+    ArgumentProblem, FoundJava, GameSettings, GameSwitch, InstanceId, Opinions, StartIn,
+    can_sandbox, can_show_on_discord, total_memory_mb,
 };
 use gpui_kit::{
     component::{
@@ -52,6 +52,8 @@ pub(crate) struct SettingsForm {
     place_kind: PlaceKind,
     /// The Javas on this computer, or `None` until they were found.
     javas: Option<Vec<FoundJava>>,
+    /// Whose settings these are, or `None` for every instance.
+    instance: Option<InstanceId>,
     /// What Forb chose for the instance.
     opinions: Option<Opinions>,
     /// The version of the installed KosmicKrisp, if the instance can use it.
@@ -141,6 +143,7 @@ impl SettingsForm {
             place,
             place_kind,
             javas: None,
+            instance: None,
             opinions: None,
             kosmickrisp: None,
             sections,

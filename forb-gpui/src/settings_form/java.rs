@@ -50,11 +50,12 @@ impl SettingsForm {
         }
         let everywhere = self.global.as_ref().and_then(|it| it.java.clone());
         let java = self.settings.java.clone().or(everywhere);
-        let forb = Store::forb(cx);
+        let (forb, id) = (Store::forb(cx), self.instance.clone());
         let timer = cx.background_executor().timer(CHECK_DELAY);
         let check = cx.background_spawn(async move {
             timer.await;
-            forb.check_java_arguments(arguments, java.as_ref()).await
+            forb.check_java_arguments(arguments, java.as_ref(), id.as_ref())
+                .await
         });
         self.checking_arguments = cx.spawn(async move |this, cx| {
             // Without an answer, there's nothing to warn about.
@@ -103,6 +104,8 @@ impl SettingsForm {
         version_id: &str,
         cx: &mut Context<Self>,
     ) {
+        self.instance = Some(id.clone());
+        self.check_arguments(cx);
         let (forb, id) = (Store::forb(cx), id.clone());
         let version_id = version_id.to_owned();
         let found = async move {
@@ -241,6 +244,7 @@ impl SettingsForm {
                     },
                 };
                 if !this.lacks_java() {
+                    this.check_arguments(cx);
                     this.changed(cx);
                 }
                 cx.notify();
@@ -310,6 +314,7 @@ impl SettingsForm {
 
     fn use_java(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         self.settings.java = Some(JavaChoice::Own(path));
+        self.check_arguments(cx);
         self.changed(cx);
     }
 

@@ -31,7 +31,7 @@ use crate::{
         models::{AssetObjects, JavaVersion, LoggingKind, Platform, VersionJson},
         new_macs,
     },
-    opinions::preferred_java,
+    opinions::java_to_download,
     platform::Platforms,
     server::RunningServers,
     settings,
@@ -223,10 +223,7 @@ impl Forb {
         if let Some(java) = self.own_java(wanted, settings).await? {
             return Ok((ChosenJava::Own(java), Vec::new()));
         }
-        let (wanted, vendor) = match settings.java {
-            Some(JavaChoice::From(vendor)) => (wanted.clone(), vendor),
-            _ => (preferred_java(wanted, loader), JavaVendor::Mojang),
-        };
+        let (wanted, vendor) = java_to_download(wanted, loader, settings.java.as_ref());
         let (java, files) = self.find_java(&wanted, vendor, Platform::current()).await?;
         Ok((ChosenJava::Downloaded(java), files))
     }

@@ -8,7 +8,9 @@ use std::{
 use tracing::debug;
 
 use super::{check::run, found::in_folder};
-use crate::{Forb, ForbResult, JavaChoice, system::total_memory_mb};
+use crate::{
+    Forb, ForbResult, InstanceId, JavaChoice, opinions::java_to_download, system::total_memory_mb,
+};
 
 /// What's wrong with an argument.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -143,6 +145,12 @@ fn ask(java: &Path, arguments: &[&str]) -> Vec<(String, bool)> {
     warnings.map(|(_, it)| (it.to_owned(), false)).collect()
 }
 
+/// Whether Forb downloads Java `major_version` for a game that wants `wanted`.
+fn can_stand_in(major_version: u32, wanted: u32) -> bool {
+    // Not everyone offers Java 16.
+    major_version == wanted || (wanted == 16 && major_version == 17)
+}
+
 /// The `java` programs that Forb downloaded, blocking.
 fn downloaded(folder: &Path) -> Vec<PathBuf> {
     let folders = |path: &Path| {
@@ -158,15 +166,31 @@ fn downloaded(folder: &Path) -> Vec<PathBuf> {
 }
 
 impl Forb {
-    /// Looks for mistakes in Java's arguments with `java`, or with every Java that Forb
-    /// downloaded.
+    /// Looks for mistakes in Java's arguments with `java`, or with the downloaded ones that the
+    /// instance `id` can run on, or all without an instance.
     pub async fn check_java_arguments(
         &self,
         arguments: Vec<String>,
         java: Option<&JavaChoice>,
+        id: Option<&InstanceId>,
     ) -> ForbResult<Vec<ArgumentProblem>> {
         let own = match java {
             Some(JavaChoice::Own(path)) => Some(path.clone()),
+            _ => None,
+        };
+        let mut problems = obvious(&arguments, total_memory_mb());
+        let tried: Vec<String> = safe(&arguments).into_iter().map(str::to_owned).collect();
+        if tried.is_empty() {
+            return Ok(problems);
+        }
+        let wanted = match id {
+            Some(id) if own.is_none() => match self.wanted_java(id, java).await {
+                Ok(major_version) => Some(major_version),
+                Err(error) => {
+                    debug!("can't tell which Java '{id}' runs on: {error}");
+                    return Ok(problems);
+                }
+            },
             _ => None,
         };
         let folder = self.inner.dir.java();
@@ -176,19 +200,35 @@ impl Forb {
             None => downloaded(&folder),
         })
         .await;
+        problems.extend(self.ask_javas(javas, wanted, tried).await);
+        Ok(problems)
+    }
 
-        let mut problems = obvious(&arguments, total_memory_mb());
-        let tried: Vec<String> = safe(&arguments).into_iter().map(str::to_owned).collect();
-        if tried.is_empty() {
-            return Ok(problems);
-        }
+    /// The major version of the Java that Forb downloads for the instance `id`.
+    async fn wanted_java(&self, id: &InstanceId, choice: Option<&JavaChoice>) -> ForbResult<u32> {
+        let instance = self.find_instance(id).await?;
+        let version = self.version_json(&instance.version_id).await?;
+        let loader = instance.loader.as_ref();
+        let (java, _) = java_to_download(&version.java_version, loader, choice);
+        Ok(java.major_version)
+    }
+
+    /// Tries the arguments with one Java of each version, or only with what fits `wanted`.
+    async fn ask_javas(
+        &self,
+        javas: Vec<PathBuf>,
+        wanted: Option<u32>,
+        tried: Vec<String>,
+    ) -> Vec<ArgumentProblem> {
+        let mut problems = Vec::new();
         let mut seen = Vec::new();
         for path in javas {
             let Ok(java) = self.look_at_java(&path).await else {
                 // A broken one gets repaired before the next game.
                 continue;
             };
-            if seen.contains(&java.major_version) {
+            let is_used = wanted.is_none_or(|it| can_stand_in(java.major_version, it));
+            if !is_used || seen.contains(&java.major_version) {
                 continue;
             }
             seen.push(java.major_version);
@@ -205,7 +245,7 @@ impl Forb {
                 });
             }
         }
-        Ok(problems)
+        problems
     }
 }
 
@@ -238,6 +278,40 @@ mod test_arguments {
         assert_eq!(most_memory_mb("-Xmx512m"), Some(512));
         assert_eq!(most_memory_mb("-Xmx1073741824"), Some(1024));
         assert_eq!(most_memory_mb("-Xmxabc"), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_asks_the_java_that_an_instance_runs_on() {
+        use std::{fs, os::unix::fs::PermissionsExt};
+
+        use futures::executor::block_on;
+
+        let (root, forb) = crate::testing::forb();
+        let java = |version: &str| {
+            let path = root.path().join(version);
+            let script = format!(
+                "#!/bin/sh\ncase \"$1\" in -XX*) echo Unrecognized >&2; exit 1;; esac\n\
+                 echo '    java.version = {version}' >&2\necho '    os.arch = aarch64' >&2\n"
+            );
+            fs::write(&path, script).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+            path
+        };
+        let javas = [java("1.8.0_402"), java("17.0.1"), java("25.0.5")];
+        let asked = |wanted| {
+            let tried = arguments("-XX:+UseZGC");
+            let problems = block_on(forb.ask_javas(javas.to_vec(), wanted, tried));
+            let versions = problems.into_iter().map(|it| match it {
+                ArgumentProblem::FromJava { major_version, .. } => major_version,
+                other => panic!("{other:?}"),
+            });
+            versions.collect::<Vec<_>>()
+        };
+        assert_eq!(asked(Some(25)), [25]);
+        assert_eq!(asked(Some(16)), [17]);
+        assert!(asked(Some(21)).is_empty());
+        assert_eq!(asked(None), [8, 17, 25]);
     }
 
     #[test]
