@@ -70,7 +70,7 @@ The sandbox doesn't cover the network or the Minecraft session, so only install 
 
 - The likely reason for a crash, with buttons that can help.
 - Binary search that finds a problematic mod, or several that clash.
-- Live logs with search and a filter for problems, and crash reports.
+- Live logs with search, word wrap and a filter for problems, and crash reports.
 - Uploading a log to mclo.gs without usernames and device names.
 - CPU, memory and lag spikes of the current and last session.
 
@@ -83,7 +83,7 @@ The sandbox doesn't cover the network or the Minecraft session, so only install 
 
 ## Skins
 
-- Changing the skin and cape of an account, with a 3D preview.
+- Changing the skin and cape of an account, with a 3D preview that turns and zooms, also as an elytra.
 - A collection of saved skins.
 - Taking the skin of another player by name.
 
