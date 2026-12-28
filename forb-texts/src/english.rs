@@ -769,6 +769,7 @@ pub(crate) const ENGLISH: Texts = Texts {
     spin: "Spin",
     stop_spinning: "Pause",
     spin_speed: "Speed",
+    skin_zoom: "Zoom",
 
     folder_count: |name, count| format!("{name}, {count}"),
     jump_back_in: "Continue playing",

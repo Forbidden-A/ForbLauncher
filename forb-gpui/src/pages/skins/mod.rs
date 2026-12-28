@@ -11,10 +11,13 @@ use std::{
 };
 
 use forb_core::{
-    AccountId, Back, Daylight, Forb, ForbError, ForbResult, Looks, SavedSkin, Skin, draw_cape,
-    draw_player,
+    AccountId, Back, Camera, Daylight, Forb, ForbError, ForbResult, Looks, SavedSkin, Skin,
+    draw_cape, draw_player,
 };
-use gpui_kit::{component::slider::SliderState, *};
+use gpui_kit::{
+    component::slider::{SliderEvent, SliderState, ValueMapping},
+    *,
+};
 
 use crate::{
     pictures,
@@ -24,13 +27,22 @@ use crate::{
     ui::{self, Wanted},
 };
 
-/// Twice as many pixels as it's high, for Retina displays.
-const PREVIEW: u32 = 850;
+/// How many pixels a picture has for each of the window's, for Retina displays.
+const SHARPNESS: f32 = 2.;
+/// How wide and high the picture of the figure is.
+const FIGURE: (f32, f32) = (336., 504.);
+/// How big a pixel of the figure's skin is.
+const UNIT: f32 = 10.75;
 /// The same for a saved skin.
-const SMALL: u32 = 560;
+const SMALL: (f32, f32) = (150., 270.);
+const SMALL_UNIT: f32 = 6.75;
 /// Shows a bit of the side too.
 const YAW: f32 = 0.5;
 const SMALL_YAW: f32 = 0.35;
+/// Looks down a little at the top of the head.
+const PITCH: f32 = 0.22;
+/// How much bigger the figure can get.
+const MOST_ZOOM: f32 = 4.;
 /// The least time between two pictures of the spinning figure.
 const FRAME: Duration = Duration::from_millis(12);
 /// The figure doesn't make up for longer breaks.
@@ -45,6 +57,64 @@ struct Saved {
     /// What's in its file.
     content: Skin,
     picture: Option<Arc<RenderImage>>,
+}
+
+/// From where the figure is seen.
+#[derive(Clone, Copy, PartialEq)]
+struct Pose {
+    yaw: f32,
+    pitch: f32,
+    zoom: f32,
+    /// How far the figure is from the middle of its picture, to the right and down.
+    shift: (f32, f32),
+}
+
+impl Pose {
+    const START: Self = Self {
+        yaw: YAW,
+        pitch: PITCH,
+        zoom: 1.,
+        shift: (0., 0.),
+    };
+
+    /// Turns the figure after the pointer.
+    fn turn(&mut self, (right, down): (f32, f32)) {
+        /// How far the pointer moves for one radian.
+        const WAY: f32 = 80.;
+
+        self.yaw = (self.yaw + right / WAY) % TAU;
+        self.pitch = (self.pitch + down / WAY).clamp(-PI / 2., PI / 2.);
+    }
+
+    /// Makes the figure `times` as big, where what's at `place` from the middle stays there.
+    fn zoom(&mut self, times: f32, place: (f32, f32)) {
+        let zoom = (self.zoom * times).clamp(1., MOST_ZOOM);
+        let times = zoom / self.zoom;
+        let shift = |shift: f32, place: f32, side: f32| {
+            let most = side / 2. * (zoom - 1.);
+            (place - (place - shift) * times).clamp(-most, most)
+        };
+        self.shift = (
+            shift(self.shift.0, place.0, FIGURE.0),
+            shift(self.shift.1, place.1, FIGURE.1),
+        );
+        self.zoom = zoom;
+    }
+
+    fn camera(&self) -> Camera {
+        Camera {
+            yaw: self.yaw,
+            pitch: self.pitch,
+            unit: UNIT * SHARPNESS * self.zoom,
+            shift: (self.shift.0 * SHARPNESS, self.shift.1 * SHARPNESS),
+            size: sharp(FIGURE),
+        }
+    }
+}
+
+/// How many pixels a picture with this size in the window has.
+fn sharp((width, height): (f32, f32)) -> (u32, u32) {
+    ((width * SHARPNESS) as u32, (height * SHARPNESS) as u32)
 }
 
 /// What an account looks like, and the player's collection.
@@ -74,27 +144,46 @@ pub(crate) struct SkinsPage {
     drawing_window: Task<()>,
     /// How high the page was when it was drawn last.
     height: Pixels,
-    yaw: f32,
-    /// The `yaw` of the newest picture, which may still be in the making.
-    drawn: f32,
+    pose: Pose,
+    /// The `pose` of the newest picture, which may still be in the making.
+    drawn: Pose,
+    /// Where the figure was in the window when it was drawn last.
+    place: Bounds<Pixels>,
     figure: Option<Arc<RenderImage>>,
     /// Where the pointer was when it moved last with the button down.
-    dragged: Option<Pixels>,
+    dragged: Option<Point<Pixels>>,
     /// `None` spins unless the player wants less motion.
     spins: Option<bool>,
     /// In turns per minute.
     speed: Entity<SliderState>,
+    /// Shows the zoom of `pose`, which the wheel changes too.
+    zoom: Entity<SliderState>,
     /// The next picture of the figure while it turns.
     spinning: Option<Task<()>>,
     spun_at: Instant,
     working: bool,
     _loading: Task<()>,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 impl SkinsPage {
     pub(crate) fn new(store: &Entity<Store>, cx: &mut Context<Self>) -> Self {
+        let zoom = cx.new(|_| {
+            SliderState::new()
+                .min(1.)
+                .max(MOST_ZOOM)
+                .step(0.05)
+                .mapping(ValueMapping::Logarithmic)
+                .default_value(1.)
+        });
         let subscriptions = [
+            cx.subscribe(&zoom, |this: &mut Self, _, event, cx| {
+                if let SliderEvent::Change(value) = event {
+                    let times = value.end() / this.pose.zoom;
+                    this.pose.zoom(times, (0., 0.));
+                    cx.notify();
+                }
+            }),
             cx.observe(store, |this, store, cx| {
                 if store.read(cx).account_to_dress() != this.account.as_ref() {
                     this.load(cx);
@@ -134,12 +223,14 @@ impl SkinsPage {
             draws_window: None,
             drawing_window: Task::ready(()),
             height: px(0.),
-            yaw: YAW,
-            drawn: YAW,
+            pose: Pose::START,
+            drawn: Pose::START,
+            place: Bounds::default(),
             figure: None,
             dragged: None,
             spins: None,
             speed,
+            zoom,
             spinning: None,
             spun_at: Instant::now(),
             working: false,
@@ -224,13 +315,20 @@ impl SkinsPage {
 
     fn load_saved(&mut self, cx: &mut Context<Self>) {
         let forb = self.store.read(cx).forb.clone();
+        let camera = Camera {
+            yaw: SMALL_YAW,
+            pitch: PITCH,
+            unit: SMALL_UNIT * SHARPNESS,
+            shift: (0., 0.),
+            size: sharp(SMALL),
+        };
         let saved = async move {
             let saved = forb.saved_skins().await.unwrap_or_default().into_iter();
             let saved = saved.filter_map(|skin| {
                 let png = fs::read(&skin.path).ok()?;
                 let slim = skin.slim;
                 let content = Skin { png, slim };
-                let picture = draw_player(Some(&content), None, SMALL_YAW, SMALL);
+                let picture = draw_player(Some(&content), None, camera);
                 Some(Saved {
                     skin,
                     content,
@@ -252,7 +350,7 @@ impl SkinsPage {
     /// Draws the figure from the side that it's seen from now.
     fn picture(&self) -> impl FnOnce() -> Option<Arc<RenderImage>> + Send + use<> {
         let cape = self.cape.as_ref().and_then(|it| self.capes.get(it));
-        let (skin, cape, yaw) = (self.shown.clone(), cape.cloned(), self.yaw);
+        let (skin, cape, camera) = (self.shown.clone(), cape.cloned(), self.pose.camera());
         let has_elytra = self.has_elytra;
         move || {
             let back = if has_elytra {
@@ -260,7 +358,7 @@ impl SkinsPage {
             } else {
                 cape.as_deref().map(Back::Cape)
             };
-            let picture = draw_player(skin.as_ref(), back, yaw, PREVIEW)?;
+            let picture = draw_player(skin.as_ref(), back, camera)?;
             pictures::drawn(picture)
         }
     }
@@ -268,7 +366,7 @@ impl SkinsPage {
     fn draw(&mut self, cx: &mut Context<Self>) {
         // It would still show what was there before.
         self.spinning = None;
-        self.drawn = self.yaw;
+        self.drawn = self.pose;
         let is_there = self.shown.is_some() || self.worn().is_some();
         let picture = is_there.then(|| self.picture()()).flatten();
         self.replace_figure(picture, cx);
@@ -290,13 +388,13 @@ impl SkinsPage {
         let passed = self.spun_at.elapsed().min(LONGEST_FRAME);
         self.spun_at = Instant::now();
         let speed = self.speed.read(cx).value().end() / 60. * TAU;
-        self.yaw = (self.yaw + speed * passed.as_secs_f32()) % TAU;
+        self.pose.yaw = (self.pose.yaw + speed * passed.as_secs_f32()) % TAU;
         self.draw_next(cx);
     }
 
     /// Draws the figure in the background, one picture after the other.
     fn draw_next(&mut self, cx: &mut Context<Self>) {
-        self.drawn = self.yaw;
+        self.drawn = self.pose;
         let picture = self.picture();
         let pause = cx.background_executor().timer(FRAME);
         let work = async move {
@@ -434,6 +532,36 @@ impl SkinsPage {
         });
     }
 
+    /// Makes the figure `times` as big around the pointer, or leaves the page to scroll if it
+    /// can't get any bigger or smaller.
+    fn zoom(
+        &mut self,
+        times: f32,
+        pointer: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let from_middle = pointer - self.place.center();
+        // The picture is smaller in a low window.
+        let scale = f32::from(self.place.size.width) / FIGURE.0;
+        if scale <= 0. {
+            return;
+        }
+        let place = (
+            f32::from(from_middle.x) / scale,
+            f32::from(from_middle.y) / scale,
+        );
+        let before = self.pose;
+        self.pose.zoom(times, place);
+        if self.pose != before {
+            let zoom = self.pose.zoom;
+            self.zoom
+                .update(cx, |it, cx| it.set_value(zoom, window, cx));
+            cx.stop_propagation();
+            cx.notify();
+        }
+    }
+
     /// The player stopped dragging.
     fn drop_figure(&mut self, cx: &mut Context<Self>) {
         if self.dragged.take().is_some() {
@@ -532,8 +660,8 @@ impl SkinsPage {
 
     /// Draws the figure again, from behind if there's `something` new to see.
     fn show_back(&mut self, something: bool, cx: &mut Context<Self>) {
-        if something && self.yaw.cos() > 0. {
-            self.yaw = YAW + PI;
+        if something && self.pose.yaw.cos() > 0. {
+            self.pose.yaw = YAW + PI;
         }
         self.draw(cx);
     }

@@ -755,6 +755,8 @@ pub struct Texts {
     pub spin: &'static str,
     pub stop_spinning: &'static str,
     pub spin_speed: &'static str,
+    /// How big the figure of the player is.
+    pub skin_zoom: &'static str,
 
     pub folder_count: fn(&str, usize) -> String,
     pub jump_back_in: &'static str,

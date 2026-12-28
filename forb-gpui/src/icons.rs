@@ -50,6 +50,7 @@ icon_assets!(
         Trash,
         Undo2,
         UserSearch,
+        ZoomIn,
     ]
 );
 
