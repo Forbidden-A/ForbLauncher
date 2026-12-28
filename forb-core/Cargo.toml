@@ -1,0 +1,77 @@
+[package]
+name = "forb-core"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+
+[dependencies]
+async-fs = "2.2.0"
+async-io = "2.6.0"
+async-lock = "3.5.0"
+async-process = "2.6.0"
+blocking = "1.7.0"
+chrono = { version = "0.4.45", features = ["serde"] }
+directories = "6.0.0"
+event-listener = "5.4.2"
+fastrand = "2.5.0"
+flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
+futures = "0.3.34"
+hex = "0.4.3"
+httpdate = "1.0.3"
+image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+md-5 = "0.11.0"
+minisign-verify = "0.3.2"
+kdl = { version = "6.7.1", default-features = false, features = ["span"] }
+quick-xml = "0.42.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha1 = "0.11.0"
+sha2 = "0.11.3"
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
+tar = { version = "0.4.45", default-features = false }
+tempfile = "3.27.0"
+thiserror = "2.0.21"
+tracing = "0.1.45"
+ureq = "3.5.2"
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+fastnbt = { version = "2", default-features = false }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+base64 = "0.23.1"
+
+[dev-dependencies]
+minisign = "0.11.0"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.6", features = ["fs", "process", "system"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2.191"
+oo7 = { version = "0.7.3", default-features = false, features = ["async-std", "native_crypto"] }
+
+[target.'cfg(windows)'.dependencies]
+junction = { version = "2.1.0", default-features = false }
+windows = { version = "0.62.2", features = [
+    "Win32_NetworkManagement_Dns",
+    "Win32_Security_Authorization",
+    "Win32_Security_Credentials",
+    "Win32_Security_Isolation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Console",
+    "Win32_System_JobObjects",
+    "Win32_System_Power",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+windows-core = "0.62.2"
+windows-registry = "0.6.1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2.191"
+objc2 = "0.6.5"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSError", "NSFileManager", "NSProcessInfo", "NSString", "NSURL"] }
+security-framework = { version = "3.7.0", default-features = false }

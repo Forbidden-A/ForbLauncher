@@ -1,0 +1,325 @@
+//! Games, and what the player hears about them.
+
+use std::time::{Duration, Instant};
+
+use forb_core::{
+    Forb, ForbError, ForbResult, GameEnd, InstanceId, LauncherSwitch, PlayOptions, PlayState,
+    ServerStart, StartIn, TaskPhase,
+};
+use gpui_kit::*;
+
+use super::{Store, accounts::needs_sign_in, settings::SettingsOf};
+use crate::{notify, texts, ui};
+
+/// How often Forb looks whether it's time for a break.
+const REMINDER_DELAY: Duration = Duration::from_secs(60);
+/// How long servers get to save their worlds before Forb quits.
+const LONGEST_STOP: Duration = Duration::from_secs(30);
+const STOP_CHECK: Duration = Duration::from_millis(100);
+
+/// How the last game of an instance ended, or why it didn't start.
+pub(crate) type Ended = ForbResult<GameEnd>;
+
+/// Whether the game crashed or didn't start.
+pub(super) fn has_failed(ended: &Ended) -> bool {
+    ended.as_ref().map_or(true, GameEnd::has_crashed)
+}
+
+/// A few words about a game for which `has_failed` is true.
+pub(crate) fn how_it_failed(ended: &Ended, texts: &forb_texts::Texts) -> &'static str {
+    match ended {
+        Ok(_) => texts.crashed_last_time,
+        Err(ForbError::SessionEnded { .. }) => texts.session_ended,
+        Err(error) if needs_sign_in(error) => texts.error_not_signed_in,
+        Err(_) => texts.did_not_start,
+    }
+}
+
+impl Store {
+    pub(crate) fn play_state(&self, id: &InstanceId) -> PlayState {
+        match self.games.state_of(id, &self.tasks) {
+            // Core hears about it in a moment.
+            PlayState::Ready if self.plays.contains_key(id) => {
+                PlayState::Preparing(TaskPhase::Starting, None)
+            }
+            state => state,
+        }
+    }
+
+    /// Whether files changed since the running game of `id` was seen first.
+    pub(crate) fn has_changed_while_playing(&self, id: &InstanceId) -> bool {
+        let running = self.play_state(id) == PlayState::Running;
+        let before = self.changes_before.get(id);
+        running && before.is_some_and(|it| *it != self.file_changes)
+    }
+
+    /// Remembers how many files had changed when a game started.
+    pub(super) fn note_changes(&mut self) {
+        let running: Vec<_> = self
+            .games
+            .games
+            .iter()
+            .filter(|it| it.beside.is_none())
+            .map(|it| it.instance_id.clone())
+            .collect();
+        self.changes_before.retain(|id, _| running.contains(id));
+        for id in running {
+            self.changes_before.entry(id).or_insert(self.file_changes);
+        }
+    }
+
+    pub(crate) fn ended(&self, id: &InstanceId) -> Option<&Ended> {
+        self.ended.get(id)
+    }
+
+    /// Like `ended`, if the game crashed or didn't start.
+    pub(crate) fn failed(&self, id: &InstanceId) -> Option<&Ended> {
+        self.ended(id).filter(|it| has_failed(it))
+    }
+
+    /// Doesn't show anymore how the last game ended.
+    pub(crate) fn forget_end(&mut self, id: &InstanceId) {
+        self.ended.remove(id);
+    }
+
+    pub(crate) fn play(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
+        self.play_with(id, PlayOptions::default(), cx);
+    }
+
+    pub(crate) fn play_in(&mut self, id: &InstanceId, place: StartIn, cx: &mut Context<Self>) {
+        let options = PlayOptions {
+            start_in: Some(place),
+            ..PlayOptions::default()
+        };
+        self.play_with(id, options, cx);
+    }
+
+    pub(crate) fn play_with(
+        &mut self,
+        id: &InstanceId,
+        options: PlayOptions,
+        cx: &mut Context<Self>,
+    ) {
+        if self.plays.contains_key(id) {
+            return;
+        }
+
+        self.ended.remove(id);
+        let same = options.clone();
+        let command = self.save_and_play(id, options);
+        let task = ui::run(cx, command, {
+            let id = id.clone();
+            move |this, result, cx| {
+                this.plays.remove(&id);
+                if this.restarting.remove(&id) {
+                    this.files_changed(cx);
+                    this.play_with(&id, same, cx);
+                    return;
+                }
+                this.game_ended(&id, &result, cx);
+                this.ended.insert(id, result);
+            }
+        });
+        self.plays.insert(id.clone(), task);
+        cx.notify();
+    }
+
+    /// Plays the instance with the settings that the player sees.
+    pub(super) fn save_and_play(
+        &mut self,
+        id: &InstanceId,
+        options: PlayOptions,
+    ) -> impl Future<Output = Ended> + Send + use<> {
+        let everything = self.take_save(&SettingsOf::Everything);
+        let own = self.take_save(&SettingsOf::Instance(id.clone()));
+        let (forb, id) = (self.forb.clone(), id.clone());
+        async move {
+            if let Some(save) = everything {
+                save.await?;
+            }
+            if let Some(save) = own {
+                save.await?;
+            }
+            forb.play(&id, options).await
+        }
+    }
+
+    /// Shows the games that an earlier Forb started, which went on without it.
+    pub(super) fn take_over_games(cx: &mut Context<Self>, forb: Forb) {
+        let left = {
+            let forb = forb.clone();
+            async move { forb.left_games().await }
+        };
+        Self::run_or_show(cx, left, move |_, left, cx| {
+            for game in left {
+                let forb = forb.clone();
+                let over = async move { forb.take_over_game(&game).await };
+                Self::run_or_show(cx, over, |this, (), cx| this.files_changed(cx));
+            }
+        });
+    }
+
+    /// Shows a message from the system, unless the player doesn't want any or sees Forb.
+    pub(crate) fn notify_player(&self, title: &str, text: &str, cx: &App) {
+        let launcher = &self.settings.launcher;
+        if launcher.is_on(LauncherSwitch::Notifications) && !self.is_in_front {
+            notify::notify(title, text, false, cx);
+        }
+    }
+
+    /// Tells the player that something worked while they were elsewhere.
+    pub(super) fn finished<T>(&self, title: &str, text: &str, result: &ForbResult<T>, cx: &App) {
+        if result.is_ok() {
+            self.notify_player(title, text, cx);
+        }
+    }
+
+    /// Tells the player when a game that took a while is ready.
+    pub(super) fn announce_games(&mut self, cx: &App) {
+        let launcher = &self.settings.launcher;
+        let is_wanted = launcher.is_on(LauncherSwitch::ReadyNotification);
+        for game in self.games.games.iter().filter(|it| it.ready_at.is_some()) {
+            if self.announced.insert(game.id)
+                && is_wanted
+                && game.started_slowly()
+                && let Some(instance) = self.instances.get(&game.instance_id)
+            {
+                notify::notify(&instance.name, texts::texts(cx).game_ready, true, cx);
+            }
+        }
+    }
+
+    /// Suggests a break once a day, if the player wants that and plays right now.
+    pub(super) fn remind(cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(REMINDER_DELAY).await;
+                let reminded = this.update(cx, |this, cx| {
+                    let after = this.settings.launcher.play_reminder;
+                    if let Some(played) = after.and_then(|it| this.forb.take_break_reminder(it)) {
+                        let texts = texts::texts(cx);
+                        let title = (texts.break_title)(&(texts.duration)(played));
+                        notify::notify(&title, texts.break_text, false, cx);
+                    }
+                });
+                if reminded.is_err() {
+                    return;
+                }
+            }
+        })
+    }
+
+    /// Tells the player about a game that crashed while Forb wasn't in front.
+    pub(super) fn game_ended(&mut self, id: &InstanceId, ended: &Ended, cx: &mut Context<Self>) {
+        self.files_changed(cx);
+        if self.wants_hidden && self.games.games.len() <= 1 {
+            self.wants_hidden = false;
+            ui::come_to_front(cx);
+            self.show_menu_bar(cx);
+        }
+        let texts = texts::texts(cx);
+        if has_failed(ended)
+            && let Some(instance) = self.instances.get(id)
+        {
+            let text = match ended {
+                Ok(end) if let Some(reason) = &end.crash => texts.crash(reason),
+                _ => how_it_failed(ended, texts).into(),
+            };
+            self.notify_player(&instance.name, &text, cx);
+        }
+    }
+
+    /// What pressing the instance's play button does.
+    pub(crate) fn play_or_stop(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
+        match self.play_state(id) {
+            PlayState::Ready => self.play(id, cx),
+            PlayState::Preparing(..) | PlayState::Running => self.stop(id, cx),
+            PlayState::Quitting => {}
+        }
+    }
+
+    /// Cancels the preparation, or asks the game to save and quit.
+    pub(crate) fn stop(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
+        self.restarting.remove(id);
+        match self.games.get(id) {
+            Some(game) if game.started_at.is_some() => self.forb.quit_game(game.id),
+            _ => drop(self.plays.remove(id)),
+        }
+        cx.notify();
+    }
+
+    /// Asks the game to save and quit, then starts it the same way again.
+    pub(crate) fn restart(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
+        if self.play_state(id) == PlayState::Running && self.plays.contains_key(id) {
+            self.stop(id, cx);
+            self.restarting.insert(id.clone());
+        }
+    }
+}
+
+// Servers for friends.
+impl Store {
+    pub(crate) fn has_servers(&self) -> bool {
+        !self.servers.is_empty()
+    }
+
+    /// Stops every server, then quits once they saved their worlds, or after a while.
+    pub(crate) fn stop_servers_and_quit(&mut self, cx: &mut Context<Self>) {
+        let servers: Vec<_> = self.servers.keys().cloned().collect();
+        for id in servers {
+            self.stop_server(&id, cx);
+        }
+        cx.spawn(async move |this, cx| {
+            let start = Instant::now();
+            while start.elapsed() < LONGEST_STOP
+                && this
+                    .read_with(cx, |this, _| this.has_servers())
+                    .unwrap_or(false)
+            {
+                cx.background_executor().timer(STOP_CHECK).await;
+            }
+            cx.update(|cx| cx.quit());
+        })
+        .detach();
+    }
+
+    pub(crate) fn runs_server(&self, id: &InstanceId) -> bool {
+        self.servers.contains_key(id)
+    }
+
+    pub(crate) fn run_server(
+        &mut self,
+        id: &InstanceId,
+        start: ServerStart,
+        cx: &mut Context<Self>,
+    ) {
+        if self.runs_server(id) {
+            return;
+        }
+        let (forb, id) = (self.forb.clone(), id.clone());
+        let command = {
+            let id = id.clone();
+            async move { forb.run_server(&id, start).await }
+        };
+        let server = ui::run(cx, command, {
+            let id = id.clone();
+            move |this, result, _| {
+                this.servers.remove(&id);
+                this.show_problem(result.err());
+            }
+        });
+        self.problem = None;
+        self.servers.insert(id, server);
+        cx.notify();
+    }
+
+    /// Asks the server to save and stop, or ends one that's still being prepared.
+    pub(crate) fn stop_server(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
+        if self.forb.running_server(id).is_some_and(|it| it.started) {
+            self.forb.stop_server(id);
+        } else {
+            self.servers.remove(id);
+        }
+        cx.notify();
+    }
+}

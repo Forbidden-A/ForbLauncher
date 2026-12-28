@@ -1,0 +1,20 @@
+; What no game can do, not even in its own folder or one that the player allowed.
+
+; Forb would follow a link that points out of the game's folder.
+(deny file-write-create (vnode-type SYMLINK))
+
+; Apps outside of the sandbox would do what a game tells them, like opening a website or a
+; downloaded program. Older versions of the game write a link that they can't open into
+; their log, from where Forb opens it.
+(deny appleevent-send lsopen)
+(deny process-exec (literal "/usr/bin/open"))
+
+; The mark on downloaded files that makes macOS check them, which many programs try to
+; change, and marks that only the system understands
+(deny file-write-xattr (xattr "com.apple.quarantine") (with no-log))
+(deny file-read-xattr file-write-xattr (xattr-prefix "com.apple.security.private."))
+
+; Printers, whose service also listens like a server on this computer
+(deny network-outbound
+  (literal "/private/var/run/cupsd")
+  (remote ip "localhost:631"))

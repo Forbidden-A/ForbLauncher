@@ -1,0 +1,327 @@
+mod launcher;
+mod lists;
+mod looks;
+mod storage;
+
+use std::{collections::HashMap, sync::Arc};
+
+use forb_core::{
+    Daylight, GameSettings, Kit, Preset, Settings, Storage, StoragePart, WrongNetwork,
+};
+use gpui_kit::{
+    assets,
+    base::LogicalStyledExt,
+    component::{
+        Icon, Selectable, Sizable,
+        button::{Button, ButtonVariants},
+        input::InputState,
+        slider::{SliderEvent, SliderState},
+    },
+    prelude::FluentBuilder,
+    *,
+};
+
+use crate::{
+    about,
+    sections::Sections,
+    settings_form::SettingsForm,
+    store::Store,
+    texts::texts,
+    theme::{self, Look, look},
+    ui::{self, on_store},
+    widgets,
+};
+use looks::{LEAST_TINT, TEXT_SIZES};
+
+/// How far sections of a part are from each other.
+const SECTION_GAP: Pixels = px(26.);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Forb,
+    Games,
+    Presets,
+    Storage,
+}
+
+impl Part {
+    const ALL: [Self; 4] = [Self::Forb, Self::Games, Self::Presets, Self::Storage];
+
+    fn name(self, cx: &App) -> &'static str {
+        match self {
+            Self::Forb => "Forb",
+            Self::Games => texts(cx).every_instance,
+            Self::Presets => texts(cx).presets,
+            Self::Storage => texts(cx).storage,
+        }
+    }
+
+    fn icon(self) -> assets::IconName {
+        match self {
+            Self::Forb => assets::IconName::Leaf,
+            Self::Games => assets::IconName::Gamepad2,
+            Self::Presets => assets::IconName::ListChecks,
+            Self::Storage => assets::IconName::HardDrive,
+        }
+    }
+}
+
+/// Forb's own settings, and the ones that every instance starts from.
+pub(crate) struct SettingsPage {
+    store: Entity<Store>,
+    part: Part,
+    sections: Sections,
+    tint: Entity<SliderState>,
+    text_size: Entity<SliderState>,
+    form: Entity<SettingsForm>,
+    form_changed: Subscription,
+    proxy: Entity<InputState>,
+    downloads: Entity<InputState>,
+    /// What was typed there but can't be used.
+    wrong_network: WrongNetwork,
+    /// Whether something counts only after a restart.
+    needs_restart: bool,
+    /// The player's own themes with their colours.
+    own_themes: Vec<(String, Look)>,
+    /// Small windows for the themes, by the frame and the light.
+    pictures: HashMap<Daylight, Arc<RenderImage>>,
+    presets: Vec<Preset>,
+    kits: Vec<Kit>,
+    /// Whether new instances get the player's own options.
+    has_defaults: bool,
+    storage: Option<Storage>,
+    /// What's being deleted, to be downloaded again.
+    freeing: Option<StoragePart>,
+    is_moving: bool,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl SettingsPage {
+    pub(crate) fn new(store: &Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let settings = store.read(cx).settings.clone();
+        let slider = |value: u32, least, most, cx: &mut Context<Self>| {
+            cx.new(|_| {
+                SliderState::new()
+                    .min(least)
+                    .max(most)
+                    .step(1.)
+                    .default_value(value as f32)
+            })
+        };
+        let tint = settings.appearance.background_tint;
+        let tint = tint.unwrap_or((theme::look(cx).tint * 100.).round() as u32);
+        let tint = slider(tint, LEAST_TINT, 100., cx);
+        let size = settings.appearance.text_size();
+        let text_size = slider(size, TEXT_SIZES.0, TEXT_SIZES.1, cx);
+        let sections = Sections::default();
+        let (form, form_changed) = Self::form(settings.game, &sections, window, cx);
+
+        let network = settings.network;
+        let proxy = network.proxy.unwrap_or_default();
+        let proxy = ui::line(proxy, texts(cx).proxy_none, window, cx);
+        let downloads = network.downloads.map(|it| it.to_string());
+        let downloads = ui::line(
+            downloads.unwrap_or_default(),
+            texts(cx).downloads_automatic,
+            window,
+            cx,
+        );
+
+        let subscriptions = vec![
+            cx.subscribe(&tint, |_, _, event, cx| {
+                if let SliderEvent::Change(value) = event {
+                    let tint = value.end() as u32;
+                    change_settings(cx, |it| it.appearance.background_tint = Some(tint));
+                }
+            }),
+            cx.subscribe(&text_size, |_, _, event, cx| {
+                if let SliderEvent::Change(value) = event {
+                    let size = value.end() as u32;
+                    let own = (size != 100).then_some(size);
+                    change_settings(cx, |it| it.appearance.text_size = own);
+                }
+            }),
+            cx.subscribe(&proxy, |this, _, event, cx| this.network_changed(event, cx)),
+            cx.subscribe(&downloads, |this, _, event, cx| {
+                this.network_changed(event, cx);
+            }),
+            cx.observe_in(store, window, |this, store, window, cx| {
+                // The player can have changed the file.
+                let game = &store.read(cx).settings.game;
+                if game != this.form.read(cx).settings() {
+                    let form = Self::form(game.clone(), &this.sections, window, cx);
+                    (this.form, this.form_changed) = form;
+                }
+                cx.notify();
+            }),
+        ];
+        let page = Self {
+            store: store.clone(),
+            part: Part::Forb,
+            sections,
+            tint,
+            text_size,
+            form,
+            form_changed,
+            proxy,
+            downloads,
+            wrong_network: WrongNetwork::default(),
+            needs_restart: false,
+            own_themes: Vec::new(),
+            pictures: HashMap::new(),
+            presets: Vec::new(),
+            kits: Vec::new(),
+            has_defaults: false,
+            storage: None,
+            freeing: None,
+            is_moving: false,
+            _subscriptions: subscriptions,
+        };
+        page.read_lists(cx);
+        page.draw_themes(cx);
+        page
+    }
+
+    fn form(
+        settings: GameSettings,
+        sections: &Sections,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Entity<SettingsForm>, Subscription) {
+        let sections = sections.clone();
+        let form = cx.new(|cx| SettingsForm::new(settings, None, sections, window, cx));
+        let changed = cx.subscribe(&form, |this, _, game: &GameSettings, cx| {
+            let game = game.clone();
+            this.store.update(cx, |store, cx| {
+                store.change_settings(cx, |it| it.game = game);
+            });
+        });
+        (form, changed)
+    }
+}
+
+impl SettingsPage {
+    fn show_part(&mut self, part: Part, cx: &mut Context<Self>) {
+        self.part = part;
+        self.sections.go_to_top();
+        if part == Part::Storage {
+            self.look_at_storage(cx);
+        }
+        cx.notify();
+    }
+
+    /// The names of the sections of the shown part.
+    fn section_names(&self, cx: &App) -> Vec<SharedString> {
+        let texts = texts(cx);
+        let names = match self.part {
+            Part::Forb => vec![
+                texts.theme,
+                texts.window,
+                texts.text_part,
+                texts.home,
+                texts.while_playing,
+                texts.safety,
+                texts.notifications,
+                texts.internet,
+            ],
+            Part::Games => self.form.read(cx).section_names(cx),
+            Part::Presets => vec![texts.presets, texts.starter_kits, texts.own_defaults],
+            Part::Storage => vec![texts.downloaded_files, texts.folders_part, texts.instances],
+        };
+        names.into_iter().map(Into::into).collect()
+    }
+
+    /// The parts, with links to what's in the shown one.
+    fn navigation(&self, cx: &mut Context<Self>) -> Div {
+        let look = look(cx);
+        let links = self.sections.links(self.section_names(cx), cx);
+        let links = links.pt(px(6.)).pb(px(10.));
+        let parts = Part::ALL.into_iter().map(|part| {
+            let is_current = part == self.part;
+            Button::new(("settings-part", part as usize))
+                .ghost()
+                .w_full()
+                .h(px(44.))
+                .px(px(12.))
+                .rounded(px(8.))
+                .when(is_current, |it| {
+                    it.bg(look.selected).font_weight(FontWeight::SEMIBOLD)
+                })
+                .selected(is_current)
+                .accessibility_label(part.name(cx))
+                .on_click(cx.listener(move |this, _, _, cx| this.show_part(part, cx)))
+                .child(
+                    widgets::row(cx)
+                        .size_full()
+                        .gap(px(11.))
+                        .child(Icon::new(part.icon()).with_size(px(18.)))
+                        .child(part.name(cx)),
+                )
+                .into_any_element()
+        });
+        let mut rows: Vec<_> = parts.collect();
+        rows.insert(self.part as usize + 1, links.into_any_element());
+        widgets::card(cx)
+            .flex_none()
+            .w(px(212.))
+            .px(px(12.))
+            .py(px(14.))
+            .children(rows)
+    }
+}
+
+impl Render for SettingsPage {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let texts = texts(cx);
+        let is_wide = widgets::is_wide_for_text(window);
+        let body = match self.part {
+            Part::Forb => self.forb_part(cx),
+            Part::Games => div()
+                .child(widgets::note(texts.every_instance_hint, cx).pb(px(20.)))
+                .child(self.form.clone()),
+            Part::Presets => self.presets_part(cx),
+            Part::Storage => self.storage_part(cx),
+        };
+        let body = widgets::narrow(widgets::FORM, body, cx);
+        let file = Button::new("settings-file")
+            .label(texts.open_settings_file)
+            .on_click(on_store(|store, cx| {
+                let file = store.forb.settings_file();
+                if file.exists() {
+                    ui::open_text(file, cx);
+                } else {
+                    cx.open_with_system(store.forb.data_folder());
+                }
+            }));
+        let about = Button::new("about")
+            .label(texts.about_forb)
+            .on_click(|_, window, cx| about::show(window, cx));
+        let header = widgets::header(texts.settings, cx)
+            .child(widgets::header_button(about, cx))
+            .child(widgets::header_button(file, cx));
+        let body = self.sections.page("settings").px(px(22.)).child(body);
+        let body = widgets::card(cx).flex_1().min_w_0().min_h_0().child(body);
+        let page = div().flex_1().min_h_0().flex().gap(widgets::GAP);
+        let page = if is_wide {
+            page.flex_row_dir(cx).child(self.navigation(cx)).child(body)
+        } else {
+            let view = cx.weak_entity();
+            let choose = move |part, _: &mut Window, cx: &mut App| {
+                let _ = view.update(cx, |this, cx| this.show_part(part, cx));
+            };
+            let parts = Part::ALL.map(|it| (it, it.name(cx).into()));
+            let parts = widgets::choices("settings-part", parts, self.part, choose, cx);
+            page.flex_col().child(parts).child(body)
+        };
+        widgets::fixed_page(header).child(page)
+    }
+}
+
+/// Sections below each other, like their links.
+fn in_order(sections: impl IntoIterator<Item = Div>) -> Div {
+    div().flex().flex_col().gap(SECTION_GAP).children(sections)
+}
+
+fn change_settings(cx: &mut App, change: impl FnOnce(&mut Settings)) {
+    Store::global(cx).update(cx, |store, cx| store.change_settings(cx, change));
+}

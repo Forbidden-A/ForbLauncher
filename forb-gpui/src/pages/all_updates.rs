@@ -1,0 +1,129 @@
+use forb_core::Instance;
+use gpui_kit::{
+    component::{Sizable, button::Button},
+    *,
+};
+
+use crate::{
+    full_text::full_text,
+    store::{ModUpdates, Store},
+    texts::texts,
+    theme::look,
+    ui::on_store,
+    updates, widgets,
+};
+
+/// The updates of every instance with mods.
+pub(crate) fn all_updates(store: &Store, cx: &App) -> impl IntoElement {
+    let texts = texts(cx);
+    let modded: Vec<_> = store
+        .instances
+        .instances
+        .iter()
+        .filter(|it| it.loader.is_some())
+        .collect();
+    let is_searching = modded
+        .iter()
+        .any(|it| store.updates.get(&it.id).is_some_and(ModUpdates::searching));
+    let count = |it: &&&Instance| {
+        let found = store.found_updates(&it.id);
+        found.is_some_and(|it| !it.updates.is_empty())
+    };
+    let outdated = modded.iter().filter(count).count();
+    let empty = modded
+        .is_empty()
+        .then(|| widgets::quiet(texts.no_modded, cx));
+    let search = Button::new("search-everywhere")
+        .label(texts.search_updates)
+        .loading(is_searching)
+        .on_click(on_store(|store, cx| {
+            let modded: Vec<_> = store
+                .instances
+                .instances
+                .iter()
+                .filter(|it| it.loader.is_some())
+                .map(|it| it.id.clone())
+                .collect();
+            for id in modded {
+                store.search_updates(&id, true, cx);
+            }
+        }));
+    let update = (outdated > 1).then(|| {
+        let button = Button::new("update-everywhere")
+            .label(texts.update_everywhere)
+            .on_click(on_store(|store, cx| {
+                let found: Vec<_> = store
+                    .updates
+                    .iter()
+                    .filter_map(|(id, it)| {
+                        let updates = it.found.as_ref()?.updates.clone();
+                        (!updates.is_empty()).then(|| (id.clone(), updates))
+                    })
+                    .collect();
+                for (id, updates) in found {
+                    store.install_updates(&id, updates, cx);
+                }
+            }));
+        widgets::main_button(button, cx)
+    });
+    let rows = modded
+        .iter()
+        .enumerate()
+        .map(|(index, instance)| row(index, instance, store, cx));
+
+    let header = widgets::header(texts.all_updates, cx)
+        .child(widgets::header_button(search, cx))
+        .children(update);
+    let body = div().children(empty).children(rows);
+    widgets::page(
+        "all-updates",
+        header,
+        widgets::narrow(px(760.), body, cx),
+        cx,
+    )
+}
+
+fn row(index: usize, instance: &Instance, store: &Store, cx: &App) -> impl IntoElement {
+    let texts = texts(cx);
+    let updates = store.updates.get(&instance.id);
+    let found = store.found_updates(&instance.id);
+    let count = found.map(|it| it.updates.len());
+    let is_installing = updates.is_some_and(ModUpdates::installing);
+    let state = match count {
+        _ if is_installing => match store.update_fraction(&instance.id) {
+            Some(fraction) => (texts.installing)((fraction * 100.) as u32),
+            None => texts.starting.into(),
+        },
+        _ if updates.is_some_and(ModUpdates::searching) => texts.searching.into(),
+        None => texts.not_searched.into(),
+        Some(0) => texts.up_to_date.into(),
+        Some(count) => (texts.update_mods)(count),
+    };
+    let id = instance.id.clone();
+    let choose = count.filter(|it| *it > 0 && !is_installing).map(|_| {
+        Button::new(("choose-updates", index))
+            .small()
+            .label(texts.look_at)
+            .on_click(move |_, window, cx| {
+                let store = Store::global(cx).read(cx);
+                let found = store.found_updates(&id).map(|it| it.updates.clone());
+                if let Some(found) = found {
+                    updates::show(&id, found, window, cx);
+                }
+            })
+    });
+    widgets::row(cx)
+        .gap(px(14.))
+        .py(px(10.))
+        .border_b_1()
+        .border_color(look(cx).hairline)
+        .child(widgets::instance_tile(instance, px(36.), cx))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(div().truncate().child(full_text(instance.name.clone())))
+                .child(widgets::note(state, cx)),
+        )
+        .children(choose)
+}

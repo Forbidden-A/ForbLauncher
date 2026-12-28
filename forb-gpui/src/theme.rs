@@ -1,0 +1,501 @@
+use std::{
+    borrow::Cow,
+    sync::atomic::{AtomicU32, Ordering},
+};
+
+use forb_core::{Frame, OwnTheme, Theme};
+use gpui_kit::{
+    component::{self, ActiveTheme, ThemeMode},
+    *,
+};
+use tracing::warn;
+
+pub(crate) const DEFAULT_THEME: Theme = Theme::System;
+
+/// The font of a page's title, which only has Latin letters.
+pub(crate) const PIXEL_FONT: &str = "Pixelify Sans";
+/// The pixel font for Arabic, and how much bigger its letters have to be.
+pub(crate) const ARABIC_PIXEL_FONT: (&str, f32) = ("Handjet", 1.25);
+/// The font of names and headings.
+pub(crate) const HEADING_FONT: &str = "Readex Pro";
+const FONT_FILES: [&[u8]; 3] = [
+    include_bytes!("../assets/fonts/PixelifySans-SemiBold.ttf"),
+    include_bytes!("../assets/fonts/Handjet-Bold.ttf"),
+    include_bytes!("../assets/fonts/ReadexPro-SemiBold.ttf"),
+];
+
+/// The corners of buttons, fields and tabs.
+pub(crate) const RADIUS: Pixels = px(7.);
+/// The space for a message about a problem below other messages.
+const TOAST_MARGIN: Pixels = px(72.);
+/// The text size that the window library counts from.
+const COMPONENT_SIZE: f32 = 16.;
+/// How many colours stand for days, mods and players without a picture.
+const PETALS: usize = 5;
+
+/// How much of a theme's colour is in its frames, so that they can still be told apart.
+const FRAME_TINT: f32 = 0.5;
+
+/// The colours that make a theme.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct Look {
+    pub(crate) dark: bool,
+    /// What lies over the picture behind everything.
+    pub(crate) window: Hsla,
+    /// How much of that picture `window` hides, from 0 to 1.
+    pub(crate) tint: f32,
+    pub(crate) text: Hsla,
+    pub(crate) quiet_text: Hsla,
+    /// Text right on the background.
+    pub(crate) title: Hsla,
+    /// Only for Play, the main button of a page, and what's running.
+    pub(crate) accent: Hsla,
+    pub(crate) accent_hover: Hsla,
+    /// The lower edge of a button in the accent colour.
+    pub(crate) accent_edge: Hsla,
+    pub(crate) on_accent: Hsla,
+    menu: Hsla,
+    /// Cards, tabs and everything else on the background.
+    pub(crate) panel: Hsla,
+    /// Something to press on a panel.
+    pub(crate) card: Hsla,
+    /// Something under the pointer.
+    pub(crate) hovered: Hsla,
+    /// The tab or chip that's shown.
+    pub(crate) current: Hsla,
+    /// The current one of several rows.
+    pub(crate) selected: Hsla,
+    /// Between rows.
+    pub(crate) hairline: Hsla,
+    /// Behind the log.
+    pub(crate) well: Hsla,
+    /// Switched on, running and fine.
+    pub(crate) green: Hsla,
+    /// Switched off.
+    off: Hsla,
+    /// Warnings.
+    pub(crate) warning: Hsla,
+    /// Errors and crashes.
+    pub(crate) coral: Hsla,
+    pub(crate) petals: [Hsla; PETALS],
+    /// Around the head of the player who plays.
+    pub(crate) head_border: Hsla,
+    /// Whether frames and the picture behind everything lean towards this theme's colours,
+    /// which are others than Forb's own.
+    pub(crate) is_tinted: bool,
+}
+
+impl Global for Look {}
+
+impl Look {
+    fn light() -> Self {
+        let ink: Hsla = rgb(0x1f3526).into();
+        Self {
+            dark: false,
+            window: rgb(0xf3f7e8).into(),
+            tint: 0.46,
+            text: ink,
+            quiet_text: rgb(0x46604e).into(),
+            title: ink,
+            accent: rgb(0xb84a24).into(),
+            accent_hover: rgb(0xc75730).into(),
+            accent_edge: rgb(0x8a3114).into(),
+            on_accent: white(),
+            menu: rgb(0xfffdf4).into(),
+            panel: rgb(0xfffdf4).into(),
+            card: rgb(0xe5ecd6).into(),
+            hovered: rgb(0xd9e3c6).into(),
+            current: rgb(0xcbe3bd).into(),
+            selected: rgba(0x2e7d3a29).into(),
+            hairline: ink.opacity(0.12),
+            well: ink.opacity(0.05),
+            green: rgb(0x2e7d3a).into(),
+            off: ink.opacity(0.24),
+            warning: rgb(0x8a6208).into(),
+            coral: rgb(0xc9443a).into(),
+            petals: Self::PETALS.map(|it| rgb(it).into()),
+            head_border: white(),
+            is_tinted: false,
+        }
+    }
+
+    fn dark() -> Self {
+        Self {
+            dark: true,
+            window: rgb(0x0d1a20).into(),
+            tint: 0.66,
+            text: rgb(0xf1f5e8).into(),
+            quiet_text: rgb(0xb2c4b8).into(),
+            title: white(),
+            accent: rgb(0xf08a4e).into(),
+            accent_hover: rgb(0xf59a63).into(),
+            accent_edge: rgb(0xa9501f).into(),
+            on_accent: rgb(0x2b1004).into(),
+            menu: rgb(0x1c2c33).into(),
+            panel: rgb(0x17252b).into(),
+            card: rgb(0x2a3c42).into(),
+            hovered: rgb(0x34494f).into(),
+            current: rgb(0x365a48).into(),
+            selected: rgba(0x5fa86247).into(),
+            hairline: white().opacity(0.1),
+            well: black().opacity(0.2),
+            green: rgb(0x5fa862).into(),
+            off: white().opacity(0.22),
+            warning: rgb(0xf6c445).into(),
+            coral: rgb(0xff9f8e).into(),
+            petals: Self::PETALS.map(|it| rgb(it).into()),
+            head_border: white(),
+            is_tinted: false,
+        }
+    }
+
+    /// The colour of an instance's frame in this theme.
+    pub(crate) fn frame(&self, frame: Frame) -> Hsla {
+        let color = Hsla::from(rgb(frame.color(self.dark)));
+        if self.is_tinted {
+            color.blend(self.current.opacity(FRAME_TINT))
+        } else {
+            color
+        }
+    }
+
+    fn ocean() -> Self {
+        let text: Hsla = rgb(0xeaf4fb).into();
+        Self {
+            window: rgb(0x003b66).into(),
+            text,
+            title: text,
+            quiet_text: rgb(0xa9c3d6).into(),
+            accent: rgb(0x4fc3e0).into(),
+            accent_hover: rgb(0x6fd2ea).into(),
+            accent_edge: rgb(0x2587a3).into(),
+            on_accent: rgb(0x04202b).into(),
+            menu: rgb(0x16324a).into(),
+            panel: rgb(0x12293f).into(),
+            card: rgb(0x20405c).into(),
+            hovered: rgb(0x2a4f6e).into(),
+            current: rgb(0x1a5066).into(),
+            selected: rgba(0x4fc3e040).into(),
+            green: rgb(0x4fc3a0).into(),
+            warning: rgb(0xf6cf5a).into(),
+            coral: rgb(0xff9f94).into(),
+            tint: 0.7,
+            is_tinted: true,
+            ..Self::dark()
+        }
+    }
+
+    fn lavender() -> Self {
+        let text: Hsla = rgb(0xf4effb).into();
+        Self {
+            window: rgb(0x3a1a78).into(),
+            text,
+            title: text,
+            quiet_text: rgb(0xc3b5d9).into(),
+            accent: rgb(0xc79bf2).into(),
+            accent_hover: rgb(0xd5b1f7).into(),
+            accent_edge: rgb(0x8656b8).into(),
+            on_accent: rgb(0x230b3a).into(),
+            menu: rgb(0x2e2349).into(),
+            panel: rgb(0x261c3e).into(),
+            card: rgb(0x3b2e5a).into(),
+            hovered: rgb(0x493a6d).into(),
+            current: rgb(0x4f397c).into(),
+            selected: rgba(0xa77fe04d).into(),
+            green: rgb(0xa78bea).into(),
+            warning: rgb(0xf6c96a).into(),
+            coral: rgb(0xff9fae).into(),
+            tint: 0.7,
+            is_tinted: true,
+            ..Self::dark()
+        }
+    }
+
+    fn cherry() -> Self {
+        let text: Hsla = rgb(0x43202e).into();
+        Self {
+            window: rgb(0xfcd3df).into(),
+            text,
+            // The text's own colour looks brown on pink.
+            title: rgb(0x8a1442).into(),
+            quiet_text: rgb(0x704253).into(),
+            accent: rgb(0xb8335f).into(),
+            accent_hover: rgb(0xc84672).into(),
+            accent_edge: rgb(0x861f42).into(),
+            on_accent: rgb(0xffffff).into(),
+            menu: rgb(0xfff8f9).into(),
+            panel: rgb(0xfff8f9).into(),
+            card: rgb(0xf8dfe6).into(),
+            hovered: rgb(0xf2d0da).into(),
+            current: rgb(0xf3bfce).into(),
+            selected: rgba(0xc2406a29).into(),
+            green: rgb(0xb13a63).into(),
+            warning: rgb(0x8a5a08).into(),
+            coral: rgb(0xb5322a).into(),
+            tint: 0.78,
+            is_tinted: true,
+            hairline: text.opacity(0.12),
+            well: text.opacity(0.05),
+            off: text.opacity(0.24),
+            ..Self::light()
+        }
+    }
+
+    fn honey() -> Self {
+        let text: Hsla = rgb(0x3b2a10).into();
+        Self {
+            window: rgb(0xfbe2a6).into(),
+            text,
+            // Warmer than the text, like the main button.
+            title: rgb(0x7a3a00).into(),
+            quiet_text: rgb(0x6b5430).into(),
+            accent: rgb(0x9c5a00).into(),
+            accent_hover: rgb(0xa56200).into(),
+            accent_edge: rgb(0x6e3e00).into(),
+            on_accent: rgb(0xffffff).into(),
+            menu: rgb(0xfffaec).into(),
+            panel: rgb(0xfffaec).into(),
+            card: rgb(0xf3e4bf).into(),
+            hovered: rgb(0xecd9a9).into(),
+            current: rgb(0xf0cf80).into(),
+            selected: rgba(0xb8780029).into(),
+            green: rgb(0x7a6a10).into(),
+            warning: rgb(0x8a5400).into(),
+            coral: rgb(0xb83a26).into(),
+            tint: 0.78,
+            is_tinted: true,
+            hairline: text.opacity(0.12),
+            well: text.opacity(0.05),
+            off: text.opacity(0.24),
+            ..Self::light()
+        }
+    }
+
+    const PETALS: [u32; PETALS] = [0x3b7540, 0x7a5fd0, 0xc9443a, 0x3b6db3, 0x9a5f1c];
+
+    /// The colours of a theme that comes with Forb and doesn't follow the system.
+    pub(crate) fn fixed(theme: &Theme) -> Option<Self> {
+        match theme {
+            Theme::Light => Some(Self::light()),
+            Theme::Dark => Some(Self::dark()),
+            Theme::Ocean => Some(Self::ocean()),
+            Theme::Lavender => Some(Self::lavender()),
+            Theme::Cherry => Some(Self::cherry()),
+            Theme::Honey => Some(Self::honey()),
+            Theme::System | Theme::Own(_) => None,
+        }
+    }
+
+    /// The colours of a theme of the player.
+    pub(crate) fn of(own: &OwnTheme) -> Self {
+        match own.based_on.as_deref() {
+            Some("light" | "dove" | "clover") => Self::light().with(own),
+            Some("ocean") => Self::ocean().with(own),
+            Some("lavender") => Self::lavender().with(own),
+            Some("cherry") => Self::cherry().with(own),
+            Some("honey") => Self::honey().with(own),
+            _ => Self::dark().with(own),
+        }
+    }
+
+    /// Changes everything that the player's own theme sets.
+    fn with(mut self, own: &OwnTheme) -> Self {
+        for (name, color) in &own.colors {
+            let color: Hsla = rgba(*color).into();
+            let changed = match name.as_str() {
+                "window" => &mut self.window,
+                "text" => &mut self.text,
+                "quiet-text" => &mut self.quiet_text,
+                "accent" => &mut self.accent,
+                "accent-hover" => &mut self.accent_hover,
+                "accent-edge" => &mut self.accent_edge,
+                "on-accent" => &mut self.on_accent,
+                "menu" => &mut self.menu,
+                "panel" => &mut self.panel,
+                "card" => &mut self.card,
+                "hovered" => &mut self.hovered,
+                "current" => &mut self.current,
+                "selected" => &mut self.selected,
+                "hairline" => &mut self.hairline,
+                "well" => &mut self.well,
+                "green" => &mut self.green,
+                "off" => &mut self.off,
+                "warning" => &mut self.warning,
+                "coral" => &mut self.coral,
+                "head-border" => &mut self.head_border,
+                // Old themes can have colours that nothing uses anymore.
+                _ => continue,
+            };
+            *changed = color;
+        }
+        self.is_tinted |= own.colors.contains_key("current");
+        if own.colors.contains_key("text") {
+            self.title = self.text;
+        }
+        for (petal, color) in self.petals.iter_mut().zip(&own.petals) {
+            *petal = rgba(*color).into();
+        }
+        self
+    }
+}
+
+pub(crate) fn init(cx: &mut App) {
+    let fonts = FONT_FILES.map(Cow::Borrowed).to_vec();
+    if let Err(error) = cx.text_system().add_fonts(fonts) {
+        warn!("can't load the fonts of titles: {error}");
+    }
+    show(&DEFAULT_THEME, None, None, None, cx);
+}
+
+/// The current theme's colours.
+pub(crate) fn look(cx: &App) -> Look {
+    *cx.global::<Look>()
+}
+
+/// The theme that the system's part of the windows is made for.
+struct SystemTheme(Option<bool>);
+
+impl Global for SystemTheme {}
+
+/// How big texts are, in percent.
+static TEXT_SIZE: AtomicU32 = AtomicU32::new(100);
+
+/// A size for text, bigger or smaller if the player wants that.
+pub(crate) fn text_size(size: f32) -> Pixels {
+    px(size * TEXT_SIZE.load(Ordering::Relaxed) as f32 / 100.)
+}
+
+/// The side of something around text, which only grows with it.
+pub(crate) fn at_least(size: Pixels) -> Pixels {
+    size.max(text_size(size.as_f32()))
+}
+
+pub(crate) fn set_text_size(percent: u32) {
+    TEXT_SIZE.store(percent, Ordering::Relaxed);
+}
+
+/// The file of a new theme of the player.
+pub(crate) const TEMPLATE: &str = include_str!("../assets/theme.kdl");
+
+/// Changes the colours of every window, with `tint` in percent or `None` for the theme's
+/// own.
+pub(crate) fn show(
+    theme: &Theme,
+    own: Option<&OwnTheme>,
+    tint: Option<u32>,
+    font: Option<&str>,
+    cx: &mut App,
+) {
+    let system = match cx.window_appearance() {
+        WindowAppearance::Dark | WindowAppearance::VibrantDark => Look::dark(),
+        _ => Look::light(),
+    };
+    // The file of an own theme can be gone or have a mistake.
+    let mut look = Look::fixed(theme).or(own.map(Look::of)).unwrap_or(system);
+    if let Some(tint) = tint {
+        look.tint = tint as f32 / 100.;
+    }
+    let forced = (*theme != Theme::System).then_some(look.dark);
+    if cx.try_global::<SystemTheme>().map(|it| it.0) != Some(forced) {
+        cx.set_global(SystemTheme(forced));
+        // The system draws menus and the window's buttons.
+        cx.set_window_appearance(forced.map(|dark| {
+            if dark {
+                WindowAppearance::Dark
+            } else {
+                WindowAppearance::Light
+            }
+        }));
+    }
+
+    // The sizes of the library's fields and buttons depend on this one.
+    let component_size = text_size(COMPONENT_SIZE);
+    if cx.theme().font_size != component_size {
+        component::Theme::update(cx, |theme| theme.font_size = component_size);
+    }
+
+    let old = cx.try_global::<Look>().copied();
+    if old.map(|it| it.dark) != Some(look.dark) {
+        let mode = if look.dark {
+            ThemeMode::Dark
+        } else {
+            ThemeMode::Light
+        };
+        component::Theme::change(mode, None, cx);
+    }
+    cx.set_global(look);
+
+    let font: SharedString = font.unwrap_or(".SystemUIFont").to_owned().into();
+    if old == Some(look) && cx.theme().font_family == font {
+        cx.refresh_windows();
+        return;
+    }
+    component::Theme::update(cx, |theme| {
+        theme.font_family = font;
+        theme.radius = RADIUS;
+        theme.shadow = false;
+        // The top is full of buttons, and problems are at the bottom.
+        theme.notification.placement = Anchor::BottomCenter;
+        theme.notification.margins.bottom = TOAST_MARGIN;
+        let colors = &mut theme.colors;
+        // Light fields take this colour, and dark ones a part of `input`.
+        colors.background = if look.dark { look.window } else { look.card };
+        colors.input = look.off;
+        colors.foreground = look.text;
+        colors.muted_foreground = look.quiet_text;
+        colors.muted = look.card;
+        colors.border = look.hairline;
+        colors.ring = look.green;
+        colors.caret = look.accent;
+        colors.selection = look.green.opacity(0.35);
+        colors.accent = look.selected;
+        colors.accent_foreground = look.text;
+        colors.popover = look.menu;
+        colors.popover_foreground = look.text;
+        colors.list_hover = look.selected;
+        colors.list_active = look.selected;
+        colors.link = look.green;
+        colors.link_hover = look.green;
+        colors.link_active = look.green;
+
+        // Switches and boxes, while the main button of a dialog has its own colours below.
+        colors.primary = look.green;
+        colors.primary_hover = look.green;
+        colors.primary_active = look.green;
+        colors.primary_foreground = look.panel;
+        colors.button_primary = look.accent;
+        colors.button_primary_hover = look.accent_hover;
+        colors.button_primary_active = look.accent_edge;
+        colors.button_primary_foreground = look.on_accent;
+        colors.button = look.card;
+        colors.button_hover = look.hovered;
+        colors.button_active = look.current;
+        colors.button_foreground = look.text;
+        colors.secondary = look.card;
+        colors.secondary_hover = look.hovered;
+        colors.secondary_active = look.current;
+        colors.secondary_foreground = look.text;
+
+        colors.slider_bar = look.green;
+        colors.slider_thumb = white();
+        colors.progress_bar = look.green;
+        colors.switch = look.off;
+        colors.switch_thumb = white();
+        // The picture behind everything shows through.
+        colors.title_bar = transparent_black();
+        colors.title_bar_border = transparent_black();
+    });
+    cx.refresh_windows();
+}
+
+/// Whether the player asked the system for less motion.
+#[cfg(target_os = "macos")]
+pub(crate) fn system_wants_less_motion() -> bool {
+    objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+}
+
+/// Forb can't ask other systems.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn system_wants_less_motion() -> bool {
+    false
+}

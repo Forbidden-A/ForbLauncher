@@ -1,0 +1,237 @@
+; What every sandboxed game can use, in the language of macOS's sandbox. `profile.rs` adds
+; the game's own files, and `protect.sb` has the last word, as later rules win.
+;
+; Everything else is blocked, except for what Apple's "system.sb" gives every program.
+; Most names are from what Apple allows the apps of its store, which is in
+; /System/Library/Sandbox/Profiles. Many are for mods, and the game never asks for them.
+; It's fine if a version of macOS doesn't have some of them.
+
+(import "system.sb")
+
+;;; Files
+
+; The system's services may open a file for the game that it could open itself.
+(define (lend files . kinds)
+  (allow file-issue-extension
+    (require-all files (apply extension-class kinds))))
+
+(define (use files)
+  (allow file-read* file-clone file-map-executable process-exec files)
+  (lend files
+    "com.apple.app-sandbox.read"
+    "com.apple.cfprefsd.read"
+    "com.apple.aned.read-only"))
+
+; Includes the sockets in a folder.
+(define (change files)
+  (allow file-write* file-link network-outbound files)
+  (lend files
+    "com.apple.app-sandbox.read-write"
+    "com.apple.cfprefsd.read-write"))
+
+(define (read-file path)
+  (use (literal path)))
+
+(define (read-folder path)
+  (use (subpath path)))
+
+(define (write-file path)
+  (read-file path)
+  (change (literal path)))
+
+; Everything in it can change, but the folder itself can't be moved, replaced or deleted.
+(define (write-folder path)
+  (read-folder path)
+  (change (require-all (subpath path) (require-not (literal path))))
+  ; Java asks for the first before it writes into the folder, and the second is for a folder
+  ; that isn't there yet.
+  (allow file-write-data file-write-create
+    (require-all (literal path) (vnode-type DIRECTORY))))
+
+(define (of-player path)
+  (string-append (param "HOME") path))
+
+; Shows that a file is there and where a link ends, but not what's in it.
+(allow file-read-metadata)
+
+; What a program already has open, like the game's log
+(allow file-read* file-write* (subpath "/dev/fd"))
+
+; Fonts, and keyboards that aren't from Apple
+(allow file-read*
+  (literal (of-player "/.CFUserTextEncoding"))
+  (subpath (of-player "/Library/Fonts"))
+  (subpath (of-player "/Library/Input Methods"))
+  (subpath (of-player "/Library/Keyboard Layouts"))
+  (subpath "/Library/Input Methods")
+  (subpath "/Library/Keyboard Layouts"))
+
+;;; Other programs
+
+; This language allows these three unless a profile says otherwise.
+(deny file-link nvram* process-info*)
+
+; What a game starts is in the same sandbox, and it can't see or stop anything else.
+(allow process-fork)
+(allow signal process-info* (target same-sandbox))
+; Passwords can be in the arguments of other programs.
+(deny sysctl-read (sysctl-name-prefix "kern.procargs"))
+
+(allow file-read* process-exec
+  (subpath "/bin")
+  (subpath "/sbin")
+  (subpath "/usr/bin")
+  (subpath "/usr/sbin"))
+
+;;; The window, the clipboard and the player's settings
+
+(system-graphics)
+
+(allow mach-lookup
+  (local-name
+    "com.apple.CFPasteboardClient"
+    "com.apple.coredrag")
+  (global-name
+    "com.apple.CoreServices.coreservicesd"
+    "com.apple.DiskArbitration.diskarbitrationd"
+    "com.apple.FontObjectsServer"
+    "com.apple.SystemConfiguration.configd"
+    "com.apple.coreservices.appleevents"
+    "com.apple.coreservices.launchservicesd"
+    "com.apple.coreservices.quarantine-resolver"
+    "com.apple.distributed_notifications@1v3"
+    "com.apple.distributed_notifications@Uv3"
+    "com.apple.dock.fullscreen"
+    "com.apple.dock.server"
+    "com.apple.fonts"
+    "com.apple.pasteboard.1"
+    "com.apple.pbs.fetch_services"
+    "com.apple.pluginkit.pkd"
+    "com.apple.uiintelligencesupport.agent"
+    "com.apple.window_proxies"
+    "com.apple.windowmanager.server"
+    "com.apple.windowserver.active"))
+
+(allow user-preference-read
+  (preference-domain
+    "com.apple.HIToolbox"
+    "com.apple.universalaccess"
+    "kCFPreferencesAnyApplication"
+    "net.java.openjdk.java"))
+
+(allow sysctl-write (sysctl-name "kern.tcsm_enable"))
+
+; The screen stays on while someone plays with a controller.
+(allow mach-lookup (global-name "com.apple.PowerManagement.control"))
+
+;;; Keyboards, mice and controllers
+
+(allow hid-control)
+
+(allow mach-lookup
+  (global-name
+    "com.apple.GameController.gamecontrolleragentd"
+    "com.apple.GameController.gamecontrollerd"
+    "com.apple.GameController.gamecontrollerd.app"
+    "com.apple.GameController.gamecontrollerd.haptics"
+    "com.apple.inputanalyticsd"
+    "com.apple.inputmethodkit.getxpcendpoint"
+    "com.apple.inputmethodkit.launchagent"
+    "com.apple.inputmethodkit.launcher"
+    "com.apple.inputmethodkit.setxpcendpoint"
+    "com.apple.iohideventsystem"
+    "com.apple.touchbarserver.mig"
+    "com.apple.tsm.uiserver"))
+
+(allow user-preference-read
+  (preference-domain "com.apple.GameController"))
+
+; Mods talk to some controllers and adapters without the system's help.
+(allow iokit-open-user-client
+  (iokit-user-client-class
+    "AppleGCSyntheticDeviceUserClient"
+    "IOHIDLibUserClient"
+    "IOHIDParamUserClient"
+    "IOUSBDeviceUserClientV2"
+    "IOUSBInterfaceUserClientV3"))
+(allow iokit-set-properties
+  (iokit-user-client-class "AppleGCSyntheticDeviceUserClient"))
+
+;;; Sound, voice chat and the narrator
+
+(allow mach-lookup
+  (xpc-service-name "com.apple.audio.AudioConverterService")
+  (global-name
+    "com.apple.accessibility.voices"
+    "com.apple.audio.AudioComponentPrefs"
+    "com.apple.audio.AudioComponentRegistrar"
+    "com.apple.audio.AudioSession"
+    "com.apple.audio.audiohald"
+    "com.apple.audio.coreaudiod"
+    "com.apple.audioanalyticsd"
+    "com.apple.cmio.registerassistantservice.system-extensions"
+    "com.apple.mobileassetd"
+    "com.apple.mobileassetd.v2"
+    "com.apple.relatived.public"
+    "com.apple.relatived.status"
+    "com.apple.relatived.tempest"))
+
+(allow file-read*
+  (subpath (of-player "/Library/Audio"))
+  (subpath "/Library/Audio/Plug-Ins"))
+
+(allow user-preference-read
+  (preference-domain
+    "com.apple.Accessibility"
+    "com.apple.MobileAsset"
+    "com.apple.SpeakSelection"
+    "com.apple.assistant.backedup"
+    "com.apple.speech.recognition.AppleSpeechRecognition.prefs"
+    "com.apple.speech.voice.prefs"
+    "com.apple.voiceservices"))
+
+; macOS asks the player before anything can listen.
+(allow device-microphone)
+(allow mach-lookup
+  (global-name
+    "com.apple.tccd"
+    "com.apple.tccd.system"))
+; The microphone of a Mac with an Intel processor
+(allow iokit-open-user-client
+  (require-all
+    (iokit-connection "AppleHDAEngineInput")
+    (iokit-user-client-class
+      "IOAudioControlUserClient"
+      "IOAudioEngineUserClient")))
+
+;;; Servers, friends and websites
+
+(system-network)
+
+(allow network-outbound
+  (remote ip)
+  (literal "/private/var/run/mDNSResponder"))
+; Worlds that are open to the local network
+(allow network-inbound (local ip))
+
+; Java reads some of them itself to find a server by its name.
+(allow file-read*
+  (literal "/private/etc/hosts")
+  (literal "/private/etc/resolv.conf")
+  (literal "/private/var/run/resolv.conf")
+  (literal "/private/etc/ssl/cert.pem")
+  (literal "/private/etc/ssl/openssl.cnf"))
+
+(allow mach-lookup
+  (global-name
+    "com.apple.NetworkDiagnostic.agent"
+    "com.apple.SecurityServer"
+    "com.apple.SystemConfiguration.DNSConfiguration"
+    "com.apple.SystemConfiguration.NetworkInformation"
+    "com.apple.airportd"
+    "com.apple.cfnetwork.AuthBrokerAgent"
+    "com.apple.cfnetwork.cfnetworkagent"
+    "com.apple.corewlan-xpc"
+    "com.apple.nesessionmanager.content-filter"
+    "com.apple.networkserviceproxy.fetch-token"
+    "com.apple.nsurlsessiond"))

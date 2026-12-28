@@ -1,0 +1,172 @@
+//! Updates of mods.
+
+use std::{
+    future::Future,
+    time::{Duration, Instant},
+};
+
+use forb_core::{ForbResult, FoundUpdates, InstanceId, Update};
+use gpui_kit::*;
+
+use super::Store;
+use crate::{texts, ui};
+
+/// How old a search for updates can get before Forb searches again by itself.
+const UPDATES_AGE: Duration = Duration::from_secs(60 * 60);
+
+/// Newer versions of an instance's mods.
+#[derive(Default)]
+pub(crate) struct ModUpdates {
+    /// `None` until a search worked.
+    pub(crate) found: Option<FoundUpdates>,
+    searched_at: Option<Instant>,
+    /// Dropping it cancels the search.
+    search: Option<Task<()>>,
+    /// Dropping it cancels the update.
+    install: Option<Task<()>>,
+}
+
+impl ModUpdates {
+    pub(crate) fn searching(&self) -> bool {
+        self.search.is_some()
+    }
+
+    pub(crate) fn installing(&self) -> bool {
+        self.install.is_some()
+    }
+}
+
+impl Store {
+    /// Searches unless that happened a short while ago.
+    pub(crate) fn search_updates_sometimes(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
+        let searched_at = self.updates.get(id).and_then(|it| it.searched_at);
+        if searched_at.is_none_or(|it| it.elapsed() > UPDATES_AGE) {
+            self.search_updates(id, false, cx);
+        }
+    }
+
+    /// Searches in every instance with mods, one after the other.
+    pub(super) fn count_updates(&mut self, cx: &mut Context<Self>) {
+        let instances = self.instances.instances.iter();
+        let modded = instances.filter(|it| it.loader.is_some());
+        self.uncounted = modded.map(|it| it.id.clone()).collect();
+        if !self.updates.values().any(ModUpdates::searching) {
+            self.count_next(cx);
+        }
+    }
+
+    /// Searches in the next instance.
+    fn count_next(&mut self, cx: &mut Context<Self>) {
+        while let Some(id) = self.uncounted.pop() {
+            self.search_updates_sometimes(&id, cx);
+            if self.updates.get(&id).is_some_and(ModUpdates::searching) {
+                return;
+            }
+        }
+    }
+
+    /// `asked` says whether the player wants to know what went wrong.
+    pub(crate) fn search_updates(&mut self, id: &InstanceId, asked: bool, cx: &mut Context<Self>) {
+        let (forb, id) = (self.forb.clone(), id.clone());
+        let command = {
+            let id = id.clone();
+            async move { forb.find_updates(&id).await }
+        };
+        let search = ui::run(cx, command, {
+            let id = id.clone();
+            move |this, result, cx| {
+                let updates = this.updates.entry(id).or_default();
+                updates.search = None;
+                match result {
+                    Ok(found) => updates.found = Some(found),
+                    Err(error) => {
+                        // The next look tries again.
+                        updates.searched_at = None;
+                        // Nobody needs to know that they're offline.
+                        if asked {
+                            this.show_problem(error);
+                        }
+                    }
+                }
+                this.count_next(cx);
+            }
+        });
+        let updates = self.updates.entry(id).or_default();
+        updates.searched_at = Some(Instant::now());
+        updates.search = Some(search);
+        cx.notify();
+    }
+
+    pub(crate) fn found_updates(&self, id: &InstanceId) -> Option<&FoundUpdates> {
+        self.updates.get(id)?.found.as_ref()
+    }
+
+    /// Installs `update` with the updates of what it needs.
+    pub(crate) fn update_mod(&mut self, id: &InstanceId, update: &Update, cx: &mut Context<Self>) {
+        if let Some(found) = self.found_updates(id) {
+            self.install_updates(id, found.with_needs(update), cx);
+        }
+    }
+
+    pub(crate) fn install_updates(
+        &mut self,
+        id: &InstanceId,
+        updates: Vec<Update>,
+        cx: &mut Context<Self>,
+    ) {
+        let (forb, id) = (self.forb.clone(), id.clone());
+        let command = {
+            let id = id.clone();
+            async move { forb.install_updates(&id, updates).await }
+        };
+        self.change_mods(id, command, cx);
+    }
+
+    pub(crate) fn undo_update(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
+        let (forb, id) = (self.forb.clone(), id.clone());
+        let command = {
+            let id = id.clone();
+            async move { forb.undo_update(&id).await }
+        };
+        self.change_mods(id, command, cx);
+    }
+
+    fn change_mods(
+        &mut self,
+        id: InstanceId,
+        command: impl Future<Output = ForbResult<()>> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        if self.updates.get(&id).is_some_and(ModUpdates::installing) {
+            return;
+        }
+
+        self.problem = None;
+        let install = ui::run(cx, command, {
+            let id = id.clone();
+            move |this, result, cx| {
+                this.updates.entry(id.clone()).or_default().install = None;
+                this.reload_installed(&id, cx);
+                this.search_updates(&id, false, cx);
+                if let Some(instance) = this.instances.get(&id) {
+                    this.finished(&instance.name, texts::texts(cx).now_updated, &result, cx);
+                }
+                this.show_problem(result.err());
+            }
+        });
+        self.updates.entry(id).or_default().install = Some(install);
+        cx.notify();
+    }
+
+    pub(crate) fn cancel_updates(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
+        if let Some(updates) = self.updates.get_mut(id) {
+            updates.install = None;
+        }
+        cx.notify();
+    }
+
+    /// The progress of an instance's update, or `None` while there's no total.
+    pub(crate) fn update_fraction(&self, id: &InstanceId) -> Option<f64> {
+        self.tasks.updating(id)?.fraction()
+    }
+}

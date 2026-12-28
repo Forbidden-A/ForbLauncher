@@ -1,0 +1,312 @@
+[
+  {
+    "replaces": [
+      "ca.weblite:java-objc-bridge:1.0.0"
+    ],
+    "by": [
+      {
+        "name": "ca.weblite:java-objc-bridge:1.1.0-mmachina.1",
+        "path": "ca/weblite/java-objc-bridge/1.1.0-mmachina.1/java-objc-bridge-1.1.0-mmachina.1.jar",
+        "url": "https://github.com/MinecraftMachina/Java-Objective-C-Bridge/releases/download/1.1.0-mmachina.1/java-objc-bridge-1.1.jar",
+        "sha1": "369a83621e3c65496348491e533cb97fe5f2f37d",
+        "size": 91947,
+        "native": false
+      }
+    ]
+  },
+  {
+    "replaces": [
+      "net.java.jinput:jinput-platform:2.0.5"
+    ],
+    "by": [
+      {
+        "name": "net.java.jinput:jinput-platform:2.0.5",
+        "path": "net/java/jinput/jinput-platform/2.0.5/jinput-platform-2.0.5-natives-osx-arm64.jar",
+        "url": "https://github.com/r58Playz/jinput-m1/raw/main/plugins/OSX/bin/jinput-platform-2.0.5.jar",
+        "sha1": "5189eb40db3087fb11ca063b68fa4f4c20b199dd",
+        "size": 10031,
+        "native": true
+      }
+    ]
+  },
+  {
+    "replaces": [
+      "com.mojang:text2speech:1.0.10",
+      "com.mojang:text2speech:1.5",
+      "com.mojang:text2speech:1.6",
+      "com.mojang:text2speech:1.7",
+      "com.mojang:text2speech:1.10.1",
+      "com.mojang:text2speech:1.10.3",
+      "com.mojang:text2speech:1.11.2"
+    ],
+    "by": [
+      {
+        "name": "com.mojang:text2speech:1.11.3",
+        "path": "com/mojang/text2speech/1.11.3/text2speech-1.11.3.jar",
+        "url": "https://libraries.minecraft.net/com/mojang/text2speech/1.11.3/text2speech-1.11.3.jar",
+        "sha1": "f378f889797edd7df8d32272c06ca80a1b6b0f58",
+        "size": 13164,
+        "native": false
+      }
+    ]
+  },
+  {
+    "replaces": ["org.lwjgl.lwjgl:lwjgl:"],
+    "by": [
+      {
+        "name": "org.lwjgl.lwjgl:lwjgl:2.9.4-nightly-20150209",
+        "path": "org/lwjgl/lwjgl/lwjgl/2.9.4-nightly-20150209/lwjgl-2.9.4-nightly-20150209.jar",
+        "url": "https://libraries.minecraft.net/org/lwjgl/lwjgl/lwjgl/2.9.4-nightly-20150209/lwjgl-2.9.4-nightly-20150209.jar",
+        "sha1": "697517568c68e78ae0b4544145af031c81082dfe",
+        "size": 1047168,
+        "native": false
+      }
+    ]
+  },
+  {
+    "replaces": ["org.lwjgl.lwjgl:lwjgl_util:"],
+    "by": [
+      {
+        "name": "org.lwjgl.lwjgl:lwjgl_util:2.9.4-nightly-20150209",
+        "path": "org/lwjgl/lwjgl/lwjgl_util/2.9.4-nightly-20150209/lwjgl_util-2.9.4-nightly-20150209.jar",
+        "url": "https://libraries.minecraft.net/org/lwjgl/lwjgl/lwjgl_util/2.9.4-nightly-20150209/lwjgl_util-2.9.4-nightly-20150209.jar",
+        "sha1": "d51a7c040a721d13efdfbd34f8b257b2df882ad0",
+        "size": 173887,
+        "native": false
+      }
+    ]
+  },
+  {
+    "replaces": ["org.lwjgl.lwjgl:lwjgl-platform:"],
+    "by": [
+      {
+        "name": "org.lwjgl.lwjgl:lwjgl-platform:2.9.4-nightly-20150209",
+        "path": "org/lwjgl/lwjgl/lwjgl-platform/2.9.4-nightly-20150209/lwjgl-platform-2.9.4-nightly-20150209-natives-osx-arm64.jar",
+        "url": "https://github.com/MinecraftMachina/lwjgl/releases/download/2.9.4-20150209-mmachina.2/lwjgl-platform-2.9.4-nightly-20150209-natives-osx.jar",
+        "sha1": "eff546c0b319d6ffc7a835652124c18089c67f36",
+        "size": 488316,
+        "native": true
+      }
+    ]
+  },
+  {
+    "replaces": [
+      "org.lwjgl:lwjgl-glfw:3.2.2",
+      "org.lwjgl:lwjgl-glfw:3.2.1",
+      "org.lwjgl:lwjgl-glfw:3.1.6",
+      "org.lwjgl:lwjgl-glfw:3.1.2"
+    ],
+    "by": [
+      {
+        "name": "org.lwjgl:lwjgl-glfw:3.3.1-mmachina.1",
+        "path": "org/lwjgl/lwjgl-glfw/3.3.1-mmachina.1/lwjgl-glfw-3.3.1-mmachina.1.jar",
+        "url": "https://github.com/MinecraftMachina/lwjgl3/releases/download/3.3.1-mmachina.1/lwjgl-glfw.jar",
+        "sha1": "e9a101bca4fa30d26b21b526ff28e7c2d8927f1b",
+        "size": 130128,
+        "native": false
+      },
+      {
+        "name": "org.lwjgl:lwjgl-glfw:3.3.1-mmachina.1",
+        "path": "org/lwjgl/lwjgl-glfw/3.3.1-mmachina.1/lwjgl-glfw-3.3.1-mmachina.1-natives-osx-arm64.jar",
+        "url": "https://github.com/MinecraftMachina/lwjgl3/releases/download/3.3.1-mmachina.1/lwjgl-glfw-natives-macos-arm64.jar",
+        "sha1": "71d793d0a5a42e3dfe78eb882abc2523a2c6b496",
+        "size": 129076,
+        "native": true
+      }
+    ]
+  },
+  {
+    "replaces": [
+      "org.lwjgl:lwjgl-jemalloc:3.2.2",
+      "org.lwjgl:lwjgl-jemalloc:3.2.1",
+      "org.lwjgl:lwjgl-jemalloc:3.1.6",
+      "org.lwjgl:lwjgl-jemalloc:3.1.2"
+    ],
+    "by": [
+      {
+        "name": "org.lwjgl:lwjgl-jemalloc:3.3.1-mmachina.1",
+        "path": "org/lwjgl/lwjgl-jemalloc/3.3.1-mmachina.1/lwjgl-jemalloc-3.3.1-mmachina.1.jar",
+        "url": "https://github.com/MinecraftMachina/lwjgl3/releases/download/3.3.1-mmachina.1/lwjgl-jemalloc.jar",
+        "sha1": "4fb94224378d3588d52d2beb172f2eeafea2d546",
+        "size": 36976,
+        "native": false
+      },
+      {
+        "name": "org.lwjgl:lwjgl-jemalloc:3.3.1-mmachina.1",
+        "path": "org/lwjgl/lwjgl-jemalloc/3.3.1-mmachina.1/lwjgl-jemalloc-3.3.1-mmachina.1-natives-osx-arm64.jar",
+        "url": "https://github.com/MinecraftMachina/lwjgl3/releases/download/3.3.1-mmachina.1/lwjgl-jemalloc-natives-macos-arm64.jar",
+        "sha1": "b0be721188d2e7195798780b1c5fe7eafe8091c1",
+        "size": 103478,
+        "native": true
+      }
+    ]
+  },
+  {
+    "replaces": [
+      "org.lwjgl:lwjgl-openal:3.2.2",
+      "org.lwjgl:lwjgl-openal:3.2.1",
+      "org.lwjgl:lwjgl-openal:3.1.6",
+      "org.lwjgl:lwjgl-openal:3.1.2"
+    ],
+    "by": [
+      {
+        "name": "org.lwjgl:lwjgl-openal:3.3.1-mmachina.1",
+        "path": "org/lwjgl/lwjgl-openal/3.3.1-mmachina.1/lwjgl-openal-3.3.1-mmachina.1.jar",
+        "url": "https://github.com/MinecraftMachina/lwjgl3/releases/download/3.3.1-mmachina.1/lwjgl-openal.jar",
+        "sha1": "d48e753d85916fc8a200ccddc709b36e3865cc4e",
+        "size": 88880,
+        "native": false
+      },
+      {
+        "name": "org.lwjgl:lwjgl-openal:3.3.1-mmachina.1",
+        "path": "org/lwjgl/lwjgl-openal/3.3.1-mmachina.1/lwjgl-openal-3.3.1-mmachina.1-natives-osx-arm64.jar",
+        "url": "https://github.com/MinecraftMachina/lwjgl3/releases/download/3.3.1-mmachina.1/lwjgl-openal-natives-macos-arm64.jar",
+        "sha1": "6b80fc0b982a0723b141e88859c42d6f71bd723f",
+        "size": 346131,
+        "native": true
+      }
+    ]
+  },
+  {
+    "replaces": [
+      "org.lwjgl:lwjgl-opengl:3.2.2",
+      "org.lwjgl:lwjgl-opengl:3.2.1",
+      "org.lwjgl:lwjgl-opengl:3.1.6",
+      "org.lwjgl:lwjgl-opengl:3.1.2"
+    ],
+    "by": [
+      {
+        "name": "org.lwjgl:lwjgl-opengl:3.3.1-mmachina.1",
+        "path": "org/lwjgl/lwjgl-opengl/3.3.1-mmachina.1/lwjgl-opengl-3.3.1-mmachina.1.jar",
+        "url": "https://github.com/MinecraftMachina/lwjgl3/releases/download/3.3.1-mmachina.1/lwjgl-opengl.jar",
+        "sha1": "962c2a8d2a8cdd3b89de3d78d766ab5e2133c2f4",
+        "size": 929233,
+        "native": false
+      },
+      {
+        "name": "org.lwjgl:lwjgl-opengl:3.3.1-mmachina.1",
+        "path": "org/lwjgl/lwjgl-opengl/3.3.1-mmachina.1/lwjgl-opengl-3.3.1-mmachina.1-natives-osx-arm64.jar",
+        "url": "https://github.com/MinecraftMachina/lwjgl3/releases/download/3.3.1-mmachina.1/lwjgl-opengl-natives-macos-arm64.jar",
+        "sha1": "bb575058e0372f515587b5d2d04ff7db185f3ffe",
+        "size": 41667,
+        "native": true
+      }
+    ]
+  },
+  {
+    "replaces": [
+      "org.lwjgl:lwjgl-stb:3.2.2",
+      "org.lwjgl:lwjgl-stb:3.2.1",
+      "org.lwjgl:lwjgl-stb:3.1.6",
+      "org.lwjgl:lwjgl-stb:3.1.2"
+    ],
+    "by": [
+      {
+        "name": "org.lwjgl:lwjgl-stb:3.3.1-mmachina.1",
+        "path": "org/lwjgl/lwjgl-stb/3.3.1-mmachina.1/lwjgl-stb-3.3.1-mmachina.1.jar",
+        "url": "https://github.com/MinecraftMachina/lwjgl3/releases/download/3.3.1-mmachina.1/lwjgl-stb.jar",
+        "sha1": "703e4b533e2542560e9f94d6d8bd148be1c1d572",
+        "size": 113273,
+        "native": false
+      },
+      {
+        "name": "org.lwjgl:lwjgl-stb:3.3.1-mmachina.1",
+        "path": "org/lwjgl/lwjgl-stb/3.3.1-mmachina.1/lwjgl-stb-3.3.1-mmachina.1-natives-osx-arm64.jar",
+        "url": "https://github.com/MinecraftMachina/lwjgl3/releases/download/3.3.1-mmachina.1/lwjgl-stb-natives-macos-arm64.jar",
+        "sha1": "98f0ad956c754723ef354d50057cc30417ef376a",
+        "size": 178409,
+        "native": true
+      }
+    ]
+  },
+  {
+    "replaces": [
+      "org.lwjgl:lwjgl-tinyfd:3.2.2",
+      "org.lwjgl:lwjgl-tinyfd:3.2.1",
+      "org.lwjgl:lwjgl-tinyfd:3.1.6",
+      "org.lwjgl:lwjgl-tinyfd:3.1.2"
+    ],
+    "by": [
+      {
+        "name": "org.lwjgl:lwjgl-tinyfd:3.3.1-mmachina.1",
+        "path": "org/lwjgl/lwjgl-tinyfd/3.3.1-mmachina.1/lwjgl-tinyfd-3.3.1-mmachina.1.jar",
+        "url": "https://github.com/MinecraftMachina/lwjgl3/releases/download/3.3.1-mmachina.1/lwjgl-tinyfd.jar",
+        "sha1": "1203660b3131cbb8681b17ce6437412545be95e0",
+        "size": 6802,
+        "native": false
+      },
+      {
+        "name": "org.lwjgl:lwjgl-tinyfd:3.3.1-mmachina.1",
+        "path": "org/lwjgl/lwjgl-tinyfd/3.3.1-mmachina.1/lwjgl-tinyfd-3.3.1-mmachina.1-natives-osx-arm64.jar",
+        "url": "https://github.com/MinecraftMachina/lwjgl3/releases/download/3.3.1-mmachina.1/lwjgl-tinyfd-natives-macos-arm64.jar",
+        "sha1": "015b931a2daba8f0c317d84c9d14e8e98ae56e0c",
+        "size": 41384,
+        "native": true
+      }
+    ]
+  },
+  {
+    "replaces": [
+      "org.lwjgl:lwjgl:3.2.2",
+      "org.lwjgl:lwjgl:3.2.1",
+      "org.lwjgl:lwjgl:3.1.6",
+      "org.lwjgl:lwjgl:3.1.2"
+    ],
+    "by": [
+      {
+        "name": "org.lwjgl:lwjgl:3.3.1-mmachina.1",
+        "path": "org/lwjgl/lwjgl/3.3.1-mmachina.1/lwjgl-3.3.1-mmachina.1.jar",
+        "url": "https://github.com/MinecraftMachina/lwjgl3/releases/download/3.3.1-mmachina.1/lwjgl.jar",
+        "sha1": "8e664dd69ad7bbcf2053da23efc7848e39e498db",
+        "size": 719038,
+        "native": false
+      },
+      {
+        "name": "org.lwjgl:lwjgl:3.3.1-mmachina.1",
+        "path": "org/lwjgl/lwjgl/3.3.1-mmachina.1/lwjgl-3.3.1-mmachina.1-natives-osx-arm64.jar",
+        "url": "https://github.com/MinecraftMachina/lwjgl3/releases/download/3.3.1-mmachina.1/lwjgl-natives-macos-arm64.jar",
+        "sha1": "984df31fadaab86838877b112e5b4e4f68a00ccf",
+        "size": 42693,
+        "native": true
+      }
+    ]
+  },
+  {
+    "replaces": [
+      "net.java.dev.jna:jna:5.6.0",
+      "net.java.dev.jna:jna:5.8.0",
+      "net.java.dev.jna:jna:5.9.0",
+      "net.java.dev.jna:jna:5.10.0",
+      "net.java.dev.jna:jna:5.12.1"
+    ],
+    "by": [
+      {
+        "name": "net.java.dev.jna:jna:5.13.0",
+        "path": "net/java/dev/jna/jna/5.13.0/jna-5.13.0.jar",
+        "url": "https://libraries.minecraft.net/net/java/dev/jna/jna/5.13.0/jna-5.13.0.jar",
+        "sha1": "1200e7ebeedbe0d10062093f32925a912020e747",
+        "size": 1879325,
+        "native": false
+      }
+    ]
+  },
+  {
+    "replaces": [
+      "net.java.dev.jna:jna-platform:5.6.0",
+      "net.java.dev.jna:jna-platform:5.8.0",
+      "net.java.dev.jna:jna-platform:5.9.0",
+      "net.java.dev.jna:jna-platform:5.10.0",
+      "net.java.dev.jna:jna-platform:5.12.1"
+    ],
+    "by": [
+      {
+        "name": "net.java.dev.jna:jna-platform:5.13.0",
+        "path": "net/java/dev/jna/jna-platform/5.13.0/jna-platform-5.13.0.jar",
+        "url": "https://libraries.minecraft.net/net/java/dev/jna/jna-platform/5.13.0/jna-platform-5.13.0.jar",
+        "sha1": "88e9a306715e9379f3122415ef4ae759a352640d",
+        "size": 1363209,
+        "native": false
+      }
+    ]
+  }
+]

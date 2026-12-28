@@ -1,0 +1,56 @@
+use std::collections::HashMap;
+
+use serde::Deserialize;
+
+use super::GameFile;
+
+/// Mojang's Java runtimes, by platform and then by component.
+#[derive(Debug, Deserialize)]
+#[serde(transparent)]
+pub(crate) struct JavaRuntimes(pub(crate) HashMap<String, HashMap<String, Vec<JavaRuntime>>>);
+
+/// One Java runtime for one platform.
+#[derive(Debug, Deserialize)]
+pub(crate) struct JavaRuntime {
+    pub(crate) manifest: GameFile,
+    pub(crate) version: JavaRuntimeVersion,
+}
+
+/// Which Java a runtime is.
+#[derive(Debug, Deserialize)]
+pub(crate) struct JavaRuntimeVersion {
+    /// e.g., "21.0.13.1-1", or "8u202" for Java 8.
+    pub(crate) name: String,
+}
+
+/// Contents of a runtime's file list.
+#[derive(Debug, Deserialize)]
+pub(crate) struct JavaFiles {
+    /// Entries by path, relative to the runtime's folder.
+    pub(crate) files: HashMap<String, JavaFile>,
+}
+
+/// One entry of a runtime's file list.
+#[derive(Debug, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub(crate) enum JavaFile {
+    Directory,
+    File {
+        downloads: JavaFileDownloads,
+        #[serde(default)]
+        executable: bool,
+    },
+    Link {
+        /// Relative to the link's own folder, e.g., "../java.base/LICENSE".
+        target: String,
+    },
+    #[serde(other)]
+    Unknown,
+}
+
+/// The forms a file can be downloaded in.
+#[derive(Debug, Deserialize)]
+pub(crate) struct JavaFileDownloads {
+    /// The file itself, not the compressed form.
+    pub(crate) raw: GameFile,
+}

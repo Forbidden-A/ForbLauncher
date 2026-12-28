@@ -1,0 +1,364 @@
+mod details;
+mod search;
+
+use std::{collections::HashMap, sync::Arc, time::Duration};
+
+use forb_core::{
+    Category, ForbError, ForbResult, Instance, InstanceId, LoaderKind, Project, ProjectKind,
+    ProjectSort, ProjectVersion, Update, collection_id,
+};
+use gpui_kit::{
+    component::{
+        input::{InputEvent, InputState},
+        select::{SelectEvent, SelectState},
+    },
+    *,
+};
+
+use crate::{
+    collection,
+    names::Names,
+    store::{InstallKey, Store},
+    texts::texts,
+    ui, widgets,
+};
+use details::{Details, Versions};
+use search::SEARCH_DELAY;
+
+const ICON_SIDE: Pixels = px(44.);
+/// Big enough for a sharp icon on a Retina display.
+const ICON_SIZE: (u32, u32) = (96, 96);
+
+/// Finds mods and more for an instance, or modpacks that become new ones.
+pub(crate) struct Browser {
+    store: Entity<Store>,
+    instance: Option<InstanceId>,
+    kind: ProjectKind,
+    sort: ProjectSort,
+    /// What Modrinth has for `kind`.
+    categories: Vec<Category>,
+    /// The version of Minecraft and the mod loader that modpacks should be for.
+    wanted: (Option<String>, Option<LoaderKind>),
+    /// By their IDs.
+    chosen_categories: Vec<String>,
+    text: Entity<InputState>,
+    projects: Vec<Project>,
+    /// How many projects to skip to find more.
+    next: Option<usize>,
+    problem: Option<ForbError>,
+    searching: Option<Task<()>>,
+    /// By address.
+    icons: HashMap<String, Arc<RenderImage>>,
+    loading_icons: Vec<Task<()>>,
+    details: Option<Details>,
+    _subscriptions: [Subscription; 4],
+}
+
+impl Browser {
+    pub(crate) fn new(
+        store: &Entity<Store>,
+        instance: Option<InstanceId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let search = texts(cx).search;
+        let text = cx.new(|cx| InputState::new(window, cx).placeholder(search));
+        text.update(cx, |text, cx| text.focus(window, cx));
+        let subscriptions = [
+            cx.observe(store, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&text, window, |this, text, event, window, cx| match event {
+                InputEvent::Change => {
+                    let value = text.read(cx).value();
+                    if let Some(id) = &this.instance
+                        && collection_id(&value).is_some()
+                    {
+                        collection::show(id.clone(), value.to_string(), window, cx);
+                        text.update(cx, |text, cx| text.set_value("", window, cx));
+                        this.search(0, Duration::ZERO, cx);
+                        return;
+                    }
+                    this.search(0, SEARCH_DELAY, cx);
+                }
+                InputEvent::PressEnter { .. } => this.search(0, Duration::ZERO, cx),
+                _ => {}
+            }),
+            cx.observe_window_activation(window, |this, window, cx| {
+                if window.is_window_active() {
+                    this.look_at_instance(cx);
+                }
+            }),
+            cx.on_release(|this, cx| this.forget_icons(cx)),
+        ];
+
+        let kind = {
+            let store = store.read(cx);
+            let instance = instance.as_ref().and_then(|id| store.instances.get(id));
+            ProjectKind::all_for(instance)[0]
+        };
+        let mut browser = Self {
+            store: store.clone(),
+            instance,
+            kind,
+            sort: ProjectSort::default(),
+            categories: Vec::new(),
+            wanted: (None, None),
+            chosen_categories: Vec::new(),
+            text,
+            projects: Vec::new(),
+            next: None,
+            problem: None,
+            searching: None,
+            icons: HashMap::new(),
+            loading_icons: Vec::new(),
+            details: None,
+            _subscriptions: subscriptions,
+        };
+        browser.look_at_instance(cx);
+        browser.load_categories(cx);
+        browser.search(0, Duration::ZERO, cx);
+        browser
+    }
+
+    /// Shows projects of `kind`, ready to type what to search for.
+    pub(crate) fn show_kind(
+        &mut self,
+        kind: ProjectKind,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.text.update(cx, |text, cx| text.focus(window, cx));
+        if self.kind != kind {
+            self.kind = kind;
+            self.details = None;
+            self.load_categories(cx);
+            self.search(0, Duration::ZERO, cx);
+        }
+    }
+
+    /// Lets the player type what to search for.
+    pub(crate) fn find(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.text.update(cx, |it, cx| it.focus(window, cx));
+    }
+
+    /// Asks what's already in the instance.
+    fn look_at_instance(&self, cx: &mut Context<Self>) {
+        if let Some(id) = &self.instance {
+            self.store.update(cx, |store, cx| {
+                store.reload_installed(id, cx);
+                store.search_updates_sometimes(id, cx);
+            });
+        }
+    }
+
+    fn forget_icons(&mut self, cx: &mut App) {
+        self.loading_icons.clear();
+        for (_, icon) in self.icons.drain() {
+            cx.drop_image(icon, None);
+        }
+    }
+
+    /// Shows the versions of `project`, or hides them again.
+    fn toggle(&mut self, project: &Project, window: &mut Window, cx: &mut Context<Self>) {
+        cx.notify();
+        if self.is_open(project) {
+            self.details = None;
+            return;
+        }
+
+        let store = self.store.read(cx);
+        let forb = store.forb.clone();
+        let (version_id, loader) = self.fitting(cx);
+        let list = cx
+            .new(|cx| SelectState::new(Names::new(Vec::new()), None, window, cx).searchable(true));
+        let chosen = cx.subscribe(&list, |this, list, _: &SelectEvent<Versions>, cx| {
+            let index = list.read(cx).selected_index(cx);
+            if let Some(details) = &mut this.details {
+                details.chosen = index.map(|it| it.row);
+                if details.shows_changelog {
+                    this.load_changelog(cx);
+                }
+            }
+            cx.notify();
+        });
+        let versions = {
+            let project = project.clone();
+            cx.background_spawn(async move {
+                let version_id = version_id.as_deref();
+                forb.project_versions(&project, version_id, loader).await
+            })
+        };
+        self.details = Some(Details {
+            project: project.clone(),
+            page: None,
+            changelog: None,
+            shows_changelog: false,
+            versions: None,
+            list,
+            chosen: None,
+            _loading: cx.spawn_in(window, async move |this, cx| {
+                let versions = versions.await;
+                let _ = this.update_in(cx, |this, window, cx| {
+                    this.show_versions(versions, window, cx);
+                });
+            }),
+            _page: Task::ready(()),
+            _changelog: Task::ready(()),
+            _chosen: chosen,
+        });
+        self.load_page(project, cx);
+    }
+
+    fn is_open(&self, project: &Project) -> bool {
+        let details = self.details.as_ref();
+        details.is_some_and(|it| it.project.id == project.id)
+    }
+
+    fn key(&self, project: &Project) -> InstallKey {
+        InstallKey {
+            instance: self.instance.clone(),
+            project: project.id.clone(),
+        }
+    }
+
+    /// The version that the instance has.
+    fn installed<'a>(&self, project: &Project, store: &'a Store) -> Option<&'a str> {
+        // Each world has its own.
+        if project.kind == ProjectKind::DataPack {
+            return None;
+        }
+        let found = store
+            .installed
+            .get(self.instance.as_ref()?)?
+            .iter()
+            .find(|it| it.project == project.id)?;
+        Some(&found.version)
+    }
+
+    /// The update of `project` in the instance, if there's one.
+    fn update<'a>(&self, project: &Project, store: &'a Store) -> Option<&'a Update> {
+        if project.kind == ProjectKind::DataPack {
+            return None;
+        }
+        let found = store.found_updates(self.instance.as_ref()?)?;
+        found
+            .updates
+            .iter()
+            .find(|it| it.installed.project == project.id)
+    }
+
+    fn install(
+        &self,
+        project: Project,
+        version: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let instance = self.instance.clone();
+        if project.kind == ProjectKind::DataPack
+            && let Some(id) = &instance
+        {
+            choose_world(project, version, id, window, cx);
+            return;
+        }
+        if instance.is_none() && version.is_none() && self.wanted != (None, None) {
+            self.install_fitting(project, cx);
+            return;
+        }
+        self.store.update(cx, |store, cx| {
+            store.install(project, version, instance, None, cx);
+        });
+    }
+
+    /// The version of Minecraft and the mod loader that projects have to work with.
+    fn fitting(&self, cx: &App) -> (Option<String>, Option<LoaderKind>) {
+        let Some(id) = &self.instance else {
+            return self.wanted.clone();
+        };
+        let instance = self.store.read(cx).instances.get(id);
+        let version_id = instance.map(|it| it.version_id.clone());
+        (version_id, instance.and_then(Instance::loader_kind))
+    }
+
+    /// Installs the best version of a modpack that's for what the player chose.
+    fn install_fitting(&self, project: Project, cx: &mut Context<Self>) {
+        let (version_id, loader) = self.wanted.clone();
+        let (forb, wanted) = (Store::forb(cx), project.clone());
+        let versions = async move {
+            let mut versions = forb
+                .project_versions(&wanted, version_id.as_deref(), None)
+                .await?;
+            // A modpack always has one.
+            versions.retain(|it| loader.is_none_or(|loader| it.loaders.contains(&loader)));
+            let best = ProjectVersion::best(&versions).and_then(|it| versions.into_iter().nth(it));
+            let nothing = || ForbError::NothingFits(wanted.name.clone());
+            ForbResult::Ok(best.ok_or_else(nothing)?.id)
+        };
+        ui::run(cx, versions, |this, version, cx| match version {
+            Ok(version) => this.store.update(cx, |store, cx| {
+                store.install(project, Some(version), None, None, cx);
+            }),
+            Err(error) => ui::show_problem(error, cx),
+        })
+        .detach();
+    }
+}
+
+/// Asks which world gets a data pack.
+fn choose_world(
+    project: Project,
+    version: Option<String>,
+    id: &InstanceId,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let into = id.clone();
+    ui::with_content(id, window, cx, move |content, window, cx| {
+        let worlds = content.map(|it| it.worlds).unwrap_or_default();
+        ui::choose_world(
+            worlds,
+            move |world, cx| {
+                let (project, version, id) = (project.clone(), version.clone(), into.clone());
+                Store::global(cx).update(cx, |store, cx| {
+                    store.install(project, version, Some(id), Some(world), cx);
+                });
+            },
+            window,
+            cx,
+        );
+    });
+}
+
+impl Render for Browser {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // There's no room for both next to each other.
+        let is_narrow = window.viewport_size().width < px(980.);
+        let details = self
+            .details
+            .as_ref()
+            .map(|it| self.details(it, cx).into_any_element());
+        let shows_list = !is_narrow || details.is_none();
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(div().flex_none().pb(px(8.)).child(self.controls(cx)))
+            .child(
+                widgets::row(cx)
+                    .items_stretch()
+                    .flex_1()
+                    .min_h_0()
+                    .gap(px(20.))
+                    .children(shows_list.then(|| {
+                        div()
+                            .id("results")
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .overflow_y_scroll()
+                            .pb(px(16.))
+                            .child(self.results(cx))
+                    }))
+                    .children(details.map(|it| div().flex_1().min_w_0().h_full().child(it))),
+            )
+    }
+}

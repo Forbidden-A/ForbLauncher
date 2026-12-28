@@ -1,0 +1,16 @@
+use std::io;
+
+/// For files and folders that may be missing.
+pub(crate) trait IfThere<T> {
+    /// `None` if it isn't there.
+    fn if_there(self) -> io::Result<Option<T>>;
+}
+
+impl<T> IfThere<T> for io::Result<T> {
+    fn if_there(self) -> io::Result<Option<T>> {
+        match self {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            result => result.map(Some),
+        }
+    }
+}

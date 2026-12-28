@@ -1,0 +1,363 @@
+use std::{collections::HashMap, env, fmt};
+
+use serde::{Deserialize, de::IgnoredAny};
+
+/// Decides whether a library or argument applies.
+#[derive(Debug, Deserialize)]
+pub(crate) struct Rule {
+    pub(crate) action: RuleAction,
+    /// `None` matches every OS.
+    pub(crate) os: Option<OsRule>,
+    /// Whether each launcher feature must be on or off, only for arguments.
+    #[serde(default)]
+    pub(crate) features: HashMap<Feature, bool>,
+}
+
+impl Rule {
+    /// Whether or not every condition holds.
+    fn matches(&self, platform: Platform, features: &[Feature]) -> bool {
+        self.os.as_ref().is_none_or(|os| os.matches(platform))
+            && self
+                .features
+                .iter()
+                .all(|(feature, on)| features.contains(feature) == *on)
+    }
+}
+
+/// Whether or not `rules` allow something with these `features` on, where the last matching
+/// rule wins.
+pub(crate) fn allowed(rules: &[Rule], platform: Platform, features: &[Feature]) -> bool {
+    if rules.is_empty() {
+        return true;
+    }
+
+    rules
+        .iter()
+        .rfind(|rule| rule.matches(platform, features))
+        .is_some_and(|rule| rule.action == RuleAction::Allow)
+}
+
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum RuleAction {
+    Allow,
+    Disallow,
+}
+
+/// OS conditions of a rule, where missing fields match anything.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct OsRule {
+    pub(crate) name: Option<OsName>,
+    /// Only "x86" in Mojang's JSON.
+    pub(crate) arch: Option<String>,
+    /// Regex on the OS version, which never matches here.
+    pub(crate) version: Option<String>,
+    /// Range of OS versions, e.g., Windows 10.0.17134 and later, which never matches here.
+    pub(crate) version_range: Option<IgnoredAny>,
+    /// Conditions Forb doesn't know, which never match.
+    #[serde(flatten)]
+    pub(crate) unknown: HashMap<String, IgnoredAny>,
+}
+
+impl OsRule {
+    /// Whether every condition holds on `platform`.
+    pub(crate) fn matches(&self, platform: Platform) -> bool {
+        self.version.is_none()
+            && self.version_range.is_none()
+            && self.unknown.is_empty()
+            && self.name.is_none_or(|name| name == platform.os)
+            && self
+                .arch
+                .as_deref()
+                .is_none_or(|arch| arch == platform.arch)
+    }
+}
+
+/// A launcher feature a rule can check.
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Feature {
+    /// Playing the demo.
+    #[serde(rename = "is_demo_user")]
+    Demo,
+    /// A custom window size is set.
+    #[serde(rename = "has_custom_resolution")]
+    CustomResolution,
+    /// The launcher supports quick play.
+    #[serde(rename = "has_quick_plays_support")]
+    QuickPlaySupport,
+    /// Quick play into a singleplayer world.
+    #[serde(rename = "is_quick_play_singleplayer")]
+    QuickPlaySingleplayer,
+    /// Quick play into a server.
+    #[serde(rename = "is_quick_play_multiplayer")]
+    QuickPlayMultiplayer,
+    /// Quick play into a Realm.
+    #[serde(rename = "is_quick_play_realms")]
+    QuickPlayRealms,
+    /// A feature Forb doesn't know, never on.
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum OsName {
+    Windows,
+    Osx,
+    Linux,
+    #[serde(other)]
+    Unknown,
+}
+
+impl OsName {
+    /// The OS Forb is running on.
+    pub(crate) fn current() -> Self {
+        match env::consts::OS {
+            "windows" => Self::Windows,
+            "macos" => Self::Osx,
+            "linux" => Self::Linux,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+/// The OS and CPU architecture that rules are checked against.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Platform {
+    pub(crate) os: OsName,
+    /// Rust's name, e.g., "aarch64".
+    pub(crate) arch: &'static str,
+}
+
+impl Platform {
+    /// The machine Forb is running on.
+    pub(crate) fn current() -> Self {
+        Self {
+            os: OsName::current(),
+            arch: env::consts::ARCH,
+        }
+    }
+}
+
+impl fmt::Display for Platform {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let os = match self.os {
+            OsName::Windows => "windows",
+            OsName::Osx => "macos",
+            OsName::Linux => "linux",
+            OsName::Unknown => "unknown",
+        };
+        write!(f, "{os} {}", self.arch)
+    }
+}
+
+#[cfg(test)]
+mod test_rule {
+    use super::{Feature, OsName, Platform, Rule, allowed};
+    use crate::mojang::models::{Argument, ArgumentValue, VersionJson};
+
+    const MAC: Platform = Platform {
+        os: OsName::Osx,
+        arch: "aarch64",
+    };
+    const LINUX: Platform = Platform {
+        os: OsName::Linux,
+        arch: "x86_64",
+    };
+    const WINDOWS: Platform = Platform {
+        os: OsName::Windows,
+        arch: "x86_64",
+    };
+    const OLD_WINDOWS: Platform = Platform {
+        os: OsName::Windows,
+        arch: "x86",
+    };
+
+    fn rules(json: &str) -> Vec<Rule> {
+        serde_json::from_str(json).unwrap()
+    }
+
+    fn libraries(version: &VersionJson, platform: Platform) -> Vec<&str> {
+        version
+            .libraries
+            .iter()
+            .filter(|library| library.applies(platform))
+            .map(|library| library.name.as_str())
+            .collect()
+    }
+
+    /// The conditional arguments that apply.
+    fn conditional<'a>(
+        arguments: &'a [Argument],
+        platform: Platform,
+        features: &[Feature],
+    ) -> Vec<&'a str> {
+        let mut applied = Vec::new();
+        for argument in arguments {
+            if let Argument::Conditional { rules, value } = argument
+                && allowed(rules, platform, features)
+            {
+                match value {
+                    ArgumentValue::One(value) => applied.push(value.as_str()),
+                    ArgumentValue::Many(values) => {
+                        applied.extend(values.iter().map(String::as_str));
+                    }
+                }
+            }
+        }
+        applied
+    }
+
+    #[test]
+    fn no_rules_allow_everything() {
+        assert!(allowed(&[], MAC, &[]));
+    }
+
+    #[test]
+    fn no_match_disallows() {
+        let rules = rules(r#"[{"action": "allow", "os": {"name": "osx"}}]"#);
+        assert!(allowed(&rules, MAC, &[]));
+        assert!(!allowed(&rules, LINUX, &[]));
+    }
+
+    #[test]
+    fn last_match_wins() {
+        let except_mac =
+            rules(r#"[{"action": "allow"}, {"action": "disallow", "os": {"name": "osx"}}]"#);
+        assert!(!allowed(&except_mac, MAC, &[]));
+        assert!(allowed(&except_mac, LINUX, &[]));
+
+        let reversed =
+            rules(r#"[{"action": "disallow", "os": {"name": "osx"}}, {"action": "allow"}]"#);
+        assert!(allowed(&reversed, MAC, &[]));
+    }
+
+    #[test]
+    fn every_os_condition_must_hold() {
+        let rules = rules(r#"[{"action": "allow", "os": {"name": "windows", "arch": "x86"}}]"#);
+        assert!(allowed(&rules, OLD_WINDOWS, &[]));
+        assert!(!allowed(&rules, WINDOWS, &[]));
+        assert!(!allowed(&rules, LINUX, &[]));
+    }
+
+    /// OS versions, and anything Mojang adds later.
+    #[test]
+    fn unchecked_os_conditions_never_match() {
+        for condition in [
+            r#""version": "^10""#,
+            r#""versionRange": {"min": "1"}"#,
+            r#""added_later": {"some": ["thing"]}"#,
+        ] {
+            let rules = rules(&format!(
+                r#"[{{"action": "allow", "os": {{"name": "osx", {condition}}}}}]"#
+            ));
+            assert!(!allowed(&rules, MAC, &[]), "{condition}");
+        }
+    }
+
+    #[test]
+    fn unknown_os_never_matches() {
+        let rules = rules(r#"[{"action": "allow", "os": {"name": "haiku"}}]"#);
+        assert!(!allowed(&rules, MAC, &[]));
+    }
+
+    #[test]
+    fn features_must_match() {
+        let on = rules(r#"[{"action": "allow", "features": {"is_demo_user": true}}]"#);
+        assert!(!allowed(&on, MAC, &[]));
+        assert!(!allowed(&on, MAC, &[Feature::CustomResolution]));
+        assert!(allowed(&on, MAC, &[Feature::Demo]));
+
+        let off = rules(r#"[{"action": "allow", "features": {"is_demo_user": false}}]"#);
+        assert!(allowed(&off, MAC, &[]));
+        assert!(!allowed(&off, MAC, &[Feature::Demo]));
+    }
+
+    #[test]
+    fn unknown_feature_is_off() {
+        let rules = rules(r#"[{"action": "allow", "features": {"added_later": true}}]"#);
+        assert!(!allowed(&rules, MAC, &[Feature::Demo]));
+    }
+
+    #[test]
+    fn os_and_features_must_both_match() {
+        let rules = rules(
+            r#"[{"action": "allow", "os": {"name": "osx"}, "features": {"is_demo_user": true}}]"#,
+        );
+        assert!(allowed(&rules, MAC, &[Feature::Demo]));
+        assert!(!allowed(&rules, MAC, &[]));
+        assert!(!allowed(&rules, LINUX, &[Feature::Demo]));
+    }
+
+    #[test]
+    fn libraries_of_26_1_2() {
+        let version = VersionJson::fixture("26.1.2");
+        let mac = libraries(&version, MAC);
+        assert_eq!(mac.len(), 71);
+        assert!(mac.contains(&"org.lwjgl:lwjgl-glfw:3.4.1:natives-macos-arm64"));
+        assert!(mac.contains(&"ca.weblite:java-objc-bridge:1.1"));
+        assert!(!mac.iter().any(|name| name.contains("natives-linux")));
+        assert!(!mac.iter().any(|name| name.contains("natives-windows")));
+
+        let linux = libraries(&version, LINUX);
+        assert_eq!(linux.len(), 61);
+        assert!(linux.contains(&"org.lwjgl:lwjgl-glfw:3.4.1:natives-linux"));
+        assert!(!linux.iter().any(|name| name.contains("natives-macos")));
+
+        assert_eq!(libraries(&version, WINDOWS).len(), 75);
+    }
+
+    /// Macs get a different LWJGL than everyone else.
+    #[test]
+    fn libraries_of_1_12_2() {
+        const MAC_LWJGL: &str = "org.lwjgl.lwjgl:lwjgl:2.9.2-nightly-20140822";
+        const OTHER_LWJGL: &str = "org.lwjgl.lwjgl:lwjgl:2.9.4-nightly-20150209";
+
+        let version = VersionJson::fixture("1.12.2");
+        let mac = libraries(&version, MAC);
+        assert_eq!(mac.len(), 36);
+        assert!(mac.contains(&MAC_LWJGL) && !mac.contains(&OTHER_LWJGL));
+
+        let linux = libraries(&version, LINUX);
+        assert_eq!(linux.len(), 34);
+        assert!(linux.contains(&OTHER_LWJGL) && !linux.contains(&MAC_LWJGL));
+    }
+
+    /// Its Mac rules only mean macOS 10.5.
+    #[test]
+    fn libraries_of_b1_7_3() {
+        let version = VersionJson::fixture("b1.7.3");
+        let mac = libraries(&version, MAC);
+        assert_eq!(mac.len(), 10);
+        assert!(mac.contains(&"org.lwjgl.lwjgl:lwjgl:2.9.0"));
+        assert_eq!(mac, libraries(&version, LINUX));
+    }
+
+    #[test]
+    fn arguments_of_26_1_2() {
+        let arguments = VersionJson::fixture("26.1.2").arguments.unwrap();
+
+        assert!(conditional(&arguments.game, MAC, &[]).is_empty());
+        assert_eq!(
+            conditional(&arguments.game, MAC, &[Feature::Demo]),
+            ["--demo"]
+        );
+        assert_eq!(
+            conditional(&arguments.game, MAC, &[Feature::CustomResolution]),
+            [
+                "--width",
+                "${resolution_width}",
+                "--height",
+                "${resolution_height}"
+            ]
+        );
+
+        assert_eq!(
+            conditional(&arguments.jvm, MAC, &[]),
+            ["-XstartOnFirstThread"]
+        );
+        assert!(conditional(&arguments.jvm, LINUX, &[]).is_empty());
+        assert!(conditional(&arguments.default_user_jvm, MAC, &[]).contains(&"-XX:+UseZGC"));
+    }
+}

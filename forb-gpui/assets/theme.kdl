@@ -1,0 +1,32 @@
+version 1
+
+// The colours that you don't set are the ones of this theme: "light", "dark",
+// "ocean", "lavender", "cherry" or "honey".
+based-on "dark"
+
+// The colour over the picture behind everything. Settings say how strong it is.
+window "#0D1A20"
+text "#F1F5E8"
+quiet-text "#B2C4B8"
+
+// Play, and what's chosen. on-accent is the text on it, accent-edge the lower edge.
+accent "#F08A4E"
+accent-hover "#F59A63"
+accent-edge "#A9501F"
+on-accent "#2B1004"
+
+// Remove the slashes to change more. The last two digits are how solid it is.
+// menu "#1C2C33"
+// panel "#17252B"
+// card "#2A3C42"
+// hovered "#34494F"
+// current "#365A48"
+// selected "#5FA86247"
+// hairline "#FFFFFF1A"
+// well "#00000033"
+// green "#5FA862"
+// off "#FFFFFF38"
+// warning "#F6C445"
+// coral "#FF9F8E"
+// head-border "#FFFFFF"
+// petals "#E9669B" "#F6C445" "#7A5FD0" "#E8743B" "#5B9FE0"

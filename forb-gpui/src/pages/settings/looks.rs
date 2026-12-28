@@ -1,0 +1,454 @@
+//! How Forb looks: themes, the background, texts, and what's on Home.
+
+use forb_core::{Appearance, Background, Daylight, Frame, Language, Theme, WindowShape};
+use gpui_kit::{
+    base::LogicalStyledExt,
+    component::{
+        Icon, IconName, Sizable,
+        button::{Button, ButtonVariants},
+        menu::DropdownMenu,
+        slider::{Slider, SliderState},
+        switch::Switch,
+    },
+    prelude::FluentBuilder,
+    *,
+};
+
+use super::{SettingsPage, change_settings};
+use crate::{
+    full_text::full_text,
+    pictures,
+    store::Store,
+    texts::{self, texts},
+    theme::{self, Look, at_least, look},
+    ui::{self, Wanted},
+    widgets,
+};
+
+pub(super) const LEAST_TINT: f32 = 20.;
+
+pub(super) const TEXT_SIZES: (f32, f32) = (80., 150.);
+
+impl SettingsPage {
+    /// Draws the small windows that show what a theme looks like.
+    pub(super) fn draw_themes(&self, cx: &mut Context<Self>) {
+        let forb = self.store.read(cx).forb.clone();
+        let draw = async move {
+            let mut pictures = Vec::new();
+            for light in [Daylight::Day, Daylight::Night] {
+                let drawing = forb.new_window(WindowShape::Card, FRAME, light).await;
+                pictures.extend(pictures::drawn(drawing).map(|it| (light, it)));
+            }
+            pictures
+        };
+        ui::run(cx, draw, |this, pictures, _| this.pictures.extend(pictures)).detach();
+    }
+
+    pub(super) fn themes(&self, cx: &mut Context<Self>) -> Div {
+        let texts = texts(cx);
+        let chosen = self.store.read(cx).settings.appearance.theme.clone();
+        let chosen = chosen.unwrap_or(theme::DEFAULT_THEME);
+        let edit = match &chosen {
+            Theme::Own(name) => self.store.read(cx).forb.theme_path(name).ok(),
+            _ => None,
+        };
+        let edit = edit.map(|path| {
+            Button::new("edit-theme")
+                .ghost()
+                .small()
+                .label(texts.edit)
+                .on_click(move |_, _, cx| ui::open_text(path.clone(), cx))
+        });
+        let title = widgets::row(cx)
+            .h(px(28.))
+            .gap(px(8.))
+            .child(widgets::subtitle(texts.theme))
+            .children(edit);
+
+        let fixed = |theme: &Theme| Look::fixed(theme).unwrap_or(look(cx));
+        let themes = Theme::ALL.into_iter().map(|theme| (theme, None));
+        let own = self.own_themes.iter();
+        let own = own.map(|(name, look)| (Theme::Own(name.clone()), Some(*look)));
+        let themes = themes.chain(own).enumerate().map(|(index, (theme, own))| {
+            let name = match &theme {
+                Theme::Light => texts.theme_light.into(),
+                Theme::Dark => texts.theme_dark.into(),
+                Theme::System => texts.as_the_system.into(),
+                Theme::Ocean => texts.theme_ocean.into(),
+                Theme::Lavender => texts.theme_lavender.into(),
+                Theme::Cherry => texts.theme_cherry.into(),
+                Theme::Honey => texts.theme_honey.into(),
+                Theme::Own(name) => SharedString::from(name),
+            };
+            let picture = match (&theme, own) {
+                (_, Some(look)) => self.preview(&look, &look),
+                (Theme::System, _) => self.preview(&fixed(&Theme::Light), &fixed(&Theme::Dark)),
+                (theme, _) => self.preview(&fixed(theme), &fixed(theme)),
+            };
+            let is_chosen = theme == chosen;
+            let choose = cx.listener(move |this, _: &ClickEvent, window, cx| {
+                this.choose_theme(theme.clone(), window, cx);
+            });
+            theme_button(index, name, picture, is_chosen, cx).on_click(choose)
+        });
+        let themes: Vec<_> = themes.collect();
+        let look = look(cx);
+        let plus = Icon::new(IconName::Plus).with_size(px(22.));
+        let plus = div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(CORNER)
+            .bg(look.card)
+            .child(plus);
+        let new = theme_button(themes.len(), texts.new_theme.into(), plus, false, cx).on_click(
+            cx.listener(|_, _, window, cx| {
+                let view = cx.weak_entity();
+                ui::ask_text(
+                    texts.new_theme,
+                    Some(texts.new_theme_hint.into()),
+                    "",
+                    texts.create,
+                    move |name, _, cx| {
+                        let _ = view.update(cx, |this: &mut Self, cx| this.make_theme(name, cx));
+                    },
+                    window,
+                    cx,
+                );
+            }),
+        );
+        let content = div().child(title.mb(px(10.))).child(
+            widgets::row(cx)
+                .flex_wrap()
+                .mx(-RING)
+                .gap(px(16.) - RING * 2.)
+                .children(themes)
+                .child(new),
+        );
+        self.sections.mark(texts.theme, content)
+    }
+
+    fn choose_theme(&mut self, theme: Theme, window: &mut Window, cx: &mut Context<Self>) {
+        change_settings(cx, |it| it.appearance.theme = Some(theme));
+        let appearance = &self.store.read(cx).settings.appearance;
+        if appearance.background_tint.is_none() {
+            let tint = theme::look(cx).tint * 100.;
+            self.tint
+                .update(cx, |slider, cx| slider.set_value(tint.round(), window, cx));
+        }
+    }
+
+    /// The picture of a theme: a window in the colours of `left`, and a card with a button in
+    /// those of `right`.
+    fn preview(&self, left: &Look, right: &Look) -> Div {
+        let half = |look: &Look| {
+            div()
+                .absolute()
+                .top_0()
+                .w(THEME.width / 2.)
+                .h_full()
+                .bg(look.window)
+        };
+        let light = if left.dark {
+            Daylight::Night
+        } else {
+            Daylight::Day
+        };
+        let picture = self.pictures.get(&light).cloned();
+        let window = div()
+            .absolute()
+            .top(px(14.))
+            .left(px(14.))
+            .w(px(60.))
+            .h(px(82.))
+            .bg(rgb(FRAME.color(left.dark)))
+            .children(picture.map(|it| {
+                img(it)
+                    .absolute()
+                    .top(px(5.))
+                    .left(px(5.))
+                    .w(px(50.))
+                    .h(px(58.))
+            }))
+            .child(
+                div()
+                    .absolute()
+                    .top(px(62.))
+                    .left(px(2.))
+                    .w(px(56.))
+                    .h(px(7.))
+                    .bg(rgb(0x8a4a2c)),
+            );
+        let line = |color, width| div().h(px(5.)).w(px(width)).rounded(px(2.5)).bg(color);
+        let card = widgets::stepped(right.panel, px(3.))
+            .absolute()
+            .top(px(14.))
+            .left(px(6.))
+            .w(px(62.))
+            .h(px(68.))
+            .p(px(10.))
+            .flex()
+            .flex_col()
+            .gap(px(7.))
+            .child(line(right.text, 26.))
+            .child(line(right.quiet_text, 40.))
+            .child(line(right.quiet_text, 34.))
+            .child(div().h(px(12.)).w(px(28.)).rounded(px(3.)).bg(right.accent));
+        div()
+            .size_full()
+            .child(half(left).left_0().rounded_l(CORNER).child(window))
+            .child(
+                half(right)
+                    .left(THEME.width / 2.)
+                    .rounded_r(CORNER)
+                    .child(card),
+            )
+    }
+
+    fn make_theme(&mut self, name: String, cx: &mut Context<Self>) {
+        let forb = self.store.read(cx).forb.clone();
+        let made = {
+            let name = name.clone();
+            async move { forb.make_theme(&name, theme::TEMPLATE.into()).await }
+        };
+        ui::run(cx, made, |this, made, cx| match made {
+            Ok(path) => {
+                this.read_lists(cx);
+                change_settings(cx, |it| it.appearance.theme = Some(Theme::Own(name)));
+                ui::open_text(path, cx);
+            }
+            Err(error) => ui::show_problem(error, cx),
+        })
+        .detach();
+    }
+
+    fn background(&self, cx: &mut Context<Self>) -> Div {
+        let texts = texts(cx);
+        let chosen = self.store.read(cx).settings.appearance.background.clone();
+        let chosen = chosen.unwrap_or_default();
+        let name = match &chosen {
+            Background::Newest => texts.newest_screenshot.to_owned(),
+            Background::Colors => texts.only_colors.to_owned(),
+            Background::Picture(path) => {
+                let name = path.file_name().unwrap_or_default();
+                name.to_string_lossy().into_owned()
+            }
+        };
+        let menu = widgets::dropdown("background", name, MENU, cx);
+        let menu = menu.dropdown_menu(move |menu, _, _| {
+            let set = |background: Background| {
+                move |_: &mut Window, cx: &mut App| {
+                    let background = background.clone();
+                    change_settings(cx, |it| it.appearance.background = Some(background));
+                }
+            };
+            let item = |name, background: Background| {
+                let is_chosen = chosen == background;
+                ui::item(name, set(background)).checked(is_chosen)
+            };
+            let own = ui::item(texts.own_picture, |_, cx| choose_background(cx));
+            menu.item(item(texts.newest_screenshot, Background::Newest))
+                .item(item(texts.only_colors, Background::Colors))
+                .item(own.checked(matches!(chosen, Background::Picture(_))))
+        });
+        let hint = Some(texts.background_hint.into());
+        widgets::setting(texts.background, hint, menu, cx)
+    }
+
+    fn languages(&self, cx: &App) -> Div {
+        let chosen = self.store.read(cx).settings.appearance.language;
+        let usual = texts(cx).as_the_system;
+        let name = move |it: Option<Language>| it.map_or(usual, texts::name_of);
+        let menu = widgets::dropdown("language", name(chosen), MENU, cx);
+        let menu = menu.dropdown_menu(move |menu, _, _| {
+            let languages = [None].into_iter().chain(Language::ALL.map(Some));
+            languages.fold(menu, |menu, language| {
+                let choose = move |_: &mut Window, cx: &mut App| {
+                    change_settings(cx, |it| it.appearance.language = language);
+                };
+                menu.item(ui::item(name(language), choose).checked(language == chosen))
+            })
+        });
+        widgets::setting(texts(cx).language, None, menu, cx)
+    }
+
+    fn fonts(&self, cx: &App) -> Div {
+        let chosen = self.store.read(cx).settings.appearance.font.clone();
+        let usual = texts(cx).as_the_system;
+        let name = chosen.clone().unwrap_or_else(|| usual.into());
+        let menu = widgets::dropdown("font", name, MENU, cx).dropdown_menu(move |menu, _, cx| {
+            let set = |font: Option<String>| {
+                move |_: &mut Window, cx: &mut App| {
+                    let font = font.clone();
+                    change_settings(cx, |it| it.appearance.font = font);
+                }
+            };
+            let fonts = cx.text_system().all_font_names().into_iter();
+            // The system's own ones start with a dot.
+            let fonts = fonts.filter(|it| !it.starts_with('.'));
+            let first = ui::item(usual, set(None)).checked(chosen.is_none());
+            fonts.fold(
+                menu.max_h(px(360.)).scrollable(true).item(first),
+                |menu, font| {
+                    let is_chosen = chosen.as_ref() == Some(&font);
+                    let item = ui::item(font.clone(), set(Some(font)));
+                    menu.item(item.checked(is_chosen))
+                },
+            )
+        });
+        widgets::setting(texts(cx).font, None, menu, cx)
+    }
+
+    pub(super) fn window_section(&self, cx: &mut Context<Self>) -> Div {
+        let texts = texts(cx);
+        let less_motion = self.store.read(cx).settings.appearance.less_motion;
+        let system = theme::system_wants_less_motion();
+        let less_motion = Switch::new("less-motion")
+            .checked(less_motion.unwrap_or(system))
+            .accessibility_label(texts.less_motion)
+            .on_change(move |on: &bool, _, cx| {
+                let choice = (*on != system).then_some(*on);
+                change_settings(cx, |it| it.appearance.less_motion = choice);
+            });
+        let load = &self.store.read(cx).settings.appearance;
+        let load = Switch::new("computer-load")
+            .checked(load.shows_computer_load())
+            .accessibility_label(texts.show_load)
+            .on_change(|on: &bool, _, cx| {
+                let shown = (!on).then_some(false);
+                change_settings(cx, |it| it.appearance.computer_load = shown);
+            });
+        let hint = Some(texts.tint_hint.into());
+        let rows = [
+            self.background(cx),
+            widgets::setting(texts.tint, hint, percent(texts.tint, &self.tint, cx), cx),
+            widgets::setting(texts.less_motion, None, less_motion, cx),
+            widgets::setting(texts.show_load, None, load, cx),
+        ];
+        self.sections.section(texts.window, rows)
+    }
+
+    pub(super) fn text_section(&self, cx: &App) -> Div {
+        let size = percent(texts(cx).text_size, &self.text_size, cx);
+        let rows = [
+            self.languages(cx),
+            self.fonts(cx),
+            widgets::setting(texts(cx).text_size, None, size, cx),
+        ];
+        self.sections.section(texts(cx).text_part, rows)
+    }
+
+    pub(super) fn home_section(&self, cx: &App) -> Div {
+        let texts = texts(cx);
+        let appearance = &self.store.read(cx).settings.appearance;
+        let switch = |name, is_on, change: fn(&mut Appearance, Option<bool>)| {
+            Switch::new(name)
+                .checked(is_on)
+                .accessibility_label(name)
+                .on_change(move |on: &bool, _, cx| {
+                    let shown = (!on).then_some(false);
+                    change_settings(cx, |it| change(&mut it.appearance, shown));
+                })
+        };
+        let flowers = switch(texts.flowers, appearance.shows_flowers(), |it, shown| {
+            it.flowers = shown
+        });
+        let playtime = switch(
+            texts.show_playtime,
+            appearance.shows_playtime(),
+            |it, shown| it.playtime = shown,
+        );
+        let hint = Some(texts.flowers_hint.into());
+        let rows = [
+            widgets::setting(texts.flowers, hint, flowers, cx),
+            widgets::setting(texts.show_playtime, None, playtime, cx),
+        ];
+        self.sections.section(texts.home, rows)
+    }
+}
+
+/// Lets the player choose a picture that's behind everything.
+fn choose_background(cx: &mut App) {
+    Store::global(cx).update(cx, |_, cx| {
+        ui::choose(Wanted::File, cx, |store, mut paths, cx| {
+            if let Some(path) = paths.pop() {
+                store.change_settings(cx, |it| {
+                    it.appearance.background = Some(Background::Picture(path));
+                });
+            }
+        });
+    });
+}
+
+/// How big the picture of a theme is.
+const THEME: Size<Pixels> = size(px(160.), px(96.));
+/// The corners of that picture.
+const CORNER: Pixels = px(9.);
+/// How wide the line around the chosen theme is.
+const RING: Pixels = px(3.);
+/// How wide menus and fields are.
+pub(super) const MENU: Pixels = px(190.);
+
+/// The frame of the window in the picture of a theme.
+const FRAME: Frame = Frame::Mint;
+
+fn theme_button(
+    index: usize,
+    name: SharedString,
+    picture: Div,
+    is_chosen: bool,
+    cx: &App,
+) -> Stateful<Div> {
+    let look = look(cx);
+    let picture = div()
+        .relative()
+        .w(THEME.width)
+        .h(THEME.height)
+        .child(picture);
+    let frame = div()
+        .p(RING)
+        .rounded(CORNER + RING)
+        .when(is_chosen, |it| it.bg(look.accent))
+        .child(picture);
+    let check = is_chosen.then(|| Icon::new(IconName::Check).with_size(px(15.)));
+    let label = widgets::row(cx)
+        .w_full()
+        .px(RING)
+        .h(px(24.))
+        .gap(px(6.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .children(check)
+        .child(div().min_w_0().truncate().child(full_text(name.clone())));
+    div()
+        .id(("theme", index))
+        .tab_index(0)
+        .role(Role::Button)
+        .aria_label(name)
+        .aria_selected(is_chosen)
+        .cursor_pointer()
+        .w(THEME.width + RING * 2.)
+        .flex()
+        .flex_col()
+        .gap(px(3.))
+        .child(frame)
+        .child(label)
+}
+
+fn percent(name: &'static str, slider: &Entity<SliderState>, cx: &App) -> impl IntoElement + use<> {
+    let percent = slider.read(cx).value().end();
+    widgets::row(cx)
+        .gap(px(12.))
+        .child(
+            div()
+                .w(px(130.))
+                .child(Slider::new(slider).accessibility_label(name)),
+        )
+        .child(
+            div()
+                .flex_none()
+                .min_w(at_least(px(44.)))
+                .text_end(cx)
+                .child(texts(cx).share(f64::from(percent) / 100.)),
+        )
+}

@@ -1,0 +1,2 @@
+NSLocalNetworkUsageDescription = "مطلوب للعب مع الأصدقاء على الشبكة نفسها.";
+NSMicrophoneUsageDescription = "مطلوب للمودات التي تحتوي على دردشة صوتية.";

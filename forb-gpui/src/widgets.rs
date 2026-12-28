@@ -1,0 +1,1002 @@
+use std::{
+    iter,
+    sync::Arc,
+    time::{Duration, SystemTime},
+};
+
+use forb_core::{
+    Account, Block, Day, Flower, Frame, IncludedVersions, Instance, InstanceId, LoaderKind,
+    PlayState, flower_box,
+};
+use gpui_kit::{
+    base::{LayoutDirection, LogicalStyledExt},
+    component::{
+        ActiveTheme, Disableable, Icon, IconName, Selectable, Sizable,
+        button::{Button, ButtonCustomVariant, ButtonVariants},
+        checkbox::Checkbox,
+    },
+    prelude::FluentBuilder,
+    *,
+};
+
+use crate::{
+    full_text::{full_text, shortened},
+    icons,
+    store::{Place, Store},
+    texts::texts,
+    theme::{ARABIC_PIXEL_FONT, HEADING_FONT, PIXEL_FONT, RADIUS, at_least, look, text_size},
+};
+
+/// The space around everything in the window.
+pub(crate) const MARGIN: Pixels = px(18.);
+/// The space between cards.
+pub(crate) const GAP: Pixels = px(12.);
+/// The space in the cards of a page.
+pub(crate) const PAGE_MARGIN: Pixels = px(24.);
+/// In a window that's narrower, everything on a page is below each other.
+const LEAST_WIDE: Pixels = px(1000.);
+/// How far the corners of cards go in, twice.
+pub(crate) const STEP: Pixels = px(8.);
+/// The lower edge of a button that stands out.
+const EDGE: Pixels = px(5.);
+/// The steps of messages, which are smaller than cards.
+pub(crate) const NOTICE_STEP: Pixels = px(3.);
+/// How high fields and menus are.
+pub(crate) const CONTROL: Pixels = px(36.);
+/// How high a line of a log is.
+pub(crate) const LOG_LINE: Pixels = px(18.);
+
+/// A box whose corners go in like stairs, twice by `step`.
+pub(crate) fn stepped(color: Hsla, step: Pixels) -> Div {
+    let steps = canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| paint_steps(bounds, step, color, window),
+    );
+    div()
+        .relative()
+        .child(steps.absolute().inset_0().size_full())
+}
+
+/// They don't overlap, for colours that shine through.
+fn paint_steps(bounds: Bounds<Pixels>, step: Pixels, color: Hsla, window: &mut Window) {
+    let Bounds { origin, size } = bounds;
+    let mut row = |inset: Pixels, from: Pixels, to: Pixels| {
+        let from = origin + point(inset, from);
+        let to = origin + point(size.width - inset, to);
+        window.paint_quad(fill(Bounds::from_corners(from, to), color));
+    };
+    let bottom = size.height;
+    row(step * 2., px(0.), step);
+    row(step, step, step * 2.);
+    row(px(0.), step * 2., bottom - step * 2.);
+    row(step, bottom - step * 2., bottom - step);
+    row(step * 2., bottom - step, bottom);
+}
+
+/// The card that most things are on.
+pub(crate) fn card(cx: &App) -> Div {
+    stepped(look(cx).panel, STEP)
+}
+
+/// Draws rectangles from the top left of their space.
+pub(crate) fn blocks(blocks: Vec<Block>) -> Canvas<()> {
+    canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| {
+            for it in &blocks {
+                let at = bounds.origin + point(px(it.x), px(it.y));
+                let bounds = Bounds::new(at, size(px(it.width), px(it.height)));
+                window.paint_quad(fill(bounds, rgb(it.color)));
+            }
+        },
+    )
+}
+
+/// The flower box of an instance, with `count` flowers if the player wants any.
+pub(crate) fn flowers(instance: &Instance, count: usize, size: (f32, f32), cx: &App) -> Canvas<()> {
+    flowers_of(instance.flower, Some(&instance.id), count, size, cx)
+}
+
+/// Like `flowers`, also for an instance that doesn't exist yet.
+pub(crate) fn flowers_of(
+    flower: Flower,
+    id: Option<&InstanceId>,
+    count: usize,
+    (width, height): (f32, f32),
+    cx: &App,
+) -> Canvas<()> {
+    let appearance = &Store::global(cx).read(cx).settings.appearance;
+    let count = appearance.shows_flowers().then_some(count);
+    blocks(flower_box((width, height), count, flower, id))
+        .w(px(width))
+        .h(px(height))
+}
+
+/// The line above a page, with its title and `more` on the background.
+pub(crate) fn header(text: impl Into<SharedString>, cx: &App) -> Div {
+    row(cx)
+        .flex_none()
+        .min_h(px(42.))
+        .mt(px(16.))
+        .mb(px(18.))
+        // The buttons end where the cards do.
+        .ps(px(6.), cx)
+        .gap(px(10.))
+        .child(title(text, cx).flex_1().min_w_0().truncate())
+}
+
+/// A page with its header on the background and `body` on a card that scrolls.
+pub(crate) fn page(id: &'static str, header: Div, body: impl IntoElement, cx: &App) -> Div {
+    let body = div()
+        .id(id)
+        .size_full()
+        .overflow_y_scroll()
+        .px(PAGE_MARGIN)
+        .py(px(20.))
+        .child(body);
+    fixed_page(header).child(card(cx).flex_1().min_h_0().child(body))
+}
+
+/// Like `page`, for something that scrolls by itself.
+pub(crate) fn fixed_page(header: Div) -> Div {
+    div()
+        .size_full()
+        .px(MARGIN)
+        .pb(px(16.))
+        .flex()
+        .flex_col()
+        .child(header)
+}
+
+/// The title of a page, right on the background.
+pub(crate) fn title(text: impl Into<SharedString>, cx: &App) -> Div {
+    pixels(40., text).text_color(look(cx).title)
+}
+
+/// Text in the pixel font.
+pub(crate) fn pixels(size: f32, text: impl Into<SharedString>) -> Div {
+    let text = text.into();
+    let (font, bigger) = if text.contains(is_rtl) {
+        ARABIC_PIXEL_FONT
+    } else {
+        (PIXEL_FONT, 1.)
+    };
+    div()
+        .font_family(font)
+        .font_weight(if bigger > 1. {
+            FontWeight::BOLD
+        } else {
+            FontWeight::SEMIBOLD
+        })
+        .text_size(text_size(size * bigger))
+        .line_height(text_size(size * 1.15))
+        .child(full_text(text))
+}
+
+/// The title of a part of a page.
+pub(crate) fn subtitle(text: impl Into<SharedString>) -> Div {
+    heading(16., text)
+}
+
+/// Text in the font of names and headings.
+pub(crate) fn heading(size: f32, text: impl Into<SharedString>) -> Div {
+    let size = text_size(size);
+    div()
+        .font_family(HEADING_FONT)
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_size(size)
+        .line_height(size * 1.4)
+        .child(full_text(text))
+}
+
+/// Quiet text on one line.
+pub(crate) fn note(text: impl Into<SharedString>, cx: &App) -> Div {
+    div()
+        .text_size(text_size(12.))
+        .text_color(cx.theme().muted_foreground)
+        .child(full_text(text))
+}
+
+/// The first line of a longer text, which shows all of itself under the pointer.
+pub(crate) fn first_line(text: &str, cx: &App) -> Div {
+    let line = text.lines().map(str::trim).find(|it| !it.is_empty());
+    div()
+        .text_size(text_size(12.))
+        .text_color(cx.theme().muted_foreground)
+        .truncate()
+        .child(shortened(
+            line.unwrap_or_default().to_owned(),
+            text.trim().to_owned(),
+        ))
+}
+
+/// Short quiet texts with dots between them, whose order stays the same in every language.
+pub(crate) fn facts(facts: impl IntoIterator<Item = String>, cx: &App) -> Div {
+    let facts = facts.into_iter().enumerate().flat_map(|(index, fact)| {
+        let dot = (index > 0).then(|| div().flex_none().child("·"));
+        [dot, Some(div().min_w_0().truncate().child(full_text(fact)))]
+    });
+    row(cx)
+        .gap(px(5.))
+        .text_size(text_size(12.))
+        .text_color(cx.theme().muted_foreground)
+        .children(facts.flatten())
+}
+
+/// Text with several lines, laid out part by part since GPUI mixes up the lines of
+/// right-to-left text.
+pub(crate) fn paragraph(text: impl Into<SharedString>, cx: &App) -> Div {
+    let text = text.into();
+    if !LayoutDirection::global(cx).is_rtl() || !text.contains(is_rtl) {
+        return div().child(text);
+    }
+
+    let parts = parts(&text).into_iter().map(|(text, mark)| {
+        // Windows puts a mark after a word on the wrong side without the invisible one.
+        let text = if cfg!(windows) && text.contains(is_rtl) {
+            format!("{text}\u{200f}")
+        } else {
+            text
+        };
+        // Otherwise the mark would end up on the wrong side of a foreign name.
+        let line = div().flex().flex_row_reverse().child(text);
+        line.children((!mark.is_empty()).then_some(mark))
+    });
+    div()
+        .flex()
+        .flex_row_reverse()
+        .flex_wrap()
+        .gap_x(px(4.))
+        .children(parts)
+}
+
+/// Whether a letter is from a language that's written from right to left.
+pub(crate) fn is_rtl(letter: char) -> bool {
+    matches!(letter, '\u{590}'..='\u{8ff}' | '\u{fb1d}'..='\u{fdff}' | '\u{fe70}'..='\u{feff}')
+}
+
+/// Splits right-to-left text into words and foreign names, with the mark after them on its
+/// own.
+fn parts(text: &str) -> Vec<(String, String)> {
+    /// Longer ones couldn't wrap.
+    const LONGEST: usize = 32;
+    let is_mark = |it: char| ".,:;!?،؛؟".contains(it);
+
+    let mut parts: Vec<(String, String)> = Vec::new();
+    // A path between these marks stays together, whatever it has in it.
+    if let Some((before, rest)) = text.split_once('\u{2066}')
+        && let Some((path, after)) = rest.split_once('\u{2069}')
+    {
+        let words = after.trim_start_matches(is_mark);
+        let mark = &after[..after.len() - words.len()];
+        parts.extend(self::parts(before));
+        parts.push((path.into(), mark.into()));
+        parts.extend(self::parts(words));
+        return parts;
+    }
+    let mut last_is_foreign = false;
+    for word in text.split_whitespace() {
+        let name = word.trim_end_matches(is_mark);
+        let mark = &word[name.len()..];
+        let is_foreign = !name.is_empty() && !name.contains(is_rtl);
+        match parts.last_mut() {
+            Some((last, last_mark))
+                if is_foreign
+                    && last_is_foreign
+                    && last_mark.is_empty()
+                    && last.len() + name.len() < LONGEST =>
+            {
+                last.push(' ');
+                last.push_str(name);
+                last_mark.push_str(mark);
+            }
+            _ if is_foreign => parts.push((name.into(), mark.into())),
+            _ => parts.push((word.into(), String::new())),
+        }
+        last_is_foreign = is_foreign;
+    }
+    parts
+}
+
+/// A longer explanation in small, quiet letters.
+pub(crate) fn hint(text: impl Into<SharedString>, cx: &App) -> Div {
+    quiet(text, cx).text_size(text_size(12.))
+}
+
+/// A paragraph that matters less than what's around it.
+pub(crate) fn quiet(text: impl Into<SharedString>, cx: &App) -> Div {
+    paragraph(text, cx).text_color(cx.theme().muted_foreground)
+}
+
+/// The box around a message on a page.
+pub(crate) fn notice(color: Hsla) -> Div {
+    stepped(color, NOTICE_STEP)
+        .flex_none()
+        .flex()
+        .gap(px(10.))
+        .px(px(14.))
+        .py(px(10.))
+}
+
+/// The box around the lines of a log.
+pub(crate) fn log_box(cx: &App) -> Div {
+    log_text_box(cx)
+        .px(px(14.))
+        .py(px(10.))
+        .rounded(RADIUS)
+        .bg(look(cx).well)
+}
+
+/// The space for the lines of a log, which are always left to right.
+pub(crate) fn log_text_box(cx: &App) -> Div {
+    div()
+        .flex_1()
+        .min_h_0()
+        .overflow_hidden()
+        .text_left()
+        .font_family(cx.theme().mono_font_family.clone())
+        .text_size(text_size(12.))
+        .line_height(LOG_LINE)
+}
+
+/// A line of a log, with spaces for tabs since GPUI gives them no width.
+pub(crate) fn log_text(line: &str) -> SharedString {
+    line.replace('\t', "    ").into()
+}
+
+/// A widget with its name above it.
+pub(crate) fn field(name: impl Into<SharedString>, widget: impl IntoElement) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(6.))
+        .child(
+            div()
+                .text_size(text_size(12.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(name.into()),
+        )
+        .child(widget)
+}
+
+/// Whether there's space for something next to the main part of a page.
+pub(crate) fn is_wide(window: &Window) -> bool {
+    window.viewport_size().width >= LEAST_WIDE
+}
+
+/// Like `is_wide`, for parts with so much text that they need more space when it's bigger.
+pub(crate) fn is_wide_for_text(window: &Window) -> bool {
+    window.viewport_size().width >= at_least(LEAST_WIDE)
+}
+
+/// Two halves of a page next to each other, or below each other in a narrow window.
+pub(crate) fn columns(is_wide: bool, left: Vec<Div>, right: Vec<Div>, cx: &App) -> Div {
+    let column = |parts| div().flex().flex_col().gap(px(26.)).children(parts);
+    if !is_wide {
+        return column(left.into_iter().chain(right).collect::<Vec<_>>());
+    }
+    row(cx)
+        .items_start()
+        .gap(px(38.))
+        .child(column(left).flex_1().min_w_0())
+        .child(column(right).flex_1().min_w_0())
+}
+
+/// How wide a page with settings gets, so that names stay close to what's at the end of
+/// their lines.
+pub(crate) const FORM: Pixels = px(780.);
+
+/// Things next to each other, from the start of the line.
+pub(crate) fn row(cx: &App) -> Div {
+    div().flex().flex_row_dir(cx).items_center()
+}
+
+/// `widget` at the start of the line, at most `width` wide.
+pub(crate) fn narrow(width: Pixels, widget: impl IntoElement, cx: &App) -> Div {
+    row(cx)
+        .w_full()
+        .child(div().flex_1().min_w_0().max_w(width).child(widget))
+}
+
+/// The letter that stands for a player.
+pub(crate) fn first_letter(name: &str) -> SharedString {
+    let letter = name.chars().next().map(|it| it.to_uppercase().to_string());
+    letter.unwrap_or_default().into()
+}
+
+/// The picture of an instance, or what's in its window.
+pub(crate) fn instance_tile(instance: &Instance, side: Pixels, cx: &App) -> Div {
+    let radius = side * 0.18;
+    let tile = div()
+        .flex_none()
+        .size(side)
+        .overflow_hidden()
+        .rounded(radius)
+        .bg(rgb(instance.frame.color(false)));
+    let picture = match &instance.icon {
+        Some(path) => Some(img(path.clone())),
+        None => {
+            let store = Store::global(cx).read(cx);
+            store.window(&instance.id, Place::Tile).map(img)
+        }
+    };
+    tile.children(picture.map(|it| it.size_full().rounded(radius).object_fit(ObjectFit::Cover)))
+}
+
+/// The corner of a player's head that's `side` wide.
+pub(crate) fn head_corner(side: Pixels) -> Pixels {
+    side * 0.25
+}
+
+/// The head of an account, or its first letter until there's one.
+pub(crate) fn player_head(account: &Account, side: Pixels, cx: &App) -> Div {
+    /// How wide the light edge is.
+    const EDGE: Pixels = px(2.);
+    let Some(head) = Store::global(cx).read(cx).head(&account.id) else {
+        return player_circle(&account.name, side, cx);
+    };
+    let corner = head_corner(side);
+    div()
+        .size(side)
+        .flex_none()
+        .rounded(corner)
+        .border(EDGE)
+        .border_color(look(cx).head_border)
+        .child(img(head).size_full().rounded(corner - EDGE))
+}
+
+/// The circle that stands for a player.
+fn player_circle(name: &str, side: Pixels, cx: &App) -> Div {
+    div()
+        .flex_none()
+        .size(side)
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .bg(look(cx).selected)
+        .text_size(side * 0.4)
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(first_letter(name))
+}
+
+/// A dot that shows how an instance is doing.
+pub(crate) fn dot(color: Hsla) -> Div {
+    div().size(px(7.)).flex_none().rounded_full().bg(color)
+}
+
+/// The colours of an instance's window and what's on its frame.
+#[derive(Clone, Copy)]
+pub(crate) struct FrameLook {
+    pub(crate) color: Hsla,
+    pub(crate) text: Hsla,
+    pub(crate) quiet: Hsla,
+    pub(crate) button: Chunk,
+    /// Whether it glows like a running instance.
+    pub(crate) is_lit: bool,
+}
+
+impl FrameLook {
+    pub(crate) fn of(instance: &Instance, state: PlayState, cx: &App) -> Self {
+        let color = |it: u32| Hsla::from(rgb(it));
+        if matches!(state, PlayState::Running | PlayState::Quitting) {
+            let text = color(0x2b1004);
+            return Self {
+                color: color(LIT_FRAME),
+                text,
+                quiet: color(0x3b1a08),
+                button: Chunk {
+                    face: color(0xfff1dc),
+                    hovered: white(),
+                    edge: color(0xdcbf96),
+                    text,
+                },
+                is_lit: true,
+            };
+        }
+        Self::quiet(instance.frame, cx)
+    }
+
+    /// The colours of an instance that doesn't run.
+    pub(crate) fn quiet(frame: Frame, cx: &App) -> Self {
+        let color = |it: u32| Hsla::from(rgb(it));
+        let look = look(cx);
+        let frame = look.frame(frame);
+        if look.dark {
+            return Self {
+                color: frame,
+                text: look.text,
+                quiet: look.text.opacity(0.8),
+                button: Chunk {
+                    face: frame.blend(white().opacity(0.16)),
+                    hovered: frame.blend(white().opacity(0.24)),
+                    edge: frame.blend(black().opacity(0.25)),
+                    text: look.text,
+                },
+                is_lit: false,
+            };
+        }
+        Self {
+            color: frame,
+            text: look.text,
+            quiet: look.text.opacity(0.88),
+            button: Chunk {
+                face: look.panel,
+                hovered: white(),
+                edge: color(0xdcd8c2),
+                text: look.text,
+            },
+            is_lit: false,
+        }
+    }
+}
+
+/// The frame of a running instance.
+pub(crate) const LIT_FRAME: u32 = 0xd98f4a;
+
+/// The light around a running instance, behind its card.
+pub(crate) fn glow(cx: &App) -> Div {
+    let strength = if look(cx).dark { 0.6 } else { 0.45 };
+    let shadow = BoxShadow {
+        color: Hsla::from(rgb(0xffa046)).opacity(strength),
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(26.),
+        spread_radius: px(2.),
+        inset: false,
+    };
+    div()
+        .absolute()
+        .inset(STEP)
+        .rounded(px(16.))
+        .shadow(vec![shadow])
+}
+
+/// A message across the page.
+pub(crate) fn strip(color: Hsla, cx: &App) -> Div {
+    stepped(color, NOTICE_STEP)
+        .flex()
+        .flex_row_dir(cx)
+        .items_center()
+        .flex_none()
+        .gap(px(10.))
+        .px(px(16.))
+        .py(px(10.))
+}
+
+/// How high a row of a list is.
+const ROW: Pixels = px(56.);
+
+/// A row of a list, with a line above it.
+pub(crate) fn list_row(cx: &App) -> Div {
+    row(cx)
+        .flex_none()
+        // Two lines of bigger text need a higher row.
+        .h(ROW.max(text_size(50.)))
+        .gap(px(10.))
+        .border_t_1()
+        .border_color(look(cx).hairline)
+}
+
+/// A name with something quiet below it, in the middle of a row.
+pub(crate) fn two_lines(
+    name: impl Into<SharedString>,
+    about: impl Into<SharedString>,
+    cx: &App,
+) -> Div {
+    let about = about.into();
+    div()
+        .flex_1()
+        .min_w_0()
+        .child(
+            div()
+                .truncate()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(full_text(name.into())),
+        )
+        // The name alone stays in the middle.
+        .children((!about.is_empty()).then(|| note(about, cx).truncate()))
+}
+
+/// A square with an icon, or with the first letter of `name` on a colour that it always has.
+pub(crate) fn letter_tile(
+    name: &str,
+    icon: Option<Arc<RenderImage>>,
+    side: Pixels,
+    cx: &App,
+) -> Div {
+    let tile = div()
+        .flex_none()
+        .size(side)
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(RADIUS);
+    if let Some(icon) = icon {
+        let icon = img(icon).size_full().rounded(RADIUS);
+        return tile.child(icon.object_fit(ObjectFit::Contain));
+    }
+    let petals = look(cx).petals;
+    let sum: usize = name.bytes().map(usize::from).sum();
+    tile.bg(petals[sum % petals.len()])
+        .text_color(white())
+        .font_family(HEADING_FONT)
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_size(side * 0.47)
+        .child(first_letter(name))
+}
+
+/// The colour of the dot that shows what an instance is doing.
+pub(crate) fn state_color(store: &Store, id: &InstanceId, cx: &App) -> Option<Hsla> {
+    let look = look(cx);
+    match store.play_state(id) {
+        PlayState::Running | PlayState::Quitting => Some(look.green),
+        PlayState::Preparing(..) => Some(look.accent),
+        PlayState::Ready => store.failed(id).map(|_| look.coral),
+    }
+}
+
+/// The look of a button that offers something good.
+pub(crate) fn quiet_accent(cx: &App) -> ButtonCustomVariant {
+    let look = look(cx);
+    // Of this colour, only a fifth shows until the pointer is on it.
+    ButtonCustomVariant::new(cx)
+        .color(look.green)
+        .hover(look.green.opacity(0.4))
+        .active(look.green.opacity(0.5))
+        .foreground(look.text)
+}
+
+/// The colours of a button that looks like a block.
+#[derive(Clone, Copy)]
+pub(crate) struct Chunk {
+    pub(crate) face: Hsla,
+    pub(crate) hovered: Hsla,
+    pub(crate) edge: Hsla,
+    pub(crate) text: Hsla,
+}
+
+impl Chunk {
+    /// The main button of a page.
+    pub(crate) fn accent(cx: &App) -> Self {
+        let look = look(cx);
+        Self {
+            face: look.accent,
+            hovered: look.accent_hover,
+            edge: look.accent_edge,
+            text: look.on_accent,
+        }
+    }
+
+    /// A button that can't be pressed now.
+    fn off(cx: &App) -> Self {
+        let look = look(cx);
+        Self {
+            face: look.card,
+            hovered: look.card,
+            edge: look.card,
+            text: look.quiet_text,
+        }
+    }
+
+    pub(crate) fn variant(self, cx: &App) -> ButtonCustomVariant {
+        ButtonCustomVariant::new(cx)
+            .color(self.face)
+            .hover(self.hovered)
+            .active(self.edge)
+            .foreground(self.text)
+    }
+}
+
+/// `button` as a block of `height` with a darker lower edge.
+pub(crate) fn chunky(button: Button, chunk: Chunk, height: Pixels, cx: &App) -> Div {
+    let edge = if height > px(50.) { px(7.) } else { EDGE };
+    let button = button
+        .custom(chunk.variant(cx))
+        .bg(chunk.face)
+        // Otherwise nobody could read one that's disabled.
+        .text_color(chunk.text)
+        .h(height - edge)
+        .rounded(RADIUS)
+        .font_weight(FontWeight::SEMIBOLD);
+    div()
+        .flex_none()
+        .h(height)
+        .rounded(RADIUS)
+        .bg(chunk.edge)
+        .child(button)
+}
+
+/// The main button of a page, like New instance and Create.
+pub(crate) fn main_button(button: Button, cx: &App) -> Div {
+    chunky(button.px(px(18.)), Chunk::accent(cx), px(42.), cx)
+}
+
+/// Like `main_button`, for one that can be pressed only if `can_press`.
+pub(crate) fn main_button_if(can_press: bool, button: Button, cx: &App) -> Div {
+    if can_press {
+        return main_button(button, cx);
+    }
+    let button = button.disabled(true).px(px(18.));
+    chunky(button, Chunk::off(cx), px(42.), cx)
+}
+
+/// A button beside `main_button`, whose label is as high as the one there.
+pub(crate) fn other_button(button: Button, cx: &App) -> Div {
+    let chunk = Chunk {
+        text: look(cx).text,
+        hovered: look(cx).selected,
+        ..Chunk::off(cx)
+    };
+    chunky(button.px(px(18.)), chunk, px(42.), cx)
+}
+
+/// A button in the header of a page, right on the background.
+pub(crate) fn header_button(button: Button, cx: &App) -> Button {
+    button
+        .h(px(42.))
+        .px(px(16.))
+        .flex_none()
+        .border_0()
+        .bg(look(cx).panel)
+        .font_weight(FontWeight::SEMIBOLD)
+}
+
+/// A button with only an icon, which `name` explains.
+pub(crate) fn icon_button(
+    id: impl Into<ElementId>,
+    icon: impl Into<Icon>,
+    name: impl Into<SharedString>,
+    side: Pixels,
+) -> Button {
+    let name = name.into();
+    Button::new(id)
+        .size(side)
+        .p_0()
+        .flex_none()
+        .border_0()
+        .icon(icon.into().with_size(px(16.)))
+        .tooltip(name.clone())
+        .accessibility_label(name)
+}
+
+/// What the player's click on Play does now, with an icon.
+pub(crate) fn play_action(state: PlayState, cx: &App) -> (Option<Icon>, String) {
+    let texts = texts(cx);
+    match state {
+        PlayState::Ready => (Some(icons::play()), texts.play.into()),
+        PlayState::Preparing(phase, fraction) => (None, texts.progress(phase, fraction)),
+        PlayState::Running => (Some(icons::stop()), texts.stop.into()),
+        PlayState::Quitting => (None, texts.stopping.into()),
+    }
+}
+
+/// "Fabric · 26.4.1".
+pub(crate) fn version(instance: &Instance) -> String {
+    match &instance.loader {
+        Some(loader) => format!("{} · {}", loader.kind, instance.version_id),
+        None => instance.version_id.clone(),
+    }
+}
+
+/// Like `version`, or nothing if the name says the same already.
+pub(crate) fn version_beside_name(instance: &Instance) -> String {
+    let is_repeated = instance.loader.is_none() && instance.name.contains(&instance.version_id);
+    if is_repeated {
+        String::new()
+    } else {
+        version(instance)
+    }
+}
+
+/// How long a game was played, if it's worth a word.
+pub(crate) fn worth_time(time: Duration) -> Option<Duration> {
+    (time >= Duration::from_secs(60)).then_some(time)
+}
+
+/// "Yesterday" or "Playing now", and how long in all.
+pub(crate) fn played(instance: &Instance, state: PlayState, cx: &App) -> Vec<String> {
+    let texts = texts(cx);
+    let shows = &Store::global(cx).read(cx).settings.appearance;
+    let total = instance.time_played;
+    let total = worth_time(total).filter(|_| shows.shows_playtime());
+    let last = match (state, instance.last_played) {
+        (PlayState::Running, _) => texts.playing_now.into(),
+        (PlayState::Quitting, _) => texts.stopping.into(),
+        (PlayState::Preparing(phase, fraction), _) => texts.progress(phase, fraction),
+        (PlayState::Ready, Some(time)) => match Day::of(time) {
+            Day::Today => (texts.played_on)(Day::Today),
+            day => (texts.day)(day),
+        },
+        (PlayState::Ready, None) => texts.not_played.into(),
+    };
+    let total = total.map(texts.duration);
+    total.into_iter().chain([last]).collect()
+}
+
+/// A setting with what it does, and what changes it at the end of the line.
+pub(crate) fn setting(
+    name: &'static str,
+    hint: Option<String>,
+    control: impl IntoElement,
+    cx: &App,
+) -> Div {
+    let hint = hint.map(|it| self::hint(it, cx));
+    setting_line(name, hint, control, cx)
+}
+
+/// A setting that says in red what's wrong with its value, in place of what it does.
+pub(crate) fn checked_setting(
+    name: &'static str,
+    hint: &'static str,
+    problem: Option<String>,
+    control: impl IntoElement,
+    cx: &App,
+) -> Div {
+    let hint = match problem {
+        Some(problem) => self::hint(problem, cx).text_color(look(cx).coral),
+        None => self::hint(hint, cx),
+    };
+    setting_line(name, Some(hint), control, cx)
+}
+
+fn setting_line(name: &'static str, hint: Option<Div>, control: impl IntoElement, cx: &App) -> Div {
+    row(cx)
+        .min_h(px(57.))
+        .py(px(10.))
+        .gap(px(24.))
+        .border_t_1()
+        .border_color(look(cx).hairline)
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(name))
+                .children(hint),
+        )
+        .child(div().flex_none().max_w(relative(0.65)).child(control))
+}
+
+/// A button that shows what's `chosen`, for a menu with everything else.
+pub(crate) fn dropdown(
+    id: &'static str,
+    chosen: impl Into<SharedString>,
+    width: Pixels,
+    cx: &App,
+) -> Button {
+    let chosen = chosen.into();
+    let name = div()
+        .flex_1()
+        .min_w_0()
+        .truncate()
+        .text_start(cx)
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(full_text(chosen.clone()));
+    let arrow = Icon::new(IconName::ChevronDown).with_size(px(16.));
+    Button::new(id)
+        .w(at_least(width))
+        .h(CONTROL)
+        .px(px(12.))
+        .border_0()
+        .accessibility_label(chosen)
+        .child(row(cx).size_full().gap(px(8.)).child(name).child(arrow))
+}
+
+/// Buttons side by side that wrap, where one of them is chosen.
+pub(crate) fn choices<T: Clone + PartialEq + 'static>(
+    id: &'static str,
+    choices: impl IntoIterator<Item = (T, SharedString)>,
+    chosen: T,
+    choose: impl Fn(T, &mut Window, &mut App) + Clone + 'static,
+    cx: &App,
+) -> Div {
+    let look = look(cx);
+    let buttons = choices
+        .into_iter()
+        .enumerate()
+        .map(|(index, (value, name))| {
+            let choose = choose.clone();
+            let current = value == chosen;
+            Button::new((id, index))
+                .ghost()
+                .h(px(28.))
+                .px(px(12.))
+                .rounded(px(5.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .label(name)
+                .selected(current)
+                .when(current, |it| it.bg(look.accent).text_color(look.on_accent))
+                .on_click(move |_, window, cx| choose(value.clone(), window, cx))
+        });
+    row(cx).flex_none().child(
+        row(cx)
+            .flex_wrap()
+            .p(px(4.))
+            .gap(px(2.))
+            .rounded(RADIUS)
+            .bg(look.card)
+            .children(buttons),
+    )
+}
+
+/// Every mod loader to choose from, or none.
+pub(crate) fn loaders(
+    id: &'static str,
+    chosen: Option<LoaderKind>,
+    choose: impl Fn(Option<LoaderKind>, &mut Window, &mut App) + Clone + 'static,
+    cx: &App,
+) -> Div {
+    let kinds = LoaderKind::ALL.map(|it| (Some(it), it.to_string().into()));
+    let none = (None, texts(cx).no_loader.into());
+    choices(id, iter::once(none).chain(kinds), chosen, choose, cx)
+}
+
+/// Boxes for what a list of versions has besides the releases.
+pub(crate) fn included_versions(
+    chosen: IncludedVersions,
+    choose: impl Fn(IncludedVersions, &mut Window, &mut App) + Clone + 'static,
+    cx: &App,
+) -> Div {
+    let texts = texts(cx);
+    let part = |name, is_on, change: fn(&mut IncludedVersions, bool)| {
+        let choose = choose.clone();
+        Checkbox::new(name)
+            .label(name)
+            .checked(is_on)
+            .on_change(move |on: &bool, window, cx| {
+                let mut chosen = chosen;
+                change(&mut chosen, *on);
+                choose(chosen, window, cx);
+            })
+    };
+    row(cx)
+        .flex_wrap()
+        .gap(px(12.))
+        .child(
+            div()
+                // Like the checkboxes, also in a dialog.
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
+                .child(texts.include),
+        )
+        .child(part(texts.snapshots, chosen.snapshots, |it, on| {
+            it.snapshots = on
+        }))
+        .child(part(texts.betas, chosen.betas, |it, on| it.betas = on))
+        .child(part(texts.alphas, chosen.alphas, |it, on| it.alphas = on))
+}
+
+/// How long `time` is ago, where the future counts as now.
+pub(crate) fn since(time: SystemTime) -> Duration {
+    time.elapsed().unwrap_or_default()
+}
+
+#[cfg(test)]
+mod test_widgets {
+    use super::parts;
+
+    #[test]
+    fn keeps_foreign_names_together() {
+        let found = parts("بعد: Chat Heads, Cloth Config، +3 في Minecraft.");
+        let found: Vec<_> = found
+            .iter()
+            .map(|(text, mark)| (text.as_str(), mark.as_str()))
+            .collect();
+        let expected = [
+            ("بعد:", ""),
+            ("Chat Heads", ","),
+            ("Cloth Config", "،"),
+            ("+3", ""),
+            ("في", ""),
+            ("Minecraft", "."),
+        ];
+        assert_eq!(found, expected);
+
+        let found = parts("خطأ في \u{2066}/a b/Forb data/x.kdl\u{2069}، السطر 4: x");
+        let expected = ["خطأ", "في", "/a b/Forb data/x.kdl", "السطر", "4", "x"];
+        assert_eq!(found.iter().map(|it| &it.0).collect::<Vec<_>>(), expected);
+        assert_eq!(found[2].1, "،");
+    }
+}

@@ -1,0 +1,374 @@
+//! A dialog that moves an instance to another version of Minecraft or mod loader.
+
+use std::time::Duration;
+
+use forb_core::{
+    Follows, ForbResult, IncludedVersions, InstanceId, Loader, LoaderKind, LoaderVersion, Readiness,
+};
+use gpui_kit::{
+    base::IndexPath,
+    component::{
+        ActiveTheme, WindowExt,
+        button::{Button, ButtonVariants},
+        checkbox::Checkbox,
+        select::{Select, SelectEvent, SelectState},
+    },
+    *,
+};
+
+use crate::{
+    names::Names,
+    store::Store,
+    texts::texts,
+    theme::{look, text_size},
+    ui, widgets,
+};
+
+/// How long to wait for another choice before Forb looks at the mods.
+const LOOK_DELAY: Duration = Duration::from_millis(400);
+
+struct VersionDialog {
+    id: InstanceId,
+    version: String,
+    loader: Option<LoaderKind>,
+    /// `None` takes the best one.
+    loader_version: Option<String>,
+    versions: Entity<SelectState<Names>>,
+    loader_versions: Entity<SelectState<Names>>,
+    /// What `loader_versions` lists.
+    listed: Option<(LoaderKind, String)>,
+    included: IncludedVersions,
+    /// What the player has now.
+    current: (String, Option<LoaderKind>),
+    /// Whether the worlds are backed up first.
+    backs_up: bool,
+    /// How many mods are there for the chosen version, or `None` while Forb looks.
+    readiness: Option<ForbResult<Readiness>>,
+    /// The version and loader that `readiness` is about.
+    looked_at: Option<(LoaderKind, String)>,
+    _looking: Task<()>,
+    _subscriptions: [Subscription; 3],
+}
+
+pub(crate) fn show(id: &InstanceId, window: &mut Window, cx: &mut App) {
+    let store = Store::global(cx);
+    let Some(instance) = store.read(cx).instances.get(id).cloned() else {
+        return;
+    };
+    if store.read(cx).versions.is_none() {
+        store.update(cx, |store, cx| store.load_versions(cx));
+    }
+
+    let id = id.clone();
+    let view = cx.new(|cx: &mut Context<VersionDialog>| {
+        let select = |cx: &mut Context<VersionDialog>, window: &mut Window| {
+            cx.new(|cx| SelectState::new(Names::new(Vec::new()), None, window, cx).searchable(true))
+        };
+        let (versions, loader_versions) = (select(cx, window), select(cx, window));
+        let subscriptions = [
+            cx.observe_in(&store, window, |this, _, window, cx| {
+                this.list(window, cx);
+                cx.notify();
+            }),
+            cx.subscribe_in(
+                &versions,
+                window,
+                |this: &mut VersionDialog, _, event: &SelectEvent<Names>, window, cx| {
+                    let SelectEvent::Confirm(Some(version)) = event else {
+                        return;
+                    };
+                    this.version = version.to_string();
+                    this.loader_version = None;
+                    this.list(window, cx);
+                    cx.notify();
+                },
+            ),
+            cx.subscribe(
+                &loader_versions,
+                |this, _, event: &SelectEvent<Names>, _| {
+                    let SelectEvent::Confirm(version) = event;
+                    this.loader_version = version.as_ref().map(ToString::to_string);
+                },
+            ),
+        ];
+        let mut dialog = VersionDialog {
+            id,
+            version: instance.version_id.clone(),
+            loader: instance.loader_kind(),
+            loader_version: instance.loader.as_ref().map(|it| it.version.clone()),
+            versions,
+            loader_versions,
+            listed: None,
+            included: IncludedVersions::default(),
+            current: (instance.version_id.clone(), instance.loader_kind()),
+            backs_up: true,
+            readiness: None,
+            looked_at: None,
+            _looking: Task::ready(()),
+            _subscriptions: subscriptions,
+        };
+        dialog.list(window, cx);
+        dialog
+    });
+    ui::show_view(texts(cx).change_version, px(460.), view, window, cx);
+}
+
+impl VersionDialog {
+    /// Looks how many mods are there for the chosen version, if it's another one.
+    fn look_at_mods(&mut self, cx: &mut Context<Self>) {
+        let is_other = self.current != (self.version.clone(), self.loader);
+        let wanted = self
+            .loader
+            .filter(|_| is_other && self.current.1.is_some())
+            .map(|it| (it, self.version.clone()));
+        if self.looked_at == wanted {
+            return;
+        }
+        self.looked_at = wanted.clone();
+        self.readiness = None;
+        let Some((loader, version)) = wanted else {
+            self._looking = Task::ready(());
+            return;
+        };
+        let (forb, id) = (Store::forb(cx), self.id.clone());
+        let timer = cx.background_executor().timer(LOOK_DELAY);
+        let look = async move {
+            timer.await;
+            forb.readiness(&id, &version, loader).await
+        };
+        self._looking = ui::run(cx, look, |this, readiness, _| {
+            this.readiness = Some(readiness)
+        });
+    }
+
+    fn readiness(&self, cx: &App) -> Option<Div> {
+        /// More names would fill the whole dialog.
+        const NAMES: usize = 12;
+
+        let texts = texts(cx);
+        let (_, version) = self.looked_at.as_ref()?;
+        let found = match &self.readiness {
+            None => return Some(widgets::note(texts.looking_at_mods, cx)),
+            // Changing the version works without it.
+            Some(Err(_)) => return None,
+            Some(Ok(found)) => found,
+        };
+        let all = found.count();
+        if all == 0 {
+            return None;
+        }
+        let names = |names: &[String]| {
+            let rest = names.len().saturating_sub(NAMES);
+            let shown = names[..names.len() - rest].join(", ");
+            if rest == 0 {
+                shown
+            } else {
+                format!("{shown}, +{rest}")
+            }
+        };
+        let line = |it: String| widgets::paragraph(it, cx).text_size(text_size(12.));
+        let quiet = cx.theme().muted_foreground;
+        let ready = (texts.mods_ready)(found.ready, all, version);
+        let has = |it: &[String]| !it.is_empty();
+        Some(
+            div()
+                .p(px(12.))
+                .rounded(px(8.))
+                .bg(look(cx).card)
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .child(
+                    widgets::paragraph(ready, cx)
+                        .text_size(text_size(13.))
+                        .font_weight(FontWeight::SEMIBOLD),
+                )
+                .children(
+                    has(&found.waiting).then(|| line((texts.mods_waiting)(&names(&found.waiting)))),
+                )
+                .children(has(&found.only_test).then(|| {
+                    line((texts.mods_only_test)(&names(&found.only_test))).text_color(quiet)
+                }))
+                .children(
+                    (found.unknown > 0)
+                        .then(|| line((texts.mods_unknown)(found.unknown)).text_color(quiet)),
+                ),
+        )
+    }
+
+    /// Fills both lists with what the store knows.
+    fn list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.look_at_mods(cx);
+        let store = Store::global(cx);
+        if let Some(versions) = &store.read(cx).versions {
+            let wanted = versions.to_choose(self.included, Some(&self.version));
+            let wanted = wanted.into_iter();
+            let ids: Vec<SharedString> = wanted.map(|it| (&it.id).into()).collect();
+            let index = ids.iter().position(|it| *it == self.version);
+            self.versions.update(cx, |state, cx| {
+                state.set_items(Names::new(ids), window, cx);
+                state.set_selected_index(index.map(IndexPath::new), window, cx);
+            });
+        }
+
+        let Some(kind) = self.loader else {
+            return;
+        };
+        let key = (kind, self.version.clone());
+        if self.listed.as_ref() == Some(&key) {
+            return;
+        }
+        let known = store.read(cx).loader_versions.get(&key).cloned();
+        match known {
+            None => {
+                // Not while the store tells about its last change.
+                let version = self.version.clone();
+                cx.defer(move |cx| {
+                    Store::global(cx).update(cx, |store, cx| {
+                        store.load_loader_versions(kind, &version, cx);
+                    });
+                });
+            }
+            Some(None) => {}
+            Some(Some(found)) => {
+                let own = self.loader_version.as_ref();
+                let own = own.and_then(|own| found.iter().position(|it| it.version == *own));
+                let index = own.or(LoaderVersion::best(&found));
+                let chosen = index.and_then(|it| found.get(it));
+                self.loader_version = chosen.map(|it| it.version.clone());
+                let names: Vec<SharedString> =
+                    found.iter().map(|it| (&it.version).into()).collect();
+                self.loader_versions.update(cx, |state, cx| {
+                    state.set_items(Names::new(names), window, cx);
+                    state.set_selected_index(index.map(IndexPath::new), window, cx);
+                });
+                self.listed = Some(key);
+            }
+        }
+    }
+
+    fn change(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let (id, version) = (self.id.clone(), self.version.clone());
+        let loader = self.loader.map(|kind| (kind, self.loader_version.clone()));
+        let backs_up = self.backs_up;
+        window.close_dialog(cx);
+        Store::global(cx).update(cx, |store, cx| {
+            store.act_on_files(cx, move |forb| async move {
+                if backs_up {
+                    forb.back_up_worlds(&id).await?;
+                }
+                let loader = match loader {
+                    Some((kind, Some(version))) => Some(Loader { kind, version }),
+                    Some((kind, None)) => forb.best_loader(kind, &version).await?,
+                    None => None,
+                };
+                forb.change_version(&id, &version, loader.as_ref()).await
+            });
+        });
+    }
+
+    /// The mod loaders, and the versions of the chosen one.
+    fn loaders(&self, cx: &mut Context<Self>) -> Div {
+        let texts = texts(cx);
+        let view = cx.weak_entity();
+        let choose = move |kind, window: &mut Window, cx: &mut App| {
+            let _ = view.update(cx, |this, cx| {
+                this.loader = kind;
+                this.loader_version = None;
+                this.listed = None;
+                this.list(window, cx);
+                cx.notify();
+            });
+        };
+        let versions = self.loader.map(|kind| {
+            let known = &Store::global(cx).read(cx).loader_versions;
+            match known.get(&(kind, self.version.clone())) {
+                Some(Some(found)) if found.is_empty() => {
+                    let text = (texts.loader_unavailable)(&kind.to_string(), &self.version);
+                    widgets::note(text, cx).into_any_element()
+                }
+                _ => Select::new(&self.loader_versions)
+                    .placeholder(texts.version)
+                    .search_placeholder(texts.search)
+                    .into_any_element(),
+            }
+        });
+        let kinds = widgets::loaders("dialog-loader", self.loader, choose, cx);
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(16.))
+            .child(widgets::field(texts.mod_loader, kinds))
+            .children(versions)
+    }
+
+    /// Which new versions of Minecraft the instance moves to by itself.
+    fn follows(&self, cx: &App) -> Div {
+        let texts = texts(cx);
+        let ways = [
+            (None, texts.follows_nothing.into()),
+            (Some(Follows::Releases), texts.follows_releases.into()),
+            (Some(Follows::Snapshots), texts.follows_snapshots.into()),
+        ];
+        let instance = Store::global(cx).read(cx).instances.get(&self.id);
+        let chosen = instance.and_then(|it| it.follows);
+        let id = self.id.clone();
+        let follow = move |follows, _: &mut Window, cx: &mut App| {
+            let id = id.clone();
+            ui::act(cx, move |forb| async move {
+                forb.set_follows(&id, follows).await
+            });
+        };
+        let ways = widgets::choices("follows", ways, chosen, follow, cx);
+        widgets::field(texts.follows, ways)
+    }
+}
+
+impl Render for VersionDialog {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let texts = texts(cx);
+        let view = cx.weak_entity();
+        let include = move |included, window: &mut Window, cx: &mut App| {
+            let _ = view.update(cx, |this, cx| {
+                this.included = included;
+                this.list(window, cx);
+                cx.notify();
+            });
+        };
+        let included = widgets::included_versions(self.included, include, cx);
+        let versions = div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(
+                Select::new(&self.versions)
+                    .placeholder(texts.version)
+                    .search_placeholder(texts.search),
+            )
+            .child(included);
+        let back_up = Checkbox::new("back-up-first")
+            .label(texts.back_up_first)
+            .checked(self.backs_up)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.backs_up = *on;
+                cx.notify();
+            }));
+        let change = Button::new("change-version")
+            .primary()
+            .label(texts.change_version)
+            .on_click(cx.listener(|this, _, window, cx| this.change(window, cx)));
+
+        div()
+            .py(px(8.))
+            .flex()
+            .flex_col()
+            .gap(px(16.))
+            .child(widgets::field(texts.version, versions))
+            .child(self.loaders(cx))
+            .children(self.readiness(cx))
+            .child(self.follows(cx))
+            .child(back_up)
+            .child(widgets::hint(texts.change_version_hint, cx))
+            .child(widgets::row(cx).justify_end().child(change))
+    }
+}

@@ -1,0 +1,201 @@
+//! Imports, one after the other since each one can download a lot.
+
+use std::path::PathBuf;
+
+use forb_core::{
+    Forb, ForbError, ImportableInstance, InstanceId, OtherLauncher, PackAbout, ProjectKind,
+};
+use gpui_kit::*;
+
+use super::{
+    Store,
+    tabs::{NewFrom, Page},
+};
+use crate::{
+    texts,
+    ui::{self, Wanted},
+};
+
+/// The launcher that an instance is from, and the name of its folder there.
+pub(crate) type ImportKey = (OtherLauncher, String);
+
+pub(crate) fn import_key(instance: &ImportableInstance) -> ImportKey {
+    (instance.launcher, instance.folder.clone())
+}
+
+/// How far the import of an instance is.
+pub(crate) enum Import {
+    /// Others come first.
+    Waiting,
+    Running(Task<()>),
+    Done(InstanceId),
+    Failed(ForbError),
+}
+
+/// From how many bytes on a dropped modpack needs a question.
+const BIG_PACK: u64 = 3_000_000_000;
+
+/// Shows what a file has before it becomes an instance.
+fn ask_to_import(path: PathBuf, about: &PackAbout, cx: &mut App) {
+    let texts = texts::texts(cx);
+    let file = path.file_stem().unwrap_or_default().to_string_lossy();
+    let name = about.name.clone().unwrap_or_else(|| file.into_owned());
+    let loader = about.loader.as_ref().map(ToString::to_string);
+    let version = about.version_id.as_ref().map(|it| texts.game_version(it));
+    let files = (about.files > 0)
+        .then(|| (texts.pack_files)(about.files, &texts.file_size(about.download)));
+    let unpacked = (texts.pack_unpacked)(&texts.file_size(about.unpacked));
+    let lines = [version, loader, files, Some(unpacked)];
+    let details = lines.into_iter().flatten().collect::<Vec<_>>().join(" · ");
+    // A file dialog can still be closing.
+    cx.defer(move |cx| {
+        let window = cx.active_window().or_else(|| cx.windows().first().copied());
+        let Some(window) = window else { return };
+        let import = move |_: &mut Window, cx: &mut App| {
+            let path = path.clone();
+            Store::global(cx).update(cx, |store, cx| store.import_file(path, cx));
+        };
+        let _ = window.update(cx, |_, window, cx| {
+            let title = (texts.pack_question)(&name);
+            ui::confirm(title, details, texts.install, false, import, window, cx);
+        });
+    });
+}
+
+impl Store {
+    /// Tells the player if a new instance has mods that are switched off, which packs do
+    /// with optional ones.
+    pub(super) fn say_what_is_off(&self, id: &InstanceId, cx: &mut Context<Self>) {
+        let (forb, id) = (self.forb.clone(), id.clone());
+        let read = async move { forb.instance_content(&id).await };
+        ui::run(cx, read, |_, content, cx| {
+            let count = content.map_or(0, |it| it.mods.iter().filter(|it| !it.on).count());
+            if count > 0 {
+                ui::say((texts::texts(cx).mods_are_off)(count), cx);
+            }
+        })
+        .detach();
+    }
+
+    pub(crate) fn reload_importable(&mut self, cx: &mut Context<Self>) {
+        let forb = self.forb.clone();
+        let command = async move { forb.all_importable().await };
+        ui::run(cx, command, |this, found, _| this.importable = found).detach();
+    }
+
+    /// Whether `instance` has no problem and wasn't imported yet.
+    pub(crate) fn can_import(&self, instance: &ImportableInstance) -> bool {
+        let state = self.imports.get(&import_key(instance));
+        instance.problem.is_none() && matches!(state, None | Some(Import::Failed(_)))
+    }
+
+    pub(crate) fn import(&mut self, key: ImportKey, cx: &mut Context<Self>) {
+        self.imports.insert(key, Import::Waiting);
+        self.import_next(cx);
+    }
+
+    pub(crate) fn import_all(&mut self, from: OtherLauncher, cx: &mut Context<Self>) {
+        let instances = self
+            .importable
+            .iter()
+            .filter(|it| it.launcher == from && self.can_import(it));
+        let keys: Vec<_> = instances.map(import_key).collect();
+        for key in keys {
+            self.imports.insert(key, Import::Waiting);
+        }
+        self.import_next(cx);
+    }
+
+    pub(crate) fn choose_file_to_import(&mut self, cx: &mut Context<Self>) {
+        ui::choose(Wanted::Files, cx, |this, paths, cx| {
+            for path in paths {
+                this.offer_file(path, true, cx);
+            }
+        });
+    }
+
+    /// Imports a file after asking, which small ones only need if `always` is set.
+    pub(crate) fn offer_file(&mut self, path: PathBuf, always: bool, cx: &mut Context<Self>) {
+        let looked_at = path.clone();
+        let look = move |forb: Forb| async move { forb.look_at_pack(&looked_at).await };
+        self.act_and(cx, look, move |this, about, cx| {
+            if always || about.download.saturating_add(about.unpacked) > BIG_PACK {
+                ask_to_import(path, &about, cx);
+            } else {
+                this.import_file(path, cx);
+            }
+        });
+    }
+
+    /// Makes an instance from a modpack, or an instance that somebody shared.
+    pub(crate) fn import_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.act_and(
+            cx,
+            move |forb| async move { forb.import_file(&path).await },
+            |this, made, cx| {
+                this.notify_player(&made.name, texts::texts(cx).now_installed, cx);
+                this.say_what_is_off(&made.id, cx);
+                // The player is done there.
+                if this.page == Page::NewInstance && this.new_from == NewFrom::File {
+                    this.close(&Page::NewInstance, cx);
+                }
+                this.open(Page::Instance(made.id), cx);
+            },
+        );
+    }
+
+    /// Makes an instance from the modpack that a link leads to.
+    pub(crate) fn install_from_link(&mut self, link: String, cx: &mut Context<Self>) {
+        let find = move |forb: Forb| async move {
+            match forb.project_from_link(&link).await? {
+                (pack, version) if pack.kind == ProjectKind::Modpack => Ok((pack, version)),
+                (other, _) => Err(ForbError::NotAProject(other.page)),
+            }
+        };
+        self.act_and(cx, find, |this, (pack, version), cx| {
+            this.close(&Page::NewInstance, cx);
+            this.open(Page::Home, cx);
+            this.install(pack, version, None, None, cx);
+        });
+    }
+
+    fn import_next(&mut self, cx: &mut Context<Self>) {
+        cx.notify();
+        let mut states = self.imports.values();
+        if states.any(|state| matches!(state, Import::Running(_))) {
+            return;
+        }
+        let waiting = |instance: &&ImportableInstance| {
+            let state = self.imports.get(&import_key(instance));
+            matches!(state, Some(Import::Waiting))
+        };
+        let Some(next) = self.importable.iter().find(waiting) else {
+            let mut states = self.imports.values();
+            if states.len() > 0 && states.all(|it| matches!(it, Import::Done(_))) {
+                self.notify_player("Forb", texts::texts(cx).import_done, cx);
+            }
+            return;
+        };
+
+        let key = import_key(next);
+        let command = {
+            let (forb, (launcher, folder)) = (self.forb.clone(), key.clone());
+            async move { forb.import_instance(launcher, &folder).await }
+        };
+        let task = ui::run(cx, command, {
+            let key = key.clone();
+            move |this, result, cx| {
+                let state = match result {
+                    Ok(instance) => Import::Done(instance.id),
+                    Err(error) => Import::Failed(error),
+                };
+                // The task that's replaced here is the one running this.
+                if let Some(Import::Running(task)) = this.imports.insert(key, state) {
+                    task.detach();
+                }
+                this.import_next(cx);
+            }
+        });
+        self.imports.insert(key, Import::Running(task));
+    }
+}

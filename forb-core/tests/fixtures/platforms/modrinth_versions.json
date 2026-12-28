@@ -1,0 +1,94 @@
+[
+  {
+    "game_versions": [
+      "26.1.2",
+      "26.1.1",
+      "26.1"
+    ],
+    "loaders": [
+      "fabric"
+    ],
+    "environment": "client_or_server_prefers_both",
+    "id": "eWibLX0f",
+    "project_id": "P7dR8mSH",
+    "author_id": "JZA4dW8o",
+    "featured": false,
+    "name": "[26.1.2] Fabric API 0.155.5+26.1.2",
+    "version_number": "0.155.5+26.1.2",
+    "changelog_url": null,
+    "date_published": "2026-12-13T11:56:02.335574Z",
+    "downloads": 197473,
+    "version_type": "release",
+    "status": "listed",
+    "requested_status": null,
+    "files": [
+      {
+        "id": "F4KMJxQS",
+        "hashes": {
+          "sha1": "c4ff5bd0bd135074b5618cb3845f0f3c6e94bd86",
+          "sha512": "297dca1f8aa84856cf828704da4507c538d2d81242b28ccac75729de72a4fcbd0bde724e8909d4fb95b47311a17fa391d1e81112594af25bfa1093801c78a6ff"
+        },
+        "url": "https://cdn.modrinth.com/data/P7dR8mSH/versions/eWibLX0f/fabric-api-0.155.5%2B26.1.2.jar",
+        "filename": "fabric-api-0.155.5+26.1.2.jar",
+        "primary": true,
+        "size": 2521361,
+        "file_type": null
+      }
+    ],
+    "dependencies": []
+  },
+  {
+    "game_versions": [
+      "26.1.2"
+    ],
+    "loaders": [
+      "fabric",
+      "quilt"
+    ],
+    "id": "AAAAAAAA",
+    "project_id": "BBBBBBBB",
+    "author_id": "C",
+    "featured": false,
+    "name": "b",
+    "version_number": "1.0-beta",
+    "date_published": "2026-12-01T00:00:00Z",
+    "downloads": 1,
+    "version_type": "beta",
+    "files": [
+      {
+        "hashes": {
+          "sha1": "a",
+          "sha512": "b"
+        },
+        "url": "https://cdn.modrinth.com/data/BBBBBBBB/versions/AAAAAAAA/sources.jar",
+        "filename": "sources.jar",
+        "primary": false,
+        "size": 1
+      },
+      {
+        "hashes": {
+          "sha1": "c",
+          "sha512": "d"
+        },
+        "url": "https://cdn.modrinth.com/data/BBBBBBBB/versions/AAAAAAAA/main.jar",
+        "filename": "main.jar",
+        "primary": true,
+        "size": 2
+      }
+    ],
+    "dependencies": [
+      {
+        "version_id": null,
+        "project_id": "P7dR8mSH",
+        "file_name": null,
+        "dependency_type": "required"
+      },
+      {
+        "version_id": null,
+        "project_id": "mOgUt4GM",
+        "file_name": null,
+        "dependency_type": "optional"
+      }
+    ]
+  }
+]

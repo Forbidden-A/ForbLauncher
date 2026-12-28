@@ -1,0 +1,37 @@
+{
+  "hits": [
+    {
+      "project_id": "AANobbMI",
+      "project_type": "mod",
+      "slug": "sodium",
+      "author": "jellysquid3",
+      "author_id": "TEZXhE2U",
+      "organization": "CaffeineMC",
+      "organization_id": "LjcZDkRW",
+      "title": "Sodium",
+      "description": "A high-performance rendering engine.",
+      "categories": [
+        "fabric",
+        "neoforge",
+        "optimization",
+        "quilt"
+      ],
+      "versions": [
+        "26.1.2",
+        "26.4.1"
+      ],
+      "downloads": 269332536,
+      "follows": 44034,
+      "icon_url": "https://cdn.modrinth.com/data/AANobbMI/295862f4724dc3f78df3447ad6072b2dcd3ef0c9_96.webp",
+      "date_created": "2021-01-03T00:53:34.185936+00:00",
+      "latest_version": "Q5eO2uNw",
+      "client_side": "required",
+      "server_side": "unsupported",
+      "featured_gallery": null,
+      "color": 8703084
+    }
+  ],
+  "offset": 0,
+  "limit": 1,
+  "total_hits": 312
+}

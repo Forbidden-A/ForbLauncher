@@ -1,0 +1,301 @@
+//! Instances, and what the sandbox blocked in them.
+
+use std::{future::Future, path::PathBuf};
+
+use forb_core::{
+    Collection, CopyParts, Flower, ForbResult, Frame, Instance, InstanceId, Kit, Loader, LoaderKind,
+};
+use gpui_kit::*;
+
+use super::{
+    Store,
+    settings::{SAVE_DELAY, SettingsOf},
+    tabs::Page,
+};
+use crate::{texts, ui};
+
+/// An instance that's being made.
+pub(crate) struct Creating {
+    pub(crate) name: String,
+    pub(crate) version_id: String,
+    pub(crate) loader: Option<Loader>,
+    _task: Task<()>,
+}
+
+/// What a new instance has besides its version and mods.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct NewDetails {
+    pub(crate) frame: Frame,
+    pub(crate) flower: Flower,
+    /// `None` leaves it to Forb.
+    pub(crate) memory_mb: Option<u32>,
+}
+
+impl Store {
+    /// The name of an instance, with its folder if another one has the same name.
+    pub(crate) fn tab_name(&self, instance: &Instance) -> String {
+        let others = self.instances.instances.iter();
+        let mut others = others.filter(|it| it.id != instance.id);
+        if others.any(|it| it.name == instance.name) {
+            format!("{} ({})", instance.name, instance.folder)
+        } else {
+            instance.name.clone()
+        }
+    }
+
+    /// Every instance in the order that the player chose.
+    pub(crate) fn sorted(&self) -> Vec<&Instance> {
+        let sort = self.settings.appearance.sort.unwrap_or_default();
+        self.instances.sorted(sort, self.versions.as_ref())
+    }
+
+    pub(crate) fn hides_deleted(&self, name: &str) -> bool {
+        self.hidden_deleted.as_deref() == Some(name)
+    }
+
+    /// Stops offering to bring back the instance that was deleted last.
+    pub(crate) fn hide_deleted(&mut self, cx: &mut Context<Self>) {
+        self.hidden_deleted.clone_from(&self.instances.deleted);
+        cx.notify();
+    }
+
+    pub(crate) fn reload_instances(&mut self, cx: &mut Context<Self>) {
+        let forb = self.forb.clone();
+        let command = async move { forb.refresh_instances().await };
+        Self::run_or_show(cx, command, |this, (), cx| {
+            // The snapshot that the store has can be older.
+            this.instances = this.forb.instances();
+            this.count_updates(cx);
+        });
+        let forb = self.forb.clone();
+        let command = async move { forb.free_space().await };
+        ui::run(cx, command, |this, free, _| {
+            this.free_space = free.ok().flatten();
+        })
+        .detach();
+    }
+
+    pub(crate) fn load_versions(&mut self, cx: &mut Context<Self>) {
+        let forb = self.forb.clone();
+        let command = async move { forb.game_versions().await };
+        Self::run_or_show(cx, command, |this, versions, _| {
+            this.versions = Some(versions);
+        });
+    }
+
+    /// Loads the versions of `kind` that work with `version_id`, once.
+    pub(crate) fn load_loader_versions(
+        &mut self,
+        kind: LoaderKind,
+        version_id: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let key = (kind, version_id.to_owned());
+        if self.loader_versions.contains_key(&key) {
+            return;
+        }
+
+        self.loader_versions.insert(key.clone(), None);
+        let command = {
+            let (forb, version_id) = (self.forb.clone(), key.1.clone());
+            async move { forb.loader_versions(kind, &version_id).await }
+        };
+        ui::run(cx, command, move |this, result, _| match result {
+            Ok(versions) => {
+                this.loader_versions.insert(key, Some(versions));
+            }
+            Err(error) => {
+                // Without an entry, choosing the loader again tries again.
+                this.loader_versions.remove(&key);
+                this.show_problem(error);
+            }
+        })
+        .detach();
+    }
+
+    pub(crate) fn create(
+        &mut self,
+        name: String,
+        version_id: String,
+        loader: Option<Loader>,
+        kit: Option<Kit>,
+        chosen: NewDetails,
+        cx: &mut Context<Self>,
+    ) {
+        let again = {
+            let (name, version_id) = (name.clone(), version_id.clone());
+            let (loader, kit) = (loader.clone(), kit.clone());
+            move |this: &mut Self, cx: &mut Context<Self>| {
+                let (name, version_id) = (name.clone(), version_id.clone());
+                this.create(name, version_id, loader.clone(), kit.clone(), chosen, cx);
+            }
+        };
+        let command = {
+            let (forb, name) = (self.forb.clone(), name.clone());
+            let (version_id, loader) = (version_id.clone(), loader.clone());
+            async move {
+                let loader = loader.as_ref();
+                let instance = forb.create_instance(&name, &version_id, loader).await?;
+                forb.set_frame(&instance.id, chosen.frame).await?;
+                forb.set_flower(&instance.id, chosen.flower).await?;
+                if chosen.memory_mb.is_some() {
+                    let mut settings = forb.instance_settings(&instance.id).await?;
+                    settings.memory_mb = chosen.memory_mb;
+                    forb.save_instance_settings(&instance.id, &settings).await?;
+                }
+                Ok(instance)
+            }
+        };
+        let task = ui::run(cx, command, |this, result: ForbResult<Instance>, cx| {
+            this.creating = None;
+            match result {
+                Ok(instance) => {
+                    if let Some(kit) = kit {
+                        this.install_kit(&instance, kit, cx);
+                    }
+                    let waiting = this.page == Page::NewInstance;
+                    this.close(&Page::NewInstance, cx);
+                    if waiting {
+                        this.open(Page::Instance(instance.id), cx);
+                    }
+                }
+                Err(error) => this.show_problem_or_retry(Some(error), again),
+            }
+        });
+        self.problem = None;
+        self.creating = Some(Creating {
+            name,
+            version_id,
+            loader,
+            _task: task,
+        });
+        cx.notify();
+    }
+
+    fn install_kit(&mut self, instance: &Instance, kit: Kit, cx: &mut Context<Self>) {
+        let (forb, id) = (self.forb.clone(), instance.id.clone());
+        let command = async move { forb.install_kit(&id, &kit).await };
+        self.install_many(instance.id.clone(), instance.name.clone(), command, cx);
+    }
+
+    pub(crate) fn install_collection(
+        &mut self,
+        id: &InstanceId,
+        collection: Collection,
+        cx: &mut Context<Self>,
+    ) {
+        self.problem = None;
+        let name = collection.name.clone();
+        let (forb, into) = (self.forb.clone(), id.clone());
+        let command = async move { forb.install_collection(&into, &collection).await };
+        self.install_many(id.clone(), name, command, cx);
+    }
+
+    /// Runs `command`, which installs things in an instance until `name` is ready.
+    fn install_many(
+        &mut self,
+        id: InstanceId,
+        name: String,
+        command: impl Future<Output = ForbResult<()>> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        ui::run(cx, command, move |this, result, cx| {
+            this.files_changed(cx);
+            this.reload_installed(&id, cx);
+            this.finished(&name, texts::texts(cx).now_installed, &result, cx);
+            this.show_problem(result.err());
+        })
+        .detach();
+    }
+
+    pub(crate) fn cancel_creating(&mut self, cx: &mut Context<Self>) {
+        self.creating = None;
+        cx.notify();
+    }
+
+    pub(crate) fn rename(&mut self, id: &InstanceId, name: String, cx: &mut Context<Self>) {
+        let id = id.clone();
+        self.act(cx, move |forb| async move {
+            forb.rename_instance(&id, &name).await
+        });
+    }
+
+    pub(crate) fn duplicate(
+        &mut self,
+        id: &InstanceId,
+        name: String,
+        parts: CopyParts,
+        cx: &mut Context<Self>,
+    ) {
+        let id = id.clone();
+        self.act_and(
+            cx,
+            move |forb| async move { forb.duplicate_instance(&id, &name, parts).await },
+            |this, copy, cx| this.open(Page::Instance(copy.id), cx),
+        );
+    }
+
+    pub(crate) fn delete(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
+        let id = id.clone();
+        self.hidden_deleted = None;
+        self.act(
+            cx,
+            move |forb| async move { forb.delete_instance(&id).await },
+        );
+    }
+
+    /// Saves what the player wrote about an instance, once they stop for a moment.
+    pub(crate) fn save_notes_soon(
+        &mut self,
+        id: &InstanceId,
+        notes: String,
+        cx: &mut Context<Self>,
+    ) {
+        let (forb, id) = (self.forb.clone(), id.clone());
+        let timer = cx.background_executor().timer(SAVE_DELAY);
+        let command = async move {
+            timer.await;
+            forb.save_notes(&id, notes).await
+        };
+        self.saving_notes = ui::run(cx, command, |this, result, _| {
+            if let Err(error) = result {
+                this.show_problem(error);
+            }
+        });
+    }
+
+    /// Shows the instance's worlds and mods in the system's file manager.
+    pub(crate) fn show_folder(&self, id: &InstanceId, cx: &mut Context<Self>) {
+        if let Some(instance) = self.instances.get(id) {
+            cx.open_with_system(&instance.shown_folder());
+        }
+    }
+}
+
+// What the sandbox blocked.
+impl Store {
+    /// Lets the instance use `path` from the next start on.
+    pub(crate) fn allow_blocked(&mut self, id: &InstanceId, path: PathBuf, cx: &mut Context<Self>) {
+        // Otherwise it would undo this a moment later.
+        let waiting = self.take_save(&SettingsOf::Instance(id.clone()));
+        let id = id.clone();
+        self.act(cx, move |forb| async move {
+            if let Some(save) = waiting {
+                save.await?;
+            }
+            forb.allow_blocked(&id, &path).await
+        });
+    }
+
+    pub(crate) fn dismiss_blocked(
+        &mut self,
+        id: &InstanceId,
+        path: PathBuf,
+        cx: &mut Context<Self>,
+    ) {
+        let id = id.clone();
+        self.act(cx, move |forb| async move {
+            forb.dismiss_blocked(&id, &path).await
+        });
+    }
+}

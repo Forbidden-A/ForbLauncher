@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Forb
+GenericName=Minecraft Launcher
+Comment=Play Minecraft with mods
+Comment[de]=Spiele Minecraft mit Mods
+Comment[ar]=العب ماينكرافت مع المودات
+Exec=forb %F
+Icon=io.github.forbidden-a.forb
+Categories=Game;
+Keywords=Minecraft;Mods;Modrinth;
+MimeType=application/x-modrinth-modpack+zip;
+StartupWMClass=io.github.forbidden-a.forb

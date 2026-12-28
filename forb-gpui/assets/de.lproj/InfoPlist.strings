@@ -1,0 +1,2 @@
+NSLocalNetworkUsageDescription = "Erforderlich, um mit Freunden im selben Netzwerk zu spielen.";
+NSMicrophoneUsageDescription = "Erforderlich für Mods mit Sprachchat.";
