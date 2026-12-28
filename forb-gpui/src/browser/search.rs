@@ -127,17 +127,6 @@ impl Browser {
             });
         };
         let platforms = Platform::ALL.map(|it| (it, it.to_string().into()));
-        let elsewhere = Button::new("elsewhere")
-            .link()
-            .small()
-            .label(texts.elsewhere)
-            .on_click(cx.listener(|this, _, window, cx| {
-                let text = ui::text_of(&this.text, cx);
-                match this.instance.clone() {
-                    Some(id) => from_website::show(id, this.kind, &text, window, cx),
-                    None => from_website::show_for_packs(&text, window, cx),
-                }
-            }));
         let names = kinds
             .iter()
             .map(|kind| (*kind, texts.project_kinds(*kind).into()));
@@ -165,9 +154,7 @@ impl Browser {
                 self.platform,
                 choose_platform,
                 cx,
-            ))
-            .child(div().flex_1())
-            .child(elsewhere);
+            ));
         div()
             .flex_none()
             .flex()
@@ -357,11 +344,26 @@ impl Browser {
                     .label(texts.settings)
                     .on_click(on_store(|store, cx| store.open(Page::Settings, cx)))
             });
+            let website = needs_key.then(|| {
+                Button::new("open-website")
+                    .label(texts.open_website)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        let text = ui::text_of(&this.text, cx);
+                        let id = this.instance.clone();
+                        from_website::open_curseforge(id, this.kind, &text, window, cx);
+                    }))
+            });
             quiet(texts.error(problem), cx)
                 .flex_col()
                 .items_start()
                 .gap(px(12.))
-                .child(widgets::row(cx).gap(px(8.)).children(settings).child(again))
+                .child(
+                    widgets::row(cx)
+                        .gap(px(8.))
+                        .children(settings)
+                        .child(again)
+                        .children(website),
+                )
         });
 
         div()

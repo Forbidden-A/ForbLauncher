@@ -405,7 +405,7 @@ impl InstancePage {
                 store.choose_files_to_add(&added, cx);
             }))
             .item(ui::item(texts.from_website, move |window, cx| {
-                from_website::show(website.clone(), project, "", window, cx);
+                from_website::show(website.clone(), window, cx);
             }))
         });
         Some(button.into_any_element())

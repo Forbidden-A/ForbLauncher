@@ -10,7 +10,7 @@ use gpui_kit::{
 
 use crate::{
     full_text::full_text,
-    store::{NewFrom, Store},
+    store::Store,
     texts::texts,
     theme::{look, text_size},
     ui, widgets,
@@ -21,8 +21,6 @@ const PAUSE: Duration = Duration::from_secs(1);
 
 struct FromWebsite {
     id: InstanceId,
-    /// The address of a search for what the player wanted.
-    search: String,
     /// What arrived so far, or why Forb can't look.
     found: ForbResult<Vec<NewDownload>>,
     added: HashSet<PathBuf>,
@@ -31,17 +29,30 @@ struct FromWebsite {
 }
 
 /// Offers files for an instance once a browser downloaded them.
-pub(crate) fn show(
-    id: InstanceId,
+pub(crate) fn show(id: InstanceId, window: &mut Window, cx: &mut App) {
+    show_with(texts(cx).from_website, id, window, cx);
+}
+
+/// Opens a search on CurseForge's website, and offers what's downloaded there if it's for an
+/// instance.
+pub(crate) fn open_curseforge(
+    id: Option<InstanceId>,
     kind: ProjectKind,
     text: &str,
     window: &mut Window,
     cx: &mut App,
 ) {
-    let store = Store::global(cx).read(cx);
-    let version_id = store.instances.get(&id).map(|it| it.version_id.clone());
-    let search = curseforge_search(kind, text, version_id.as_deref());
-    let forb = store.forb.clone();
+    let instances = &Store::global(cx).read(cx).instances;
+    let instance = id.as_ref().and_then(|it| instances.get(it));
+    let version_id = instance.map(|it| it.version_id.as_str());
+    cx.open_url(&curseforge_search(kind, text, version_id));
+    if let Some(id) = id {
+        show_with(texts(cx).blocked_downloads, id, window, cx);
+    }
+}
+
+fn show_with(title: &'static str, id: InstanceId, window: &mut Window, cx: &mut App) {
+    let forb = Store::forb(cx);
     let view = cx.new(|cx: &mut Context<FromWebsite>| {
         let looking = cx.spawn(async move |this, cx| {
             let start = cx.background_spawn(async move { forb.new_downloads().await });
@@ -65,49 +76,12 @@ pub(crate) fn show(
         });
         FromWebsite {
             id,
-            search,
             found: Ok(Vec::new()),
             added: HashSet::new(),
             _looking: looking,
         }
     });
-    ui::show_view(texts(cx).from_website, px(500.), view, window, cx);
-}
-
-/// Says how to get a modpack from CurseForge.
-pub(crate) fn show_for_packs(text: &str, window: &mut Window, cx: &mut App) {
-    let texts = texts(cx);
-    let search = curseforge_search(ProjectKind::Modpack, text, None);
-    ui::show_dialog(
-        texts.elsewhere,
-        texts.open_import,
-        move |_, cx| {
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(14.))
-                .text_size(text_size(13.))
-                .child(widgets::paragraph(texts.packs_elsewhere, cx))
-                .child(search_button(search.clone(), cx))
-                .into_any_element()
-        },
-        |_, cx| {
-            Store::global(cx).update(cx, |store, cx| {
-                store.make_instance(NewFrom::Launchers, cx);
-            });
-            true
-        },
-        window,
-        cx,
-    );
-}
-
-fn search_button(address: String, cx: &App) -> Div {
-    let button = Button::new("search-curseforge")
-        .small()
-        .label(texts(cx).search_curseforge)
-        .on_click(move |_, _, cx| cx.open_url(&address));
-    widgets::row(cx).child(button)
+    ui::show_view(title, px(500.), view, window, cx);
 }
 
 impl FromWebsite {
@@ -174,18 +148,13 @@ impl Render for FromWebsite {
             .flex_col()
             .gap(px(14.))
             .text_size(text_size(13.));
-        let search = search_button(self.search.clone(), cx);
         let found = match &self.found {
             Ok(found) => found.clone(),
             Err(_) => {
-                return page
-                    .child(widgets::paragraph(texts.no_downloads_folder, cx))
-                    .child(search);
+                return page.child(widgets::paragraph(texts.no_downloads_folder, cx));
             }
         };
-        let page = page
-            .child(widgets::paragraph(texts.from_website_hint, cx))
-            .child(search);
+        let page = page.child(widgets::paragraph(texts.from_website_hint, cx));
         if found.is_empty() {
             let waiting = widgets::row(cx)
                 .gap(px(8.))
