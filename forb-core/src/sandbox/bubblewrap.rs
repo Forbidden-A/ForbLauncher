@@ -105,7 +105,15 @@ const PASSED_VARIABLES: [&str; 14] = [
     "XDG_SESSION_DESKTOP",
     "XDG_SESSION_TYPE",
 ];
-const PASSED_STARTS: [&str; 5] = ["MESA_", "SDL_", "__EGL_", "__GL", "__NV_"];
+const PASSED_STARTS: [&str; 7] = [
+    "MESA_",
+    "SDL_",
+    "VK_LOADER_",
+    "__EGL_",
+    "__GL",
+    "__NV_",
+    "__VK_LAYER_NV_",
+];
 
 pub(super) fn is_passed(name: &str) -> bool {
     PASSED_VARIABLES.contains(&name) || PASSED_STARTS.iter().any(|it| name.starts_with(it))
