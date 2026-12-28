@@ -1,9 +1,9 @@
 [package]
 name = "forb-texts"
-version = "0.1.0"
+version = "0.1.0-beta.1"
 edition = "2024"
 license = "GPL-3.0-only"
 
 [dependencies]
-forb-core = { version = "0.1.0", path = "../forb-core" }
+forb-core = { version = "0.1.0-beta.1", path = "../forb-core" }
 sys-locale = "0.3.2"

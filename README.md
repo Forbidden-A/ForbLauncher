@@ -7,6 +7,8 @@ An opinionated Minecraft launcher for macOS, Windows and Linux, written in Rust.
 - Games run in a sandbox that sees none of your files except their own folder and what you allow. It doesn't cover the network, so a game can still reach other programs on your computer through it. A malicious mod can also use your Minecraft session until it expires. With X11 on Linux, it can also read what you type in other windows.
 - Binary search that finds a mod that crashed the game.
 
+Forb is in beta. The versions for Windows and Linux are built and pass the automatic tests, but nobody has played with them.
+
 ## Build
 
 ```sh
