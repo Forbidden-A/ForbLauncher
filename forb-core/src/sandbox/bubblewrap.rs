@@ -85,7 +85,11 @@ const SETTINGS: [&str; 34] = [
 /// Where names of websites are looked up after the network changes.
 const RESOLVER: &str = "/run/systemd/resolve";
 /// The start of the names of devices for graphics, sound and controllers.
-const DEVICES: [&str; 6] = ["dri", "input", "kgsl-3d0", "mali", "nvidia", "snd"];
+const DEVICES: [&str; 8] = [
+    "dri", "input", "kfd", "kgsl-3d0", "mali", "nvidia", "snd", "udmabuf",
+];
+/// Where NVIDIA's driver looks whether its parts of the kernel are loaded.
+const KERNEL_MODULES: &str = "/sys/module";
 /// Games log the link if these don't work, and Forb opens it.
 const OPENERS: [&str; 3] = ["gio", "kde-open", "xdg-open"];
 /// Variables about the screen, the sound and drivers.
@@ -304,6 +308,11 @@ impl View {
             if DEVICES.iter().any(|it| name.starts_with(it)) {
                 let path = Path::new("/dev").join(name);
                 self.push(["--dev-bind-try".as_ref(), path.as_path(), &path]);
+            }
+        }
+        for name in names_in(KERNEL_MODULES) {
+            if name.starts_with("nvidia") {
+                self.show(Path::new(KERNEL_MODULES).join(name));
             }
         }
     }
