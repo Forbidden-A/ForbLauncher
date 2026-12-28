@@ -12,7 +12,7 @@ use gpui_kit::{
     assets,
     base::LogicalStyledExt,
     component::{
-        ActiveTheme, Icon, IconName, Sizable, WindowExt,
+        ActiveTheme, Icon, IconName, Sizable, VirtualListScrollHandle, WindowExt,
         button::{Button, ButtonVariants},
         checkbox::Checkbox,
         input::{Input, InputState},
@@ -92,6 +92,8 @@ pub(crate) struct ScreenshotsPage {
     chosen: HashSet<PathBuf>,
     columns: usize,
     lines: Vec<Line>,
+    /// The list would make a new one whenever it's drawn, and be at the top again.
+    scroll: VirtualListScrollHandle,
     search: Entity<InputState>,
     size: Entity<SliderState>,
     file_changes: u64,
@@ -156,6 +158,7 @@ impl ScreenshotsPage {
             chosen: HashSet::new(),
             columns: 1,
             lines: Vec::new(),
+            scroll: VirtualListScrollHandle::new(),
             search,
             size,
             _subscriptions: subscriptions,
@@ -351,7 +354,12 @@ impl ScreenshotsPage {
     }
 
     fn rows(&mut self, range: Range<usize>, cx: &mut Context<Self>) -> Vec<Div> {
-        self.load_near(&range, cx);
+        // The list also asks for its first line alone, to measure it. Loading what's near that
+        // would forget the pictures that are visible further down.
+        let is_measured = range == (0..1) && self.lines.len() > 1;
+        if !is_measured {
+            self.load_near(&range, cx);
+        }
         let lines = self.lines.get(range).unwrap_or_default().iter();
         lines
             .map(|it| match it {
@@ -749,7 +757,8 @@ impl Render for ScreenshotsPage {
             "gallery",
             Rc::new(sizes),
             |this, range, _, cx| this.rows(range, cx),
-        );
+        )
+        .track_scroll(&self.scroll);
         let view = cx.weak_entity();
         // The width of a panel depends on the window and on its place.
         let measure = canvas(
