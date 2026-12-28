@@ -34,7 +34,8 @@ fn pack(dir: &Dir, root: &Path, files: &[(&str, &str)], overrides: &[(&str, &str
             fs::rename(new, stored).unwrap();
             ContentFile {
                 path: format!("mods/{project}-{version}.jar"),
-                url: String::new(),
+                url: Some(String::new()),
+                page: None,
                 mirrors: Vec::new(),
                 hash: Hash::sha1(&sha1),
                 sha1,

@@ -1,7 +1,8 @@
 //! One project: its page, pictures and versions.
 
 use forb_core::{
-    ForbResult, FoundProjects, LinkKind, PageText, Project, ProjectPage, ProjectVersion,
+    ForbResult, FoundProjects, InstalledProject, LinkKind, PageText, Project, ProjectPage,
+    ProjectVersion,
 };
 use gpui_kit::{
     base::IndexPath,
@@ -50,6 +51,10 @@ pub(super) struct Details {
 }
 
 impl Details {
+    pub(super) fn shows(&self, project: &Project) -> bool {
+        self.project.platform == project.platform && self.project.id == project.id
+    }
+
     fn chosen_version(&self) -> Option<&ProjectVersion> {
         self.versions.as_ref()?.get(self.chosen?)
     }
@@ -59,12 +64,12 @@ impl Browser {
     /// Loads what the page of the open project says.
     pub(super) fn load_page(&mut self, project: &Project, cx: &mut Context<Self>) {
         let (forb, project) = (self.store.read(cx).forb.clone(), project.clone());
-        let id = project.id.clone();
+        let wanted = project.clone();
         let loading = ui::run(
             cx,
             async move { forb.project_page(&project).await },
             move |this, page, cx| {
-                if let Some(details) = this.details.as_mut().filter(|it| it.project.id == id) {
+                if let Some(details) = this.details.as_mut().filter(|it| it.shows(&wanted)) {
                     details.page = Some(page);
                     cx.notify();
                 }
@@ -81,9 +86,13 @@ impl Browser {
         let Some(details) = &mut self.details else {
             return;
         };
-        let version = details.chosen_version().map(|it| it.id.clone());
-        let Some(version) = version else {
+        let Some(version) = details.chosen_version() else {
             return;
+        };
+        let version = InstalledProject {
+            platform: details.project.platform,
+            project: details.project.id.clone(),
+            version: version.id.clone(),
         };
         details.changelog = None;
         details._changelog = ui::run(

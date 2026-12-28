@@ -285,6 +285,63 @@ impl MainWindow {
         )
     }
 
+    /// What the player has to download in a browser, until everything arrived.
+    fn blocked_downloads(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        let blocked = &self.store.read(cx).blocked_downloads;
+        if blocked.is_empty() {
+            return None;
+        }
+        let texts = texts(cx);
+        let rows = blocked.iter().enumerate().map(|(index, file)| {
+            let done = file
+                .done
+                .then(|| Icon::new(IconName::Check).text_color(look(cx).green));
+            let open = file.page.clone().filter(|_| !file.done).map(|page| {
+                Button::new(("open-blocked", index))
+                    .small()
+                    .label(texts.open)
+                    .accessibility_label(format!("{}: {}", texts.open, file.name))
+                    .on_click(move |_, _, cx| cx.open_url(&page))
+            });
+            let name = full_text(file.name.clone());
+            widgets::row(cx)
+                .flex_none()
+                .h(px(34.))
+                .gap(px(10.))
+                .child(div().flex_1().min_w_0().truncate().child(name))
+                .children(done)
+                .children(open)
+        });
+        let rows = div()
+            .id("blocked-downloads")
+            .max_h(px(180.))
+            .overflow_y_scroll()
+            .children(rows);
+        let cancel = Button::new("cancel-blocked")
+            .ghost()
+            .small()
+            .label(texts.cancel)
+            .on_click(on_store(|store, _| store.forb.stop_waiting_for_downloads()));
+        let title = div()
+            .flex_1()
+            .min_w_0()
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(widgets::paragraph(texts.blocked_downloads, cx)),
+            )
+            .child(widgets::hint(texts.blocked_downloads_hint, cx));
+        let title = widgets::row(cx).gap(px(10.)).child(title).child(cancel);
+        Some(
+            widgets::strip(look(cx).panel, cx)
+                .flex_col()
+                .items_stretch()
+                .text_size(text_size(13.))
+                .child(title)
+                .child(rows),
+        )
+    }
+
     /// What the player has to do so that Forb can update itself.
     fn copy_hint(&self, cx: &App) -> Option<impl IntoElement> {
         if !self.store.read(cx).says_that_its_a_copy {
@@ -411,7 +468,11 @@ impl Render for MainWindow {
         let problem = self.problem(cx).map(IntoElement::into_any_element);
         let update = self.forb_update(cx).map(IntoElement::into_any_element);
         let copy = self.copy_hint(cx).map(IntoElement::into_any_element);
-        let strips: Vec<_> = problem.into_iter().chain(copy).chain(update).collect();
+        let blocked = self
+            .blocked_downloads(cx)
+            .map(IntoElement::into_any_element);
+        let strips = [problem, blocked, copy, update];
+        let strips: Vec<_> = strips.into_iter().flatten().collect();
         let strips = (!strips.is_empty()).then(|| {
             div()
                 .flex_none()

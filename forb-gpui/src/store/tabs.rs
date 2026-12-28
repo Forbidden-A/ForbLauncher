@@ -37,8 +37,8 @@ pub(crate) enum Page {
 pub(crate) enum NewFrom {
     #[default]
     Nothing,
-    /// A modpack on Modrinth.
-    Modrinth,
+    /// A modpack on Modrinth or CurseForge.
+    Modpacks,
     /// A modpack that the player has or a link to one.
     File,
     /// Other launchers.

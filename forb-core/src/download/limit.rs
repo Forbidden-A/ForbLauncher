@@ -30,10 +30,11 @@ pub enum RemoteProvider {
     Azul,
     Adoptium,
     McpHackers,
+    CurseForge,
 }
 
 /// How many `RemoteProvider`s there are, which has to name the last one.
-const PROVIDERS: usize = RemoteProvider::McpHackers as usize + 1;
+const PROVIDERS: usize = RemoteProvider::CurseForge as usize + 1;
 
 impl RemoteProvider {
     /// Who serves `url`, which is Mojang for everything without an own entry.
@@ -62,6 +63,8 @@ impl RemoteProvider {
             Self::Adoptium
         } else if of("mcphackers.org") || of("glass-launcher.net") {
             Self::McpHackers
+        } else if of("curseforge.com") || of("forgecdn.net") {
+            Self::CurseForge
         } else {
             Self::Mojang
         }
@@ -114,6 +117,7 @@ impl fmt::Display for RemoteProvider {
             Self::Azul => "Azul",
             Self::Adoptium => "Adoptium",
             Self::McpHackers => "MCPHackers",
+            Self::CurseForge => "CurseForge",
         })
     }
 }

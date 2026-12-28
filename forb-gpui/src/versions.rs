@@ -126,7 +126,7 @@ impl Versions {
             version,
         } = installed;
         let loading = async move {
-            let found = forb.projects(&[project]).await?;
+            let found = forb.projects(platform, &[project]).await?;
             let missing = || ForbError::NothingFits(platform.to_string());
             let mut project = found.into_iter().next().ok_or_else(missing)?;
             project.kind = kind;
@@ -162,8 +162,16 @@ impl Versions {
         self.chosen = Some(index);
         self.changelog = None;
         cx.notify();
+        let Some(project) = &self.project else {
+            return;
+        };
+        let version = InstalledProject {
+            platform: project.platform,
+            project: project.id.clone(),
+            version: version.id.clone(),
+        };
         self._changelog = load_changelog(
-            version.id.clone(),
+            version,
             |this: &mut Self, text| this.changelog = Some(text),
             cx,
         );
@@ -192,7 +200,7 @@ impl Versions {
 
 /// Loads what's new in a version, and gives it to `show`.
 pub(crate) fn load_changelog<V: 'static>(
-    version: String,
+    version: InstalledProject,
     show: impl FnOnce(&mut V, ForbResult<PageText>) + 'static,
     cx: &mut Context<V>,
 ) -> Task<()> {

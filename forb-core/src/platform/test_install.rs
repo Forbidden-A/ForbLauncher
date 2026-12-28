@@ -24,14 +24,14 @@ use crate::{
     testing::zip,
 };
 
-const VERSION: &str = "26.1.2";
+pub(super) const VERSION: &str = "26.1.2";
 
 /// A mod's file, which the fake server makes out of its name.
 pub(super) fn jar(name: &str) -> String {
     format!("this is {name}")
 }
 
-fn sha1(text: &str) -> String {
+pub(super) fn sha1(text: &str) -> String {
     let file = tempfile::NamedTempFile::new().unwrap();
     fs::write(file.path(), text).unwrap();
     sha1_of(file.path()).unwrap()
@@ -429,7 +429,8 @@ fn fills_an_instance() {
         fs::write(stored, text).unwrap();
         ContentFile {
             path: path.into(),
-            url: String::new(),
+            url: Some(String::new()),
+            page: None,
             mirrors: Vec::new(),
             hash: Hash::sha1(&sha1),
             sha1,
@@ -477,6 +478,7 @@ fn works_with_the_real_modrinth() {
     Arc::get_mut(&mut forb.inner).unwrap().platforms.api = Api::default();
 
     let search = ProjectSearch {
+        platform: Platform::Modrinth,
         kind: ProjectKind::Mod,
         text: "sodium".into(),
         version_id: Some(VERSION.into()),

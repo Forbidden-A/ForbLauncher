@@ -21,7 +21,8 @@ struct UnknownMod {
 }
 
 impl Forb {
-    /// What's known about the instance's files, asking Modrinth about new ones.
+    /// What's known about the instance's files, asking Modrinth about new ones, and then
+    /// CurseForge if there's a key.
     pub(in crate::platform) async fn content_record(
         &self,
         folder: &GameFolder,
@@ -40,7 +41,7 @@ impl Forb {
         }
 
         let hashes: Vec<_> = unknown.iter().map(|it| it.sha1.clone()).collect();
-        let origins = match self.modrinth_origins(&hashes).await {
+        let mut origins = match self.modrinth_origins(&hashes).await {
             Ok(origins) => origins,
             // Offline, for example, where their mod IDs still prevent copies.
             Err(error) => {
@@ -49,11 +50,20 @@ impl Forb {
             }
         };
 
+        let others = unknown.iter().filter(|it| !origins.contains_key(&it.sha1));
+        let others = others.map(|it| it.file.clone()).collect();
+        let curseforge = self.curseforge_origins(others).await;
+        let asked_both = curseforge.is_ok();
+        match curseforge {
+            Ok(found) => origins.extend(found),
+            Err(error) => warn!("can't look up mods on CurseForge: {error}"),
+        }
+
         self.change_record(folder, move |forb, _, record| {
             for jar in unknown {
                 if let Some(origin) = origins.get(&jar.sha1) {
                     record.files.insert(jar.path, origin.clone());
-                } else {
+                } else if asked_both {
                     let nobodys = &forb.inner.platforms.unknown_mods;
                     lock(nobodys).insert(jar.file, jar.changed_at);
                 }
@@ -63,7 +73,7 @@ impl Forb {
         .await
     }
 
-    /// Mods that aren't in `record`, without the ones that Modrinth doesn't know, blocking.
+    /// Mods that aren't in `record`, without the ones that nobody knows, blocking.
     fn unknown_mods(
         &self,
         folder: &GameFolder,

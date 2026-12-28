@@ -81,16 +81,13 @@ fn change_files(
     old: Vec<ContentFile>,
     new: Vec<ContentFile>,
 ) -> ForbResult<()> {
-    let project = |file: &ContentFile| {
-        let origin = file.origin.as_ref()?;
-        Some((origin.platform, origin.project.clone()))
-    };
+    let project = |file: &ContentFile| file.origin.as_ref().map(InstalledProject::key);
     let mut unwanted = HashSet::new();
     let mut switched_off = HashSet::new();
     // The player could have updated some of the pack's mods.
     let packs: HashSet<_> = old.iter().chain(&new).filter_map(project).collect();
     for (path, origin) in &record.files {
-        let key = (origin.platform, origin.project.clone());
+        let key = origin.key();
         if packs.contains(&key) {
             if minecraft.join(off_path(path)).exists() {
                 switched_off.insert(key);
@@ -174,7 +171,7 @@ pub(crate) fn join_in(
     let mut added = Vec::new();
     for file in pack.files {
         let origin = file.origin.as_ref();
-        let is_there = origin.is_some_and(|it| record.has(&it.project))
+        let is_there = origin.is_some_and(|it| record.has(&it.key()))
             || inside(minecraft, &file.path)?.exists();
         if !is_there {
             added.push(file.path.clone());

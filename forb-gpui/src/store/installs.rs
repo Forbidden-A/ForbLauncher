@@ -1,8 +1,8 @@
-//! Mods, modpacks and other files from Modrinth or the player.
+//! Mods, modpacks and other files from a platform or the player.
 
 use std::path::PathBuf;
 
-use forb_core::{FileKind, Forb, ForbResult, InstanceId, Project};
+use forb_core::{FileKind, Forb, ForbResult, InstanceId, Platform, Project};
 use gpui_kit::*;
 
 use super::{NewFrom, Page, Store};
@@ -15,6 +15,7 @@ use crate::{
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct InstallKey {
     pub(crate) instance: Option<InstanceId>,
+    pub(crate) platform: Platform,
     pub(crate) project: String,
 }
 
@@ -49,6 +50,7 @@ impl Store {
     ) {
         let key = InstallKey {
             instance,
+            platform: project.platform,
             project: project.id.clone(),
         };
         let name = project.name.clone();
@@ -113,7 +115,7 @@ impl Store {
             key.instance.is_none() && matches!(install, Install::Running { .. })
         });
         // The player can be making another instance there.
-        let is_left = self.new_from != NewFrom::Modrinth || self.creating.is_some();
+        let is_left = self.new_from != NewFrom::Modpacks || self.creating.is_some();
         if is_busy || is_left || !self.tabs.contains(&Page::NewInstance) {
             return;
         }

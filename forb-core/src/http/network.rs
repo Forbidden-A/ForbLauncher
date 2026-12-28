@@ -1,5 +1,5 @@
 use crate::{
-    ForbError, ForbResult, NetworkSettings,
+    ApiKey, ForbError, ForbResult, NetworkSettings,
     download::MAX_DOWNLOADS,
     http::{NetworkError, error::NetworkResult},
 };
@@ -7,26 +7,47 @@ use serde::de::DeserializeOwned;
 use std::{
     fmt,
     io::Read,
+    sync::{PoisonError, RwLock},
     time::{Duration, SystemTime},
 };
 use ureq::{
+    RequestBuilder,
     config::Config,
     http::{Response, Uri},
+    typestate::WithoutBody,
     unversioned::{
         resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver},
         transport::{DefaultConnector, NextTimeout},
     },
 };
+use url::Url;
 
 const CONNECTION_TIMEOUT: Duration = Duration::from_secs(10);
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
 const RESOLVE_TIMEOUT: Duration = Duration::from_secs(10);
-const USER_AGENT: &str = concat!("forbidden-a/forb-launcher/", env!("CARGO_PKG_VERSION"));
 
 /// The HTTP client every request goes through.
 #[derive(Debug)]
 pub(crate) struct Network {
     agent: ureq::Agent,
+    /// The current ones, although the agent keeps the proxy and connections it started with.
+    settings: RwLock<NetworkSettings>,
+}
+
+/// A key for CurseForge that every copy of Forb brings along, if whoever built it has one.
+const BUILT_IN_KEY: Option<&str> = option_env!("FORB_CURSEFORGE_KEY");
+
+/// Where the key for CurseForge may go, with everything below.
+const CURSEFORGE_HOSTS: [&str; 2] = ["curseforge.com", "forgecdn.net"];
+
+/// Whether `origin` belongs to CurseForge.
+fn is_curseforge(origin: &str) -> bool {
+    let host = host_of(origin);
+    let is_at = |domain: &str| {
+        let rest = host.strip_suffix(domain);
+        rest.is_some_and(|it| it.is_empty() || it.ends_with('.'))
+    };
+    origin.starts_with("https://") && CURSEFORGE_HOSTS.into_iter().any(is_at)
 }
 
 /// ureq's resolver (with `Io` as `HostNotFound`).
@@ -47,6 +68,12 @@ impl Resolver for LookupResolver {
                 other => other,
             })
     }
+}
+
+/// What Forb calls itself with these settings.
+fn user_agent(settings: &NetworkSettings) -> &str {
+    let own = settings.user_agent.as_deref();
+    own.unwrap_or(NetworkSettings::USER_AGENT)
 }
 
 /// Reads `Retry-After` as seconds or an HTTP date.
@@ -92,7 +119,7 @@ impl Network {
             .max_idle_connections_per_host(connections)
             .max_idle_connections(connections * 2)
             .proxy(proxy.or_else(ureq::Proxy::try_from_env))
-            .user_agent(USER_AGENT)
+            .user_agent(user_agent(settings)) // For the proxy, as requests bring their own.
             .http_status_as_error(false) // I check the status myself.
             .build();
         Self {
@@ -101,7 +128,25 @@ impl Network {
                 DefaultConnector::default(),
                 LookupResolver::default(),
             ),
+            settings: RwLock::new(settings.clone()),
         }
+    }
+
+    /// Uses what changed in `settings` from now on, except for the proxy and the downloads.
+    pub(crate) fn use_settings(&self, settings: &NetworkSettings) {
+        let own = self.settings.write();
+        *own.unwrap_or_else(PoisonError::into_inner) = settings.clone();
+    }
+
+    pub(crate) fn settings(&self) -> NetworkSettings {
+        let own = self.settings.read();
+        own.unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// The player's key for CurseForge, or the built-in one.
+    pub(crate) fn curseforge_key(&self) -> Option<ApiKey> {
+        let own = self.settings().curseforge_key;
+        own.or_else(|| ApiKey::new(BUILT_IN_KEY?))
     }
 
     /// Sends a GET that fails with any status other than 2xx, except for a 304 as
@@ -112,12 +157,20 @@ impl Network {
         etag: Option<String>,
     ) -> ForbResult<NetworkResponse> {
         let agent = self.agent.clone();
+        let key = self.curseforge_key().filter(|_| is_curseforge(&origin));
+        let user_agent = user_agent(&self.settings()).to_owned();
         let send = move || {
-            let mut request = agent.get(&origin);
-            if let Some(etag) = &etag {
-                request = request.header("If-None-Match", etag);
-            }
-            let response = request.call();
+            let request = |address: &str| {
+                let request = agent.get(address).header("User-Agent", &user_agent);
+                match &etag {
+                    Some(etag) => request.header("If-None-Match", etag),
+                    None => request,
+                }
+            };
+            let response = match &key {
+                Some(key) => call_with_key(&origin, key, request, is_curseforge),
+                None => request(&origin).call(),
+            };
 
             match response {
                 Ok(response) if etag.is_some() && response.status().as_u16() == 304 => {
@@ -154,6 +207,9 @@ impl Network {
     /// Sends `request` to an API and reads the whole answer, whatever its status is.
     pub(crate) async fn call(&self, request: ApiRequest) -> ForbResult<ApiResponse> {
         let agent = self.agent.clone();
+        let mut request = request;
+        let user_agent = user_agent(&self.settings()).to_owned();
+        request.headers.push(("User-Agent", user_agent));
         let send = move || {
             let origin = request.origin.clone();
             send_api_request(&agent, request)
@@ -187,6 +243,38 @@ impl Network {
         Ok(serde_json::from_str(&self.ask(origin, body).await?)?)
     }
 }
+
+/// Sends a GET and follows its redirects, with the key only for addresses where it `may_go`,
+/// as ureq would send it anywhere, blocking.
+fn call_with_key(
+    origin: &str,
+    key: &ApiKey,
+    request: impl Fn(&str) -> RequestBuilder<WithoutBody>,
+    may_go: impl Fn(&str) -> bool,
+) -> Result<Response<ureq::Body>, ureq::Error> {
+    const MAX_REDIRECTS: usize = 10;
+
+    let mut address = origin.to_owned();
+    for _ in 0..=MAX_REDIRECTS {
+        if !may_go(&address) {
+            return request(&address).call();
+        }
+        let request = request(&address).header(CURSEFORGE_HEADER, key.expose());
+        let response = request.config().max_redirects(0).build().call()?;
+        let next = response.headers().get("Location");
+        let next = next.filter(|_| response.status().is_redirection());
+        let Some(next) = next else {
+            return Ok(response);
+        };
+        let next = next.to_str().ok();
+        let next = next.and_then(|it| Url::parse(&address).ok()?.join(it).ok());
+        address = next.ok_or(ureq::Error::RedirectFailed)?.into();
+    }
+    Err(ureq::Error::TooManyRedirects)
+}
+
+/// How CurseForge wants its key.
+pub(crate) const CURSEFORGE_HEADER: &str = "x-api-key";
 
 /// The list of a big modpack has a few MB.
 const MAX_ANSWER: u64 = 64 * 1024 * 1024;
@@ -276,7 +364,11 @@ fn with_headers<B>(
     request: ureq::RequestBuilder<B>,
     headers: Vec<(&'static str, String)>,
 ) -> ureq::RequestBuilder<B> {
-    let request = request.header("Accept", "application/json");
+    let mut request = request.header("Accept", "application/json");
+    // The key shouldn't follow a redirect.
+    if headers.iter().any(|(name, _)| *name == CURSEFORGE_HEADER) {
+        request = request.config().max_redirects(0).build();
+    }
     headers.into_iter().fold(request, |request, (name, value)| {
         request.header(name, value)
     })
@@ -360,11 +452,89 @@ impl NetworkBody {
 
 #[cfg(test)]
 mod test_network {
-    use std::assert_matches;
+    use std::{
+        assert_matches,
+        io::{BufRead, BufReader, Write},
+        net::TcpListener,
+        thread,
+    };
 
     use futures::executor::block_on;
 
-    use crate::{ForbError, NetworkError, http::Network};
+    use super::{call_with_key, is_curseforge};
+    use crate::{
+        ApiKey, ForbError, NetworkError, NetworkSettings,
+        http::{ApiBody, Network},
+    };
+
+    #[test]
+    fn every_request_says_who_asks() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let names = thread::spawn(move || {
+            let name = |_| {
+                let (mut stream, _) = listener.accept().unwrap();
+                let lines = BufReader::new(stream.try_clone().unwrap()).lines();
+                let head = lines.map(Result::unwrap).take_while(|it| !it.is_empty());
+                let names = head.filter_map(|it| {
+                    let (header, value) = it.split_once(": ")?;
+                    let is_name = header.eq_ignore_ascii_case("user-agent");
+                    is_name.then(|| value.to_owned())
+                });
+                let names: Vec<_> = names.collect();
+                let answer = "HTTP/1.1 200 X\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+                stream.write_all(answer.as_bytes()).unwrap();
+                names.join(", ")
+            };
+            [0; 3].map(name)
+        });
+
+        let network = Network::for_tests();
+        block_on(network.get(url.clone(), None)).unwrap();
+        network.use_settings(&NetworkSettings {
+            user_agent: Some("someone/else 1.0".into()),
+            ..NetworkSettings::default()
+        });
+        block_on(network.get(url.clone(), None)).unwrap();
+        block_on(network.ask(url, ApiBody::None)).unwrap();
+        let own = "someone/else 1.0";
+        let expected = [NetworkSettings::USER_AGENT, own, own];
+        assert_eq!(names.join().unwrap(), expected);
+    }
+
+    #[test]
+    fn the_key_stays_with_curseforge() {
+        let serve = |answers: Vec<String>| {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let url = format!("http://{}", listener.local_addr().unwrap());
+            let got_key = thread::spawn(move || {
+                let got_key = answers.into_iter().map(|answer| {
+                    let (mut stream, _) = listener.accept().unwrap();
+                    let lines = BufReader::new(stream.try_clone().unwrap()).lines();
+                    let mut head = lines.map(Result::unwrap).take_while(|it| !it.is_empty());
+                    let got_key = head.by_ref().any(|it| it == "x-api-key: secret");
+                    head.for_each(drop);
+                    let end = "Content-Length: 0\r\nConnection: close\r\n\r\n";
+                    write!(stream, "HTTP/1.1 {answer}{end}").unwrap();
+                    got_key
+                });
+                got_key.collect::<Vec<_>>()
+            });
+            (url, got_key)
+        };
+        let to = |address: &str| format!("302 Found\r\nLocation: {address}\r\n");
+        let ok = || "200 OK\r\n".to_owned();
+
+        let (elsewhere, others) = serve(vec![ok()]);
+        let (theirs, own) = serve(vec![to("/b"), to(&elsewhere)]);
+        let agent = Network::for_tests().agent;
+        let key = ApiKey::new("secret").unwrap();
+        let may_go = |it: &str| it.starts_with(&theirs);
+        let response = call_with_key(&theirs, &key, |it| agent.get(it), may_go);
+        assert_eq!(response.unwrap().status(), 200);
+        assert_eq!(own.join().unwrap(), [true, true]);
+        assert_eq!(others.join().unwrap(), [false]);
+    }
 
     #[test]
     fn unknown_host_is_host_not_found() {
@@ -373,5 +543,20 @@ mod test_network {
             result,
             Err(ForbError::Network(NetworkError::HostNotFound { .. }))
         );
+    }
+    #[test]
+    fn only_curseforge_gets_its_key() {
+        for (origin, expected) in [
+            ("https://api.curseforge.com/v1/mods/1", true),
+            ("https://edge.forgecdn.net/files/1/2/a.jar", true),
+            ("http://edge.forgecdn.net/files/1/2/a.jar", false),
+            ("https://api.modrinth.com/v2", false),
+            ("https://notforgecdn.net/a", false),
+            ("https://edge.forgecdn.net.example.com/a", false),
+            ("https://example.com/?x=edge.forgecdn.net", false),
+            ("https://edge.forgecdn.net@example.com/a", false),
+        ] {
+            assert_eq!(is_curseforge(origin), expected, "{origin}");
+        }
     }
 }

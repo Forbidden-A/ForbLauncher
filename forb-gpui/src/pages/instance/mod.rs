@@ -28,7 +28,7 @@ const FIRST: f32 = 616. / 302.;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Large {
     Panel(Panel),
-    /// Modrinth, for the panel that shows what the player adds there.
+    /// The browser, for the panel that shows what the player adds there.
     Browse(ProjectKind, Panel),
     Settings,
 }
@@ -38,7 +38,7 @@ pub(crate) struct InstancePage {
     store: Entity<Store>,
     id: InstanceId,
     large: Option<Large>,
-    /// What filled the tab before Modrinth.
+    /// What filled the tab before the browser.
     before: Option<Large>,
     /// Made on the first look.
     views: HashMap<Panel, PanelView>,
@@ -123,7 +123,7 @@ impl InstancePage {
         cx.notify();
     }
 
-    /// Goes back to the small panels, or from Modrinth to what was there before, and says whether that changed anything.
+    /// Goes back to the small panels, or from the browser to what was there before, and says whether that changed anything.
     pub(crate) fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let was_large = self.large.is_some();
         if was_large {
@@ -182,7 +182,7 @@ impl InstancePage {
             Large::Panel(panel) => self.large_panel(panel, window, cx),
             Large::Browse(..) => {
                 let browser = self.browser.clone();
-                let header = heading(texts(cx).browse_modrinth, cx);
+                let header = heading(texts(cx).browse_online, cx);
                 self.large_card(header, div().size_full().children(browser), cx)
             }
             Large::Settings => {

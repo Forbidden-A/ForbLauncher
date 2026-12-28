@@ -27,7 +27,7 @@ fn has(
     file: &Path,
     origin: Option<&InstalledProject>,
 ) -> ForbResult<bool> {
-    if origin.is_some_and(|it| record.has(&it.project)) {
+    if origin.is_some_and(|it| record.has(&it.key())) {
         return Ok(true);
     }
     if file.is_dir() {

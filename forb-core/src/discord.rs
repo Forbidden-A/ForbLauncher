@@ -14,14 +14,11 @@ use serde_json::{Value, json};
 use tracing::{debug, info};
 
 use crate::{
-    Forb, ForbResult, GameSettings, GameSwitch, Instance,
+    Forb, ForbResult, GameSettings, GameSwitch, Instance, NetworkSettings,
     content::{ModCache, ModInfo, jars},
     sandbox::DISCORD_SOCKETS,
 };
 
-/// The public ID of Forb's application on <https://discord.com/developers/applications>, whose
-/// name Discord shows as the game, or `None` to show nothing.
-const APP: Option<&str> = Some("1587112517635932283");
 /// How often to look whether Discord is there, and still knows about the game.
 const REPEAT: Duration = Duration::from_secs(60);
 /// How long Discord can take for an answer.
@@ -46,7 +43,7 @@ const PONG: u32 = 4;
 
 /// Whether this Forb can show games in Discord at all.
 pub fn can_show_on_discord() -> bool {
-    APP.is_some()
+    NetworkSettings::DISCORD_APP.is_some()
 }
 
 /// What friends see.
@@ -187,12 +184,12 @@ impl<P: Read + Write> Connection<P> {
 }
 
 /// Shows `activity` until the future is dropped, also if Discord starts later.
-async fn show(places: Vec<PathBuf>, app: &'static str, activity: Activity) -> Infallible {
+async fn show(places: Vec<PathBuf>, app: String, activity: Activity) -> Infallible {
     let mut connection: Option<Connection> = None;
     loop {
-        let (places, activity) = (places.clone(), activity.clone());
+        let (places, app, activity) = (places.clone(), app.clone(), activity.clone());
         connection = blocking::unblock(move || {
-            let mut connection = connection.or_else(|| Connection::open(&places, app))?;
+            let mut connection = connection.or_else(|| Connection::open(&places, &app))?;
             connection.show(&activity).ok()?;
             Some(connection)
         })
@@ -229,7 +226,9 @@ impl Forb {
         instance: &Instance,
         settings: &GameSettings,
     ) -> Infallible {
-        let app = APP.filter(|_| settings.is_on(GameSwitch::Discord, None));
+        let own = self.inner.network.settings().discord_app;
+        let app = own.or_else(|| NetworkSettings::DISCORD_APP.map(Into::into));
+        let app = app.filter(|_| settings.is_on(GameSwitch::Discord, None));
         let activity = match app {
             Some(_) => self.activity(instance).await,
             None => None,
@@ -321,7 +320,7 @@ mod test_discord {
             (message["args"]["activity"].clone(), left)
         });
 
-        let shown = show(places.to_vec(), "7", activity("ATM11"));
+        let shown = show(places.to_vec(), "7".into(), activity("ATM11"));
         let game = async_io::Timer::after(Duration::from_millis(500));
         block_on(async {
             pin_mut!(shown);

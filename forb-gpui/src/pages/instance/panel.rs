@@ -369,7 +369,7 @@ impl InstancePage {
         })
     }
 
-    /// Opens Modrinth, or takes files.
+    /// Opens the browser, or takes files.
     fn add_button(&self, panel: Panel, space: Space, cx: &mut Context<Self>) -> Option<AnyElement> {
         let texts = texts(cx);
         let kind = match panel {
@@ -396,7 +396,7 @@ impl InstancePage {
         let project = crate::pages::files::project_kind(kind);
         let button = add(panel, texts.add, space, texts).dropdown_menu(move |menu, _, _| {
             let (view, added, website) = (view.clone(), id.clone(), id.clone());
-            menu.item(ui::item(texts.browse_modrinth, move |window, cx| {
+            menu.item(ui::item(texts.browse_online, move |window, cx| {
                 let _ = view.update(cx, |this, cx| {
                     this.open_large(Some(Large::Browse(project, panel)), window, cx);
                 });

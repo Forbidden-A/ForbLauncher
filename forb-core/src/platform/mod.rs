@@ -1,9 +1,17 @@
-use std::{collections::HashMap, fmt, path::PathBuf, sync::Mutex, time::SystemTime};
+use std::{
+    collections::{BTreeMap, HashMap},
+    fmt,
+    path::PathBuf,
+    sync::Mutex,
+    time::SystemTime,
+};
 
 use serde::{Deserialize, Serialize};
 
+mod blocked;
 mod by_hand;
 mod collection;
+mod curseforge;
 mod install;
 mod modpack;
 mod modrinth;
@@ -21,6 +29,7 @@ mod test_upgrade;
 mod update;
 mod upgrade;
 
+pub use blocked::BlockedDownload;
 pub use by_hand::{NewDownload, NewDownloads, curseforge_search, downloads_folder};
 pub use collection::{Collection, collection_id};
 pub(crate) use install::copy_safe;
@@ -41,17 +50,23 @@ use crate::{
 /// How many projects a search returns at once.
 pub(crate) const PAGE_SIZE: usize = 20;
 
-/// A website with mods or modpacks, which files name in case there are others later.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// A website with mods or modpacks, whose name is in files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Platform {
     Modrinth,
+    CurseForge,
+}
+
+impl Platform {
+    pub const ALL: [Self; 2] = [Self::Modrinth, Self::CurseForge];
 }
 
 impl fmt::Display for Platform {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Modrinth => "Modrinth",
+            Self::CurseForge => "CurseForge",
         })
     }
 }
@@ -176,6 +191,7 @@ pub enum LinkKind {
 /// What to look for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectSearch {
+    pub platform: Platform,
     pub kind: ProjectKind,
     /// Empty shows what's popular.
     pub text: String,
@@ -215,6 +231,15 @@ pub struct Project {
     pub page: String,
 }
 
+/// What a project is called where, since two platforms can use the same ID.
+pub(crate) type ProjectKey = (Platform, String);
+
+impl Project {
+    fn key(&self) -> ProjectKey {
+        (self.platform, self.id.clone())
+    }
+}
+
 /// One release of a project.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectVersion {
@@ -241,7 +266,10 @@ impl ProjectVersion {
 struct ContentFile {
     /// Where it belongs in the `minecraft` folder.
     path: String,
-    url: String,
+    /// `None` if its author only allows downloads on the website.
+    url: Option<String>,
+    /// The address where a browser downloads it, if the platform says that.
+    page: Option<String>,
     /// Where else it is.
     mirrors: Vec<String>,
     /// Its name in the store.
@@ -283,6 +311,7 @@ struct Newer {
 /// A project that another one needs, and which version if that matters.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Need {
+    platform: Platform,
     project: Option<String>,
     version: Option<String>,
 }
@@ -297,11 +326,23 @@ impl Default for Api {
     }
 }
 
-/// What Forb knows about Modrinth while it's running.
+/// Where CurseForge's API is.
+#[derive(Debug)]
+struct CurseForgeApi(String);
+
+impl Default for CurseForgeApi {
+    fn default() -> Self {
+        Self("https://api.curseforge.com/v1".into())
+    }
+}
+
+/// What Forb knows about the platforms while it's running.
 #[derive(Debug, Default)]
 pub(crate) struct Platforms {
     api: Api,
-    /// Mods that Modrinth doesn't know, and when they changed.
+    curseforge: CurseForgeApi,
+    blocked: blocked::BlockedDownloads,
+    /// Mods that no platform knows, and when they changed.
     unknown_mods: Mutex<HashMap<PathBuf, SystemTime>>,
 }
 
@@ -316,29 +357,110 @@ const PROJECT_LINKS: [&str; 7] = [
     "project",
 ];
 
+impl Platforms {
+    /// Asks again about mods that no platform knew, since there's another key.
+    pub(crate) fn forget_unknown_mods(&self) {
+        crate::lock::lock(&self.unknown_mods).clear();
+    }
+}
+
 impl Forb {
     pub async fn search_projects(&self, search: &ProjectSearch) -> ForbResult<FoundProjects> {
-        self.search_modrinth(search).await
+        match search.platform {
+            Platform::Modrinth => self.search_modrinth(search).await,
+            Platform::CurseForge => self.search_curseforge(search).await,
+        }
     }
 
-    /// What Modrinth sorts projects of `kind` into.
-    pub async fn categories(&self, kind: ProjectKind) -> ForbResult<Vec<Category>> {
-        self.modrinth_categories(kind).await
+    /// What a platform sorts projects of `kind` into.
+    pub async fn categories(
+        &self,
+        platform: Platform,
+        kind: ProjectKind,
+    ) -> ForbResult<Vec<Category>> {
+        match platform {
+            Platform::Modrinth => self.modrinth_categories(kind).await,
+            Platform::CurseForge => self.curseforge_categories(kind).await,
+        }
     }
 
     /// What the project's page says.
     pub async fn project_page(&self, project: &Project) -> ForbResult<ProjectPage> {
-        self.modrinth_page(&project.id).await
+        match project.platform {
+            Platform::Modrinth => self.modrinth_page(&project.id).await,
+            Platform::CurseForge => self.curseforge_page(&project.id).await,
+        }
     }
 
     /// What's new in a version.
-    pub async fn changelog(&self, version: &str) -> ForbResult<PageText> {
-        self.modrinth_changelog(version).await
+    pub async fn changelog(&self, version: &InstalledProject) -> ForbResult<PageText> {
+        match version.platform {
+            Platform::Modrinth => self.modrinth_changelog(&version.version).await,
+            Platform::CurseForge => {
+                self.curseforge_changelog(&version.project, &version.version)
+                    .await
+            }
+        }
     }
 
     /// The projects with these IDs, in any order.
-    pub async fn projects(&self, ids: &[String]) -> ForbResult<Vec<Project>> {
-        self.modrinth_projects(ids).await
+    pub async fn projects(&self, platform: Platform, ids: &[String]) -> ForbResult<Vec<Project>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        match platform {
+            Platform::Modrinth => self.modrinth_projects(ids).await,
+            Platform::CurseForge => self.curseforge_projects(ids).await,
+        }
+    }
+
+    /// The projects with these IDs on their platforms, in any order.
+    pub(crate) async fn projects_of(
+        &self,
+        keys: impl IntoIterator<Item = ProjectKey>,
+    ) -> ForbResult<Vec<Project>> {
+        let mut ids: BTreeMap<Platform, Vec<String>> = BTreeMap::new();
+        for (platform, id) in keys {
+            ids.entry(platform).or_default().push(id);
+        }
+        let mut found = Vec::new();
+        for (platform, ids) in ids {
+            found.extend(self.projects(platform, &ids).await?);
+        }
+        Ok(found)
+    }
+
+    /// The releases of a project, newest first.
+    async fn releases(
+        &self,
+        platform: Platform,
+        project: &str,
+        kind: ProjectKind,
+        version_id: Option<&str>,
+        loader: Option<LoaderKind>,
+    ) -> ForbResult<Vec<Release>> {
+        match platform {
+            Platform::Modrinth => {
+                self.modrinth_releases(project, kind, version_id, loader)
+                    .await
+            }
+            Platform::CurseForge => {
+                self.curseforge_releases(project, kind, version_id, loader)
+                    .await
+            }
+        }
+    }
+
+    async fn release(
+        &self,
+        platform: Platform,
+        version: &str,
+        kind: ProjectKind,
+    ) -> ForbResult<Option<Release>> {
+        match platform {
+            Platform::Modrinth => self.modrinth_release(version, kind).await,
+            Platform::CurseForge => self.curseforge_release(version).await,
+        }
     }
 
     /// The project that a link leads to, and the version if the link names one.
@@ -371,6 +493,16 @@ impl Forb {
                 };
                 Ok((project, version))
             }
+            ("curseforge.com", ["minecraft", class, slug, rest @ ..]) => {
+                let kind = curseforge::kind_in_link(class).ok_or_else(not_one)?;
+                let found = self.curseforge_by_slug(kind, slug).await?;
+                let version = match rest {
+                    ["files" | "download" | "install", file, ..] => file.parse::<u64>().ok(),
+                    _ => None,
+                };
+                let project = found.ok_or_else(not_one)?;
+                Ok((project, version.map(|it| it.to_string())))
+            }
             _ => Err(not_one()),
         }
     }
@@ -386,11 +518,19 @@ impl Forb {
         // Only mods and modpacks depend on a mod loader.
         let loader = loader.filter(|_| project.kind == ProjectKind::Mod);
         let releases = self
-            .modrinth_releases(&project.id, project.kind, version_id, loader)
+            .releases(
+                project.platform,
+                &project.id,
+                project.kind,
+                version_id,
+                loader,
+            )
             .await?;
         let versions = releases.into_iter().map(|it| it.version);
-        let is_pack = project.kind == ProjectKind::Modpack;
-        let playable = |version: &ProjectVersion| !is_pack || !version.loaders.is_empty();
+        // On CurseForge, not every author says which mod loader a modpack has.
+        let has_loader =
+            project.platform == Platform::Modrinth && project.kind == ProjectKind::Modpack;
+        let playable = |version: &ProjectVersion| !has_loader || !version.loaders.is_empty();
         Ok(versions.filter(playable).collect())
     }
 

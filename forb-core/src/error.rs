@@ -58,7 +58,7 @@ pub enum ForbError {
     RepeatedInstance(InstanceId),
     #[error("'{0}' isn't a picture that Forb can show")]
     NotAPicture(String),
-    #[error("'{0}' doesn't lead to a project on Modrinth")]
+    #[error("'{0}' doesn't lead to a project on Modrinth or CurseForge")]
     NotAProject(String),
     #[error("'{0}' doesn't lead to a collection on Modrinth that everyone can see")]
     NotACollection(String),
@@ -156,8 +156,10 @@ pub enum ForbError {
     BrokenLoader { loader: Loader, reason: String },
     #[error("can't import '{0}'")]
     NotImportable(String),
-    #[error("the pack lists {0} files as numbers, which only CurseForge can look up")]
-    OnlyNumbers(usize),
+    #[error("there's no key for CurseForge")]
+    NoCurseForgeKey,
+    #[error("CurseForge doesn't accept the key")]
+    WrongCurseForgeKey,
     #[error("'{0}' has no version that fits")]
     NothingFits(String),
     #[error("can't use the modpack: {0}")]

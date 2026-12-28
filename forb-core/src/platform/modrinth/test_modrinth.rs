@@ -1,12 +1,13 @@
 use super::{SearchAnswer, Version, query};
 use crate::{
     Hash, LoaderKind, ProjectKind, ProjectSearch,
-    platform::{Need, PAGE_SIZE},
+    platform::{Need, PAGE_SIZE, Platform},
 };
 
 #[test]
 fn asks_for_what_works() {
     let mut search = ProjectSearch {
+        platform: Platform::Modrinth,
         kind: ProjectKind::Mod,
         text: "a b".into(),
         version_id: Some("26.1.2".into()),
@@ -67,6 +68,7 @@ fn reads_versions() {
     let release = releases.next().unwrap();
     assert!(!release.version.stable);
     let need = Need {
+        platform: Platform::Modrinth,
         project: Some("P7dR8mSH".into()),
         version: None,
     };

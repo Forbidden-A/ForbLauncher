@@ -2,7 +2,7 @@
 
 use std::{collections::HashSet, iter};
 
-use forb_core::{ForbResult, InstanceId, LauncherSwitch, PageText, Update};
+use forb_core::{ForbResult, InstalledProject, InstanceId, LauncherSwitch, PageText, Update};
 use gpui_kit::{
     component::{
         Disableable, Sizable, WindowExt,
@@ -52,8 +52,12 @@ impl Updates {
         self.open = Some(index);
         self.changelog = None;
         let update = &self.updates[index];
+        let version = InstalledProject {
+            version: update.version().id.clone(),
+            ..update.installed.clone()
+        };
         self._changelog = versions::load_changelog(
-            update.version().id.clone(),
+            version,
             |this: &mut Self, text| this.changelog = Some(text),
             cx,
         );

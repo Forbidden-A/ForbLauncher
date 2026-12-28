@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tracing::warn;
 
-use super::{Platform, install::load};
+use super::{Platform, Project, ProjectKey, install::load};
 use crate::{
     Forb, ForbResult, content::off_path, dir::ensure_is_relative, game::GameFolder,
     if_there::IfThere, write::write_safe,
@@ -27,7 +27,20 @@ pub struct InstalledProject {
 impl InstalledProject {
     /// The project's page on the website.
     pub fn page(&self) -> String {
-        format!("https://modrinth.com/project/{}", self.project)
+        let project = &self.project;
+        match self.platform {
+            Platform::Modrinth => format!("https://modrinth.com/project/{project}"),
+            Platform::CurseForge => format!("https://www.curseforge.com/projects/{project}"),
+        }
+    }
+
+    /// Whether it's a release of `project`.
+    pub fn is_of(&self, project: &Project) -> bool {
+        self.platform == project.platform && self.project == project.id
+    }
+
+    pub(crate) fn key(&self) -> ProjectKey {
+        (self.platform, self.project.clone())
     }
 }
 
@@ -188,16 +201,16 @@ impl ContentRecord {
 
     /// Whether the instance has it, where data packs don't count since they're only for one
     /// world.
-    pub(super) fn has(&self, project: &str) -> bool {
+    pub(super) fn has(&self, project: &ProjectKey) -> bool {
         let mut files = self.files.iter();
-        files.any(|(path, it)| it.project == project && world_of(path).is_none())
+        files.any(|(path, it)| it.key() == *project && world_of(path).is_none())
     }
 
     /// Where the files of `projects` are, without data packs.
-    pub(super) fn paths_of(&self, projects: &[String]) -> Vec<String> {
+    pub(super) fn paths_of(&self, projects: &[ProjectKey]) -> Vec<String> {
         let files = self.files.iter();
         let files =
-            files.filter(|(path, it)| projects.contains(&it.project) && world_of(path).is_none());
+            files.filter(|(path, it)| projects.contains(&it.key()) && world_of(path).is_none());
         files.map(|(path, _)| path.clone()).collect()
     }
 }
@@ -237,7 +250,7 @@ mod test_record {
         let path = folder.path().join("content.json");
         let origin =
             |platform: &str| format!(r#"{{"platform":"{platform}","project":"a","version":"1"}}"#);
-        let (known, gone) = (origin("modrinth"), origin("curseforge"));
+        let (known, gone) = (origin("modrinth"), origin("planetminecraft"));
         let undo = |origin: &str| {
             let replaced = format!(r#"{{"path":"a","sha1":"b","origin":{origin},"by":"c"}}"#);
             format!(r#"{{"replaced":[{replaced}],"added":[]}}"#)

@@ -8,8 +8,8 @@ mod choices;
 mod test_modpack;
 
 use std::{
-    collections::BTreeSet,
-    fs,
+    collections::{BTreeSet, HashMap},
+    fs, mem,
     path::{Path, PathBuf},
 };
 
@@ -17,7 +17,7 @@ use futures::try_join;
 use tracing::info;
 
 use super::{
-    ContentFile, InstalledProject, Project, ProjectKind,
+    ContentFile, InstalledProject, Platform, Project, ProjectKind,
     install::add,
     pack::{self, PackContents},
     record::ContentRecord,
@@ -25,6 +25,7 @@ use super::{
 use crate::{
     Dir, Forb, ForbError, ForbResult, GameSettings, Instance, ProjectVersion, TaskKind,
     content::{ModInfo, jars},
+    counted::counted,
     defaults,
     game::GameFolder,
     instance::name,
@@ -95,6 +96,7 @@ impl Forb {
             move || PackContents::read(&file)
         })
         .await?;
+        let contents = self.with_curseforge_files(contents).await?;
         let stem = file.file_stem().unwrap_or_default().to_string_lossy();
         let name = contents.name.clone().unwrap_or_else(|| stem.into_owned());
         let name = name::checked(&name).unwrap_or("Modpack").to_owned();
@@ -161,12 +163,15 @@ impl Forb {
         origin: &InstalledProject,
         name: &str,
     ) -> ForbResult<(PackContents, PathBuf)> {
-        let releases = self
-            .modrinth_releases(&origin.project, ProjectKind::Modpack, None, None)
-            .await?;
-        let release = releases
-            .into_iter()
-            .find(|it| it.version.id == origin.version);
+        let kind = ProjectKind::Modpack;
+        let release = match origin.platform {
+            Platform::Modrinth => self
+                .modrinth_releases(&origin.project, kind, None, None)
+                .await?
+                .into_iter()
+                .find(|it| it.version.id == origin.version),
+            Platform::CurseForge => self.curseforge_release(&origin.version).await?,
+        };
         let Some(release) = release else {
             return Err(ForbError::NothingFits(name.into()));
         };
@@ -176,7 +181,36 @@ impl Forb {
             let path = path.clone();
             move || PackContents::read(&path)
         });
-        Ok((contents.await?, path))
+        Ok((self.with_curseforge_files(contents.await?).await?, path))
+    }
+
+    /// Looks up the files that a pack only lists as numbers.
+    pub(super) async fn with_curseforge_files(
+        &self,
+        mut contents: PackContents,
+    ) -> ForbResult<PackContents> {
+        let numbers = mem::take(&mut contents.numbers);
+        if numbers.is_empty() {
+            return Ok(contents);
+        }
+        let on: HashMap<_, _> = numbers
+            .iter()
+            .map(|(id, on)| (id.to_string(), on))
+            .collect();
+        let ids: Vec<_> = numbers.iter().map(|(id, _)| *id).collect();
+        let found = self.curseforge_files(&ids).await?;
+        if found.len() < on.len() {
+            let missing = counted(on.len() - found.len(), "file");
+            let reason = format!("{missing} missing on CurseForge");
+            return Err(ForbError::BrokenPack(reason));
+        }
+        contents
+            .files
+            .extend(found.into_iter().map(|it| ContentFile {
+                off: on.get(&it.version.id) == Some(&&false),
+                ..it.file
+            }));
+        Ok(contents)
     }
 }
 

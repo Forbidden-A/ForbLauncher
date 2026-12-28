@@ -12,7 +12,10 @@ use crate::{
 
 pub use appearance::{Appearance, Background, Language, Theme};
 pub use game::{GameSettings, GameSwitch};
-pub use launcher::{LauncherSettings, LauncherSwitch, NetworkSettings, WhilePlaying, WrongNetwork};
+pub use launcher::{
+    ApiKey, LauncherSettings, LauncherSwitch, NetworkSettings, TypedNetwork, WhilePlaying,
+    WrongNetwork,
+};
 pub use reader::SettingsProblem;
 pub use sandbox::SandboxSettings;
 pub use start::{Commands, JavaChoice, JavaVendor, OwnLibraries, StartIn, WindowSettings};
@@ -55,6 +58,11 @@ impl Forb {
 
         let text = changed(&text, settings)?;
         write_safe(&self.inner.dir, &path, text.into_bytes()).await?;
+        let old = self.inner.network.settings().curseforge_key;
+        self.inner.network.use_settings(&settings.network);
+        if settings.network.curseforge_key != old {
+            self.inner.platforms.forget_unknown_mods();
+        }
         info!("saved the settings");
         Ok(())
     }

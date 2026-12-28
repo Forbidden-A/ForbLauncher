@@ -1,7 +1,6 @@
-//! Modpacks with a `manifest.json` that bring all of their files.
+//! CurseForge's format for modpacks, which lists numbers instead of files.
 
 use serde::Deserialize;
-use serde_json::Value;
 
 use super::{PackContents, broken};
 use crate::{ForbError, ForbResult, Loader, LoaderKind};
@@ -11,7 +10,7 @@ struct Manifest {
     name: Option<String>,
     minecraft: Minecraft,
     #[serde(default)]
-    files: Vec<Value>,
+    files: Vec<File>,
     #[serde(default = "overrides")]
     overrides: String,
 }
@@ -38,11 +37,20 @@ struct ModLoader {
     primary: bool,
 }
 
+#[derive(Debug, Deserialize)]
+struct File {
+    #[serde(rename = "fileID")]
+    file_id: u64,
+    #[serde(default = "yes")]
+    required: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
 pub(super) fn read(text: &str) -> ForbResult<PackContents> {
     let manifest: Manifest = serde_json::from_str(text)?;
-    if !manifest.files.is_empty() {
-        return Err(ForbError::OnlyNumbers(manifest.files.len()));
-    }
     let minecraft = manifest.minecraft;
     let loaders = &minecraft.mod_loaders;
     let loader = loaders
@@ -54,10 +62,16 @@ pub(super) fn read(text: &str) -> ForbResult<PackContents> {
 
     Ok(PackContents {
         name: manifest.name,
-        version_id: minecraft.version,
+        // Some packs have a dot too many.
+        version_id: minecraft.version.trim_end_matches('.').into(),
         loader,
         memory_mb: minecraft.recommended_ram.filter(|it| *it > 0),
         files: Vec::new(),
+        numbers: manifest
+            .files
+            .into_iter()
+            .map(|it| (it.file_id, it.required))
+            .collect(),
         overrides: vec![manifest.overrides],
     })
 }
@@ -83,28 +97,22 @@ mod test_manifest {
     #[test]
     fn reads_a_manifest() {
         let pack = read(
-            r#"{"minecraft":{"version":"1.21.1","recommendedRam":8192,
+            r#"{"minecraft":{"version":"1.21.1.","recommendedRam":8192,
             "modLoaders":[{"id":"neoforge-21.1.200","primary":true}]},
-            "files":[],
+            "files":[{"projectID":1,"fileID":2,"required":true},
+                     {"projectID":3,"fileID":4,"required":false},{"fileID":5}],
             "overrides":"stuff"}"#,
         )
         .unwrap();
+        assert_eq!(pack.version_id, "1.21.1");
         let loader = pack.loader.unwrap();
         assert_eq!(
             (loader.kind, &*loader.version),
             (LoaderKind::NeoForge, "21.1.200")
         );
+        assert_eq!(pack.numbers, [(2, true), (4, false), (5, true)]);
         assert_eq!(pack.overrides, ["stuff"]);
         assert_eq!(pack.memory_mb, Some(8192));
-    }
-
-    #[test]
-    fn refuses_a_list_of_numbers() {
-        let result = read(
-            r#"{"minecraft":{"version":"1.21.1"},
-            "files":[{"projectID":1,"fileID":2,"required":true}]}"#,
-        );
-        assert!(matches!(result, Err(ForbError::OnlyNumbers(1))));
     }
 
     #[test]

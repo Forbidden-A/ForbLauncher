@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use tracing::info;
 
-use super::super::{InstalledProject, Project, ProjectKind};
+use super::super::{InstalledProject, Platform, Project, ProjectKey, ProjectKind};
 use crate::{
     Forb, ForbResult, InstanceId, ModProblem, content::jars, counted::counted, instance::name,
 };
@@ -79,24 +79,32 @@ impl Forb {
             };
             if needs.is_empty() {
                 // Many projects are named like the ID of their mod.
-                wanted.extend(missing.into_iter().map(|it| it.replace('_', "-")));
+                let names = missing.into_iter().map(|it| it.replace('_', "-"));
+                wanted.extend(names.map(|it| (Platform::Modrinth, it)));
             }
             wanted.extend(needs);
         }
 
-        let is_there = |project: &str| files.values().any(|it| it.project == project);
-        let wanted: Vec<_> = wanted.into_iter().filter(|it| !is_there(it)).collect();
-        let mut found = self.projects(&wanted).await?;
-        found.retain(|it| !is_there(&it.id));
+        let is_there = |project: &ProjectKey| files.values().any(|it| it.key() == *project);
+        let wanted = wanted.into_iter().filter(|it| !is_there(it));
+        let mut found = self.projects_of(wanted).await?;
+        found.retain(|it| !is_there(&it.key()));
         found.sort_by(|a, b| a.name.cmp(&b.name));
         found.dedup_by(|a, b| a.name == b.name);
         Ok(found)
     }
 
     /// The projects that a release needs.
-    async fn needs_of(&self, origin: &InstalledProject) -> ForbResult<Vec<String>> {
-        let release = self.modrinth_release(&origin.version, ProjectKind::Mod);
+    async fn needs_of(&self, origin: &InstalledProject) -> ForbResult<Vec<ProjectKey>> {
+        // A missing key shouldn't hide what Modrinth knows.
+        if origin.platform == Platform::CurseForge && !self.has_curseforge_key() {
+            return Ok(Vec::new());
+        }
+        let release = self.release(origin.platform, &origin.version, ProjectKind::Mod);
         let needs = release.await?.map(|it| it.needs).unwrap_or_default();
-        Ok(needs.into_iter().filter_map(|it| it.project).collect())
+        Ok(needs
+            .into_iter()
+            .filter_map(|it| Some((it.platform, it.project?)))
+            .collect())
     }
 }

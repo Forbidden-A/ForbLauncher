@@ -5,7 +5,7 @@ use std::{collections::HashMap, fs, io, path::Path};
 use tracing::info;
 
 use super::super::{
-    ContentFile, InstalledProject,
+    ContentFile, InstalledProject, ProjectKey,
     record::{ContentRecord, world_of},
 };
 use crate::{
@@ -25,7 +25,7 @@ pub(super) fn place(
     files: Vec<ContentFile>,
     needed: Vec<ContentFile>,
     // Projects that `files` need and the instance already has.
-    used: Vec<String>,
+    used: Vec<ProjectKey>,
 ) -> ForbResult<()> {
     let dir = &forb.inner.dir;
     let minecraft = folder.minecraft();
@@ -37,7 +37,7 @@ pub(super) fn place(
         let is_old = |path: &str, it: &InstalledProject| {
             let origin = file.origin.as_ref();
             // Each world has its own data packs.
-            origin.is_some_and(|new| new.project == it.project)
+            origin.is_some_and(|new| new.key() == it.key())
                 && world_of(path) == world_of(&file.path)
         };
         let old: Vec<_> = record

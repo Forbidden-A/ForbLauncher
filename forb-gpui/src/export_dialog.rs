@@ -141,6 +141,7 @@ impl Render for ExportDialog {
             let name = match kind {
                 ExportKind::Instance => texts.export_whole,
                 ExportKind::Modrinth => "Modrinth",
+                ExportKind::CurseForge => "CurseForge",
             };
             (kind, name.into())
         });
@@ -155,6 +156,7 @@ impl Render for ExportDialog {
         let hint = match self.kind {
             ExportKind::Instance => texts.export_whole_hint,
             ExportKind::Modrinth => texts.export_modrinth_hint,
+            ExportKind::CurseForge => texts.export_curseforge_hint,
         };
         let is_pack = self.kind != ExportKind::Instance;
         let parts = match &self.parts {

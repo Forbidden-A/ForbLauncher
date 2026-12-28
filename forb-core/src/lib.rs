@@ -86,10 +86,10 @@ pub use metadata::MetadataKind;
 pub use news::{News, ReleaseNotes};
 pub use opinions::{JavaReason, KosmicKrisp, Opinions};
 pub use platform::{
-    AddedPack, Category, Collection, FoundProjects, FoundUpdates, InstalledProject, LinkKind,
-    NewDownload, NewDownloads, PackAbout, PageText, Picture, Platform, PreviousPack, Project,
-    ProjectKind, ProjectPage, ProjectSearch, ProjectSort, ProjectVersion, Readiness, Suggested,
-    SupportLinks, Update, collection_id, curseforge_search, downloads_folder,
+    AddedPack, BlockedDownload, Category, Collection, FoundProjects, FoundUpdates,
+    InstalledProject, LinkKind, NewDownload, NewDownloads, PackAbout, PageText, Picture, Platform,
+    PreviousPack, Project, ProjectKind, ProjectPage, ProjectSearch, ProjectSort, ProjectVersion,
+    Readiness, Suggested, SupportLinks, Update, collection_id, curseforge_search, downloads_folder,
 };
 #[cfg(windows)]
 pub use sandbox::run_as_helper;
@@ -100,9 +100,10 @@ pub use scene::{
 pub use self_update::ForbUpdate;
 pub use server::{RunningServer, ServerSetup, ServerStart, can_host, own_address};
 pub use settings::{
-    Appearance, Background, Commands, GameSettings, GameSwitch, JavaChoice, JavaVendor, Language,
-    LauncherSettings, LauncherSwitch, NetworkSettings, OwnLibraries, SandboxSettings, Settings,
-    SettingsProblem, StartIn, Theme, WhilePlaying, WindowSettings, WrongNetwork,
+    ApiKey, Appearance, Background, Commands, GameSettings, GameSwitch, JavaChoice, JavaVendor,
+    Language, LauncherSettings, LauncherSwitch, NetworkSettings, OwnLibraries, SandboxSettings,
+    Settings, SettingsProblem, StartIn, Theme, TypedNetwork, WhilePlaying, WindowSettings,
+    WrongNetwork,
 };
 pub use sharing::{Preset, ShareConflict, SharedPart};
 pub use storage::{Storage, StoragePart};

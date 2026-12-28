@@ -3,7 +3,8 @@
 use std::{iter, time::Duration};
 
 use forb_core::{
-    IncludedVersions, InstanceId, LoaderKind, Project, ProjectKind, ProjectSearch, ProjectSort,
+    ForbError, IncludedVersions, InstanceId, LoaderKind, Platform, Project, ProjectKind,
+    ProjectSearch, ProjectSort,
 };
 use gpui_kit::{
     component::{
@@ -19,8 +20,15 @@ use gpui_kit::{
 
 use super::{Browser, ICON_SIDE, ICON_SIZE};
 use crate::{
-    from_website, full_text::full_text, pages::files::add_loader_button, pictures, texts::texts,
-    theme::look, ui, widgets,
+    from_website,
+    full_text::full_text,
+    pages::files::add_loader_button,
+    pictures,
+    store::Page,
+    texts::texts,
+    theme::look,
+    ui::{self, on_store},
+    widgets,
 };
 
 /// How long to wait for the next key press before searching.
@@ -30,13 +38,14 @@ impl Browser {
     pub(super) fn load_categories(&mut self, cx: &mut Context<Self>) {
         self.categories.clear();
         self.chosen_categories.clear();
-        let (forb, kind) = (self.store.read(cx).forb.clone(), self.kind);
-        let found = cx.background_spawn(async move { forb.categories(kind).await });
+        let forb = self.store.read(cx).forb.clone();
+        let (platform, kind) = (self.platform, self.kind);
+        let found = cx.background_spawn(async move { forb.categories(platform, kind).await });
         cx.spawn(async move |this, cx| {
             // Without them, there's only no filter.
             let found = found.await.unwrap_or_default();
             let _ = this.update(cx, |this, cx| {
-                if this.kind == kind {
+                if (this.platform, this.kind) == (platform, kind) {
                     this.categories = found;
                     cx.notify();
                 }
@@ -54,6 +63,7 @@ impl Browser {
         let store = self.store.read(cx);
         let (version_id, loader) = self.fitting(cx);
         let search = ProjectSearch {
+            platform: self.platform,
             kind: self.kind,
             text: ui::text_of(&self.text, cx),
             version_id,
@@ -108,6 +118,15 @@ impl Browser {
                 this.search(0, Duration::ZERO, cx);
             });
         };
+        let page = cx.weak_entity();
+        let choose_platform = move |platform, _: &mut Window, cx: &mut App| {
+            let _ = page.update(cx, |this, cx| {
+                this.platform = platform;
+                this.load_categories(cx);
+                this.search(0, Duration::ZERO, cx);
+            });
+        };
+        let platforms = Platform::ALL.map(|it| (it, it.to_string().into()));
         let elsewhere = Button::new("elsewhere")
             .link()
             .small()
@@ -140,6 +159,13 @@ impl Browser {
             .flex_wrap()
             .gap(px(8.))
             .children(several.then(|| widgets::choices("kind", names, self.kind, choose_kind, cx)))
+            .child(widgets::choices(
+                "platform",
+                platforms,
+                self.platform,
+                choose_platform,
+                cx,
+            ))
             .child(div().flex_1())
             .child(elsewhere);
         div()
@@ -322,11 +348,20 @@ impl Browser {
                     let skip = this.next.unwrap_or(0);
                     this.search(skip, Duration::ZERO, cx);
                 }));
+            let needs_key = matches!(
+                problem,
+                ForbError::NoCurseForgeKey | ForbError::WrongCurseForgeKey
+            );
+            let settings = needs_key.then(|| {
+                Button::new("open-settings")
+                    .label(texts.settings)
+                    .on_click(on_store(|store, cx| store.open(Page::Settings, cx)))
+            });
             quiet(texts.error(problem), cx)
                 .flex_col()
                 .items_start()
                 .gap(px(12.))
-                .child(widgets::row(cx).child(again))
+                .child(widgets::row(cx).gap(px(8.)).children(settings).child(again))
         });
 
         div()

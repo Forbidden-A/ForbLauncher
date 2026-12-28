@@ -7,10 +7,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use futures::{StreamExt, TryStreamExt, stream};
-use tracing::info;
+use futures::{StreamExt, TryStreamExt, stream, try_join};
+use tracing::{info, warn};
 
-use super::{ContentFile, InstalledProject, Project, ProjectKind, Release, record::ContentRecord};
+use super::{
+    ContentFile, InstalledProject, Platform, Project, ProjectKind, Release, record::ContentRecord,
+};
 use crate::{
     Dir, Forb, ForbError, ForbResult, Instance, InstanceId, TaskKind, TaskPartKind,
     content::off_path,
@@ -33,12 +35,12 @@ impl ContentFile {
         file_name(&self.path)
     }
 
-    fn remote_file(&self, dir: &Dir) -> ForbResult<RemoteFile> {
+    fn remote_file(&self, url: &str, dir: &Dir) -> ForbResult<RemoteFile> {
         Ok(RemoteFile {
             expected_hash: Some(self.hash.clone()),
             expected_size: Some(self.size),
             mirrors: self.mirrors.clone(),
-            ..RemoteFile::new(self.name(), &self.url, dir.store_file(&self.sha1)?)
+            ..RemoteFile::new(self.name(), url, dir.store_file(&self.sha1)?)
         })
     }
 
@@ -90,7 +92,7 @@ impl Forb {
         if *kind == ProjectKind::Mod && instance.loader.is_none() {
             return Err(ForbError::NoLoader);
         }
-        let releases = self.fitting(*kind, id, &instance).await?;
+        let releases = self.fitting(project.platform, *kind, id, &instance).await?;
         let release = match version {
             Some(version) => releases.into_iter().find(|it| it.version.id == version),
             None => newest(releases),
@@ -104,7 +106,7 @@ impl Forb {
         }
         let record = self.content_record(&folder).await?;
         let mut needed = Needed::new(&instance, &record);
-        needed.seen.insert(id.clone());
+        needed.seen.insert(project.key());
         self.add_needs(&mut needed, *kind, release.needs).await?;
         self.install_files(&task, &folder, vec![release.file], needed)
             .await?;
@@ -132,7 +134,7 @@ impl Forb {
 
         let mut asked = Vec::new();
         for project in projects {
-            if !record.has(&project.id) {
+            if !record.has(&project.key()) {
                 asked.push(self.newest_for(project.clone(), &instance));
             }
         }
@@ -140,7 +142,7 @@ impl Forb {
 
         let mut needed = Needed::new(&instance, &record);
         let fitting = found.iter().filter(|(_, release)| release.is_some());
-        needed.seen.extend(fitting.map(|(it, _)| it.id.clone()));
+        needed.seen.extend(fitting.map(|(it, _)| it.key()));
         let (mut files, mut unfitting) = (Vec::new(), Vec::new());
         for (project, release) in found {
             let Some(release) = release else {
@@ -179,7 +181,8 @@ impl Forb {
             ProjectKind::Modpack | ProjectKind::DataPack => false,
         };
         let releases = if can_have {
-            self.fitting(project.kind, &project.id, instance).await?
+            self.fitting(project.platform, project.kind, &project.id, instance)
+                .await?
         } else {
             Vec::new()
         };
@@ -210,6 +213,7 @@ impl Forb {
     /// The releases of a project that work in `instance`, newest first.
     async fn fitting(
         &self,
+        platform: Platform,
         kind: ProjectKind,
         project: &str,
         instance: &Instance,
@@ -218,11 +222,12 @@ impl Forb {
         let loader = instance.loader_kind();
         let loader = loader.filter(|_| kind == ProjectKind::Mod);
         let version_id = Some(instance.version_id.as_str());
-        self.modrinth_releases(project, kind, version_id, loader)
+        self.releases(platform, project, kind, version_id, loader)
             .await
     }
 
-    /// Gets every file into the store.
+    /// Gets every file into the store, waiting for the player with those that only a
+    /// browser may download.
     pub(super) async fn download(
         &self,
         task: &TaskHandle,
@@ -230,12 +235,41 @@ impl Forb {
     ) -> ForbResult<()> {
         let mut seen = HashSet::new();
         let files = files.into_iter().filter(|file| seen.insert(&file.sha1));
-        let remote: Vec<_> = files
-            .map(|file| file.remote_file(&self.inner.dir))
-            .collect::<ForbResult<_>>()?;
+        let (mut remote, mut blocked) = (Vec::new(), Vec::new());
+        for file in files {
+            match &file.url {
+                Some(url) => remote.push(file.remote_file(url, &self.inner.dir)?),
+                None => blocked.push(file.clone()),
+            }
+        }
+        for (url, file) in self.on_modrinth(&mut blocked).await {
+            remote.push(file.remote_file(&url, &self.inner.dir)?);
+        }
         let remote = TaskFile::all(TaskPartKind::Content, remote).collect();
-        task.ensure_all(remote).await?;
+        try_join!(task.ensure_all(remote), self.wait_for_blocked(blocked))?;
         Ok(())
+    }
+
+    /// Takes the ones out of `files` that their authors also put on Modrinth, together with
+    /// their addresses there.
+    async fn on_modrinth(&self, files: &mut Vec<ContentFile>) -> Vec<(String, ContentFile)> {
+        let sha1: Vec<_> = files.iter().map(|it| it.sha1.clone()).collect();
+        let mut known = self
+            .modrinth_pack_files(&sha1)
+            .await
+            .unwrap_or_else(|error| {
+                warn!("can't look for blocked files on Modrinth: {error}");
+                HashMap::new()
+            });
+        let mut found = Vec::new();
+        files.retain(|file| match known.remove(&file.sha1) {
+            Some(there) => {
+                found.push((there.url, file.clone()));
+                false
+            }
+            None => true,
+        });
+        found
     }
 }
 
