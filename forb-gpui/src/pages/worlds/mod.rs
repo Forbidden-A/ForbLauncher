@@ -36,7 +36,7 @@ pub(crate) struct PlacesPage {
     icons: HashMap<String, Arc<RenderImage>>,
     file_changes: u64,
     _reading: Task<()>,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 impl PlacesPage {
@@ -44,6 +44,7 @@ impl PlacesPage {
         store: &Entity<Store>,
         id: InstanceId,
         shows: Shows,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let subscriptions = [
@@ -54,6 +55,11 @@ impl PlacesPage {
                     this.read(cx);
                 }
                 cx.notify();
+            }),
+            cx.observe_window_activation(window, |this, window, cx| {
+                if window.is_window_active() {
+                    this.read(cx);
+                }
             }),
             cx.on_release(|this: &mut Self, cx| {
                 for (_, icon) in this.icons.drain() {
@@ -162,7 +168,6 @@ impl PlacesPage {
         widgets::letter_tile(name, self.icons.get(key).cloned(), ICON_SIDE, cx)
     }
 
-    /// `menu` only while the pointer is on its row, unless there's enough space.
     /// Whether there's space for more than the most important facts.
     fn is_roomy(&self) -> bool {
         self.space != Space::Narrow

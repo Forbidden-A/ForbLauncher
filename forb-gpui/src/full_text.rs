@@ -66,8 +66,8 @@ impl Element for FullText {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        // Only now it's known how much fits. Without this check, the tooltip of something
-        // around the text would never show up.
+        // Only now it's known how much fits, and a tooltip that's always there would hide the
+        // one of something around the text.
         let shown = window.content_mask().bounds;
         let is_cut =
             bounds.right() > shown.right() + px(1.) || bounds.left() < shown.left() - px(1.);

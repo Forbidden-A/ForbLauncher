@@ -7,16 +7,22 @@ use std::{
 
 use crate::{if_there::IfThere, write::remove_link};
 
-/// Every file in `folder` and the folders inside, where links count as what they point to,
-/// blocking.
+/// Every file in `folder` and the folders inside, where links count as what they point to
+/// unless that's a folder around them, blocking.
 pub(crate) fn files_in(folder: &Path) -> io::Result<Vec<PathBuf>> {
     let mut files = Vec::new();
-    let mut folders = vec![folder.to_path_buf()];
-    while let Some(folder) = folders.pop() {
+    // Each with where the folders around it really are.
+    let mut folders = vec![(folder.to_path_buf(), Vec::new())];
+    while let Some((folder, mut around)) = folders.pop() {
+        let real = fs::canonicalize(&folder)?;
+        if around.contains(&real) {
+            continue;
+        }
+        around.push(real);
         for entry in fs::read_dir(folder)? {
             let path = entry?.path();
             match fs::metadata(&path) {
-                Ok(metadata) if metadata.is_dir() => folders.push(path),
+                Ok(metadata) if metadata.is_dir() => folders.push((path, around.clone())),
                 Ok(metadata) if metadata.is_file() => files.push(path),
                 // Links to nothing, and sockets.
                 _ => {}
@@ -86,4 +92,39 @@ pub(crate) fn size_of(path: &Path) -> u64 {
         }
     }
     total
+}
+
+#[cfg(all(test, unix))]
+mod test_walk {
+    use std::{fs, os::unix::fs::symlink, sync::mpsc, thread, time::Duration};
+
+    use super::files_in;
+
+    #[test]
+    fn follows_links_but_not_in_circles() {
+        let root = tempfile::tempdir().unwrap();
+        for folder in ["world", "shared"] {
+            fs::create_dir(root.path().join(folder)).unwrap();
+            fs::write(root.path().join(folder).join("file"), "").unwrap();
+        }
+        let world = root.path().join("world");
+        for (target, link) in [
+            (".", "world/itself"),
+            ("..", "world/parent"),
+            ("../shared", "world/a"),
+            ("../shared", "world/b"),
+            ("../world", "shared/back"),
+        ] {
+            symlink(target, root.path().join(link)).unwrap();
+        }
+
+        let (sender, receiver) = mpsc::channel();
+        let folder = world.clone();
+        thread::spawn(move || sender.send(files_in(&folder)));
+        let found = receiver.recv_timeout(Duration::from_secs(10));
+        let found = found.expect("it goes in circles").unwrap();
+        let has = |path: &str| found.contains(&world.join(path));
+        assert!(has("file") && has("a/file") && has("b/file"), "{found:?}");
+        assert!(!has("itself/file") && !has("a/back/file"), "{found:?}");
+    }
 }

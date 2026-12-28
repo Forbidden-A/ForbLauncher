@@ -304,8 +304,8 @@ pub fn app() -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
-/// Whether macOS runs Forb from a copy that can't change, which it does with an app that's
-/// still where a browser put it. Then Forb doesn't know where it really is.
+/// Whether macOS runs Forb from a copy that can't change, as it does with an app that's still
+/// where a browser put it, so that Forb doesn't know where it really is.
 pub fn runs_as_copy() -> bool {
     let program = env::current_exe().unwrap_or_default();
     let mut folders = program.components();

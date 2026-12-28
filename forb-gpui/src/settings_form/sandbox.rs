@@ -86,8 +86,10 @@ impl SettingsForm {
             return setting;
         }
 
-        let read = own.read.iter().map(|path| (path, false));
-        let folders = read.chain(own.write.iter().map(|path| (path, true)));
+        let read = own.read.iter().map(|path| (path, Some(false)));
+        let write = own.write.iter().map(|path| (path, Some(true)));
+        let anyway = own.read_anyway.iter().map(|path| (path, None));
+        let folders = read.chain(write).chain(anyway);
         let rows: Vec<_> = folders
             .enumerate()
             .map(|(index, (path, write))| self.folder(index, path, write, cx))
@@ -96,7 +98,7 @@ impl SettingsForm {
             .small()
             .icon(IconName::Plus)
             .label(texts.add_folder)
-            .on_click(cx.listener(|this, _, _, cx| this.add_folder(cx)));
+            .on_click(cx.listener(|_, _, window, cx| add_folder(window, cx)));
         div()
             .border_t_1()
             .border_color(look(cx).hairline)
@@ -106,25 +108,27 @@ impl SettingsForm {
             .child(widgets::row(cx).pt(px(4.)).pb(px(16.)).child(add))
     }
 
-    /// A folder that mods can use, and whether they can change it.
+    /// A folder that mods can use, and whether they can change it, where `None` means never.
     pub(super) fn folder(
         &self,
         index: usize,
         path: &Path,
-        write: bool,
+        write: Option<bool>,
         cx: &mut Context<Self>,
     ) -> Div {
         let texts = texts(cx);
         let changed = path.to_path_buf();
-        let change = Switch::new(("folder-write", index))
-            .small()
-            .checked(write)
-            .label(texts.folder_write)
-            .on_change(cx.listener(move |this, write: &bool, _, cx| {
-                this.settings.sandbox.forget(&changed);
-                this.settings.sandbox.allow(&changed, *write);
-                this.changed(cx);
-            }));
+        let change = write.map(|write| {
+            Switch::new(("folder-write", index))
+                .small()
+                .checked(write)
+                .label(texts.folder_write)
+                .on_change(cx.listener(move |this, write: &bool, _, cx| {
+                    this.settings.sandbox.forget(&changed);
+                    this.settings.sandbox.allow(&changed, *write);
+                    this.changed(cx);
+                }))
+        });
         let removed = path.to_path_buf();
         let remove = Button::new(("folder-remove", index))
             .ghost()
@@ -146,7 +150,7 @@ impl SettingsForm {
                     .truncate()
                     .child(full_text(forb_texts::short_path(path))),
             )
-            .child(change)
+            .children(change)
             .child(remove)
     }
 
@@ -156,22 +160,62 @@ impl SettingsForm {
         self.changed(cx);
     }
 
-    fn add_folder(&self, cx: &mut Context<Self>) {
-        ui::choose(Wanted::Folders, cx, Self::allow_folders);
-    }
-
-    fn allow_folders(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
-        let store = Store::global(cx);
+    /// Allows `paths`, returning the ones that the player has to insist on.
+    fn allow_folders(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) -> Vec<PathBuf> {
+        let forb = Store::forb(cx);
+        let mut private = Vec::new();
         for path in paths {
-            if let Err(error) = store.read(cx).forb.check_folder(&path) {
-                ui::show_problem(error, cx);
-                continue;
+            match forb.check_folder(&path) {
+                Ok(true) => private.push(path),
+                // Reading is enough for most mods, and the player can change it.
+                Ok(false) => self.settings.sandbox.allow(&path, false),
+                Err(error) => ui::show_problem(error, cx),
             }
-            // Reading is enough for most mods, and the player can change it.
-            self.settings.sandbox.allow(&path, false);
         }
         self.changed(cx);
+        private
     }
+}
+
+fn add_folder(window: &Window, cx: &mut Context<SettingsForm>) {
+    let window = window.window_handle();
+    ui::choose(Wanted::Folders, cx, move |this, paths, cx| {
+        let private = this.allow_folders(paths, cx);
+        if private.is_empty() {
+            return;
+        }
+        let form = cx.weak_entity();
+        cx.defer(move |cx| {
+            let _ = window.update(cx, |_, window, cx| ask_to_insist(form, private, window, cx));
+        });
+    });
+}
+
+/// Warns the player before mods can read `paths`, which can hold logins.
+fn ask_to_insist(
+    form: WeakEntity<SettingsForm>,
+    paths: Vec<PathBuf>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let texts = texts(cx);
+    let shown: Vec<_> = paths.iter().map(|it| forb_texts::short_path(it)).collect();
+    ui::confirm(
+        (texts.private_folder_question)(&shown.join(", ")),
+        texts.private_folder_risks,
+        texts.allow_anyway,
+        true,
+        move |_, cx| {
+            let _ = form.update(cx, |form, cx| {
+                for path in &paths {
+                    form.settings.sandbox.allow_anyway(path);
+                }
+                form.changed(cx);
+            });
+        },
+        window,
+        cx,
+    );
 }
 
 /// Warns the player before the sandbox is switched off.

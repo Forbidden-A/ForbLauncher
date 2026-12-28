@@ -229,25 +229,16 @@ mod test_system {
     use super::{ProcessMeter, total_memory_mb};
 
     #[test]
-    fn a_computer_has_some_memory() {
-        assert!((256..64 * 1024 * 1024).contains(&total_memory_mb().unwrap()));
-    }
-
-    #[test]
     fn measures_the_computer_and_a_process() {
         let (_root, forb) = crate::testing::forb();
         let load = block_on(forb.computer_load()).unwrap();
         assert!((0. ..=1.).contains(&load.cpu));
         assert!(load.used_memory > 0 && load.used_memory < load.total_memory);
+        assert!((256..64 * 1024 * 1024).contains(&total_memory_mb().unwrap()));
+        assert!(block_on(forb.free_space()).unwrap().unwrap() > 0);
 
         let mut own = ProcessMeter::new(std::process::id());
         assert!(own.measure().unwrap().memory > 0);
         assert!(ProcessMeter::new(u32::MAX - 1).measure().is_none());
-    }
-
-    #[test]
-    fn a_disk_has_some_space() {
-        let (_root, forb) = crate::testing::forb();
-        assert!(block_on(forb.free_space()).unwrap().unwrap() > 0);
     }
 }

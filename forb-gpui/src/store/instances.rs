@@ -251,17 +251,26 @@ impl Store {
         notes: String,
         cx: &mut Context<Self>,
     ) {
-        let (forb, id) = (self.forb.clone(), id.clone());
-        let timer = cx.background_executor().timer(SAVE_DELAY);
-        let command = async move {
-            timer.await;
-            forb.save_notes(&id, notes).await
-        };
-        self.saving_notes = ui::run(cx, command, |this, result, _| {
-            if let Err(error) = result {
-                this.show_problem(error);
+        let task = cx.spawn({
+            let id = id.clone();
+            async move |this, cx| {
+                cx.background_executor().timer(SAVE_DELAY).await;
+                let _ = this.update(cx, |this, cx| this.save_notes_now(id, cx));
             }
         });
+        self.notes.insert(id.clone(), (notes, task));
+    }
+
+    fn save_notes_now(&mut self, id: InstanceId, cx: &mut Context<Self>) {
+        let Some((notes, waiting)) = self.notes.remove(&id) else {
+            return;
+        };
+        // It's the task that called this.
+        waiting.detach();
+
+        let forb = self.forb.clone();
+        let save = async move { forb.save_notes(&id, notes).await };
+        Self::run_or_show(cx, save, |_, (), _| {});
     }
 
     /// Shows the instance's worlds and mods in the system's file manager.

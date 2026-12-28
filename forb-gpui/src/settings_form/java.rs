@@ -240,8 +240,7 @@ impl SettingsForm {
                         _ => Some(JavaChoice::Own(PathBuf::new())),
                     },
                 };
-                // An empty path isn't a choice yet.
-                if this.settings.java != Some(JavaChoice::Own(PathBuf::new())) {
+                if !this.lacks_java() {
                     this.changed(cx);
                 }
                 cx.notify();
@@ -302,6 +301,11 @@ impl SettingsForm {
                     .child(div().flex_1().min_w_0().truncate().child(full_text(shown)))
                     .child(list),
             )
+    }
+
+    /// Whether the player wants an own Java, but didn't choose which.
+    pub(super) fn lacks_java(&self) -> bool {
+        self.settings.java == Some(JavaChoice::Own(PathBuf::new()))
     }
 
     fn use_java(&mut self, path: PathBuf, cx: &mut Context<Self>) {

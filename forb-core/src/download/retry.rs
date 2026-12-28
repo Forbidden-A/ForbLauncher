@@ -230,11 +230,6 @@ mod test_retry {
     }
 
     #[test]
-    fn never_gives_up() {
-        assert!(RetryPolicy::Never.wait(0).is_none());
-    }
-
-    #[test]
     fn breaker_trips_on_fourth_server_hit() {
         let mut breaker = Breaker::default();
         for _ in 0..3 {

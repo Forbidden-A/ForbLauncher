@@ -23,16 +23,20 @@ pub(super) fn parse(text: &str) -> HashMap<String, String> {
 fn unescaped(value: &str) -> String {
     let quoted = value.strip_prefix('"').and_then(|it| it.strip_suffix('"'));
     let mut rest = quoted.unwrap_or(value).chars().peekable();
-    let mut text = String::new();
+    // Qt 5 writes the two halves of an emoji one by one.
+    let mut text = Vec::new();
+    let push = |text: &mut Vec<u16>, letter: char| {
+        text.extend_from_slice(letter.encode_utf16(&mut [0; 2]));
+    };
     while let Some(letter) = rest.next() {
         if letter != '\\' {
-            text.push(letter);
+            push(&mut text, letter);
             continue;
         }
         match rest.next() {
-            Some('n') => text.push('\n'),
-            Some('r') => text.push('\r'),
-            Some('t') => text.push('\t'),
+            Some('n') => push(&mut text, '\n'),
+            Some('r') => push(&mut text, '\r'),
+            Some('t') => push(&mut text, '\t'),
             // As many hex digits as there are.
             Some('x') => {
                 let mut code = 0_u32;
@@ -40,14 +44,14 @@ fn unescaped(value: &str) -> String {
                     code = code.wrapping_mul(16).wrapping_add(digit);
                     rest.next();
                 }
-                text.extend(char::from_u32(code));
+                text.extend(u16::try_from(code));
             }
-            Some(other) => text.push(other),
+            Some(other) => push(&mut text, other),
             None => {}
         }
     }
 
-    text
+    char::decode_utf16(text).flatten().collect()
 }
 
 /// Splits a command line like a shell, with quotes and backslashes.
@@ -92,13 +96,13 @@ mod test_ini {
     #[test]
     fn reads_what_qt_writes() {
         let values = parse(
-            "[General]\nname=عالم مو\nJvmArgs=\"-Da=b,c -Xmx4G\"\nnotes=a\\nb \\x639\n\
+            "[General]\nname=عالم مو\nJvmArgs=\"-Da=b,c -Xmx4G\"\nnotes=a\\nb \\x639 \\xd83d\\xde00\n\
              Env=\"{\\\"A\\\":\\\"1\\\"}\"\nempty=\n; a comment\n\n[UI]\nname=wrong\n",
         );
         for (name, value) in [
             ("name", "عالم مو"),
             ("JvmArgs", "-Da=b,c -Xmx4G"),
-            ("notes", "a\nb ع"),
+            ("notes", "a\nb ع 😀"),
             ("Env", r#"{"A":"1"}"#),
             ("empty", ""),
         ] {

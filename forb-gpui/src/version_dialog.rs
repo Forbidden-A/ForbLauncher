@@ -3,12 +3,13 @@
 use std::time::Duration;
 
 use forb_core::{
-    Follows, ForbResult, IncludedVersions, InstanceId, Loader, LoaderKind, LoaderVersion, Readiness,
+    Follows, ForbError, ForbResult, IncludedVersions, InstanceId, Loader, LoaderKind,
+    LoaderVersion, Readiness,
 };
 use gpui_kit::{
     base::IndexPath,
     component::{
-        ActiveTheme, WindowExt,
+        ActiveTheme, Disableable, WindowExt,
         button::{Button, ButtonVariants},
         checkbox::Checkbox,
         select::{Select, SelectEvent, SelectState},
@@ -37,6 +38,10 @@ struct VersionDialog {
     loader_versions: Entity<SelectState<Names>>,
     /// What `loader_versions` lists.
     listed: Option<(LoaderKind, String)>,
+    /// The loader and version whose list was wanted last, which isn't loaded again if that failed.
+    wanted: Option<(LoaderKind, String)>,
+    /// What `versions` lists.
+    listed_versions: Vec<SharedString>,
     included: IncludedVersions,
     /// What the player has now.
     current: (String, Option<LoaderKind>),
@@ -79,6 +84,7 @@ pub(crate) fn show(id: &InstanceId, window: &mut Window, cx: &mut App) {
                     };
                     this.version = version.to_string();
                     this.loader_version = None;
+                    this.wanted = None;
                     this.list(window, cx);
                     cx.notify();
                 },
@@ -99,6 +105,8 @@ pub(crate) fn show(id: &InstanceId, window: &mut Window, cx: &mut App) {
             versions,
             loader_versions,
             listed: None,
+            wanted: None,
+            listed_versions: Vec::new(),
             included: IncludedVersions::default(),
             current: (instance.version_id.clone(), instance.loader_kind()),
             backs_up: true,
@@ -204,11 +212,15 @@ impl VersionDialog {
             let wanted = versions.to_choose(self.included, Some(&self.version));
             let wanted = wanted.into_iter();
             let ids: Vec<SharedString> = wanted.map(|it| (&it.id).into()).collect();
-            let index = ids.iter().position(|it| *it == self.version);
-            self.versions.update(cx, |state, cx| {
-                state.set_items(Names::new(ids), window, cx);
-                state.set_selected_index(index.map(IndexPath::new), window, cx);
-            });
+            // Otherwise a search in the list would start again with every change.
+            if self.listed_versions != ids {
+                self.listed_versions.clone_from(&ids);
+                let index = ids.iter().position(|it| *it == self.version);
+                self.versions.update(cx, |state, cx| {
+                    state.set_items(Names::new(ids), window, cx);
+                    state.set_selected_index(index.map(IndexPath::new), window, cx);
+                });
+            }
         }
 
         let Some(kind) = self.loader else {
@@ -220,7 +232,9 @@ impl VersionDialog {
         }
         let known = store.read(cx).loader_versions.get(&key).cloned();
         match known {
+            None if self.wanted.as_ref() == Some(&key) => {}
             None => {
+                self.wanted = Some(key);
                 // Not while the store tells about its last change.
                 let version = self.version.clone();
                 cx.defer(move |cx| {
@@ -254,17 +268,30 @@ impl VersionDialog {
         window.close_dialog(cx);
         Store::global(cx).update(cx, |store, cx| {
             store.act_on_files(cx, move |forb| async move {
+                let loader = match loader {
+                    Some((kind, Some(version))) => Some(Loader { kind, version }),
+                    Some((kind, None)) => {
+                        let best = forb.best_loader(kind, &version).await?;
+                        // Without a loader, the mods wouldn't load.
+                        Some(best.ok_or_else(|| ForbError::NothingFits(kind.to_string()))?)
+                    }
+                    None => None,
+                };
                 if backs_up {
                     forb.back_up_worlds(&id).await?;
                 }
-                let loader = match loader {
-                    Some((kind, Some(version))) => Some(Loader { kind, version }),
-                    Some((kind, None)) => forb.best_loader(kind, &version).await?,
-                    None => None,
-                };
                 forb.change_version(&id, &version, loader.as_ref()).await
             });
         });
+    }
+
+    /// Whether the chosen loader has nothing for the chosen version.
+    fn lacks_loader(&self, cx: &App) -> bool {
+        let known = &Store::global(cx).read(cx).loader_versions;
+        let found = self
+            .loader
+            .and_then(|kind| known.get(&(kind, self.version.clone())));
+        matches!(found, Some(Some(found)) if found.is_empty())
     }
 
     /// The mod loaders, and the versions of the chosen one.
@@ -276,22 +303,20 @@ impl VersionDialog {
                 this.loader = kind;
                 this.loader_version = None;
                 this.listed = None;
+                this.wanted = None;
                 this.list(window, cx);
                 cx.notify();
             });
         };
         let versions = self.loader.map(|kind| {
-            let known = &Store::global(cx).read(cx).loader_versions;
-            match known.get(&(kind, self.version.clone())) {
-                Some(Some(found)) if found.is_empty() => {
-                    let text = (texts.loader_unavailable)(&kind.to_string(), &self.version);
-                    widgets::note(text, cx).into_any_element()
-                }
-                _ => Select::new(&self.loader_versions)
-                    .placeholder(texts.version)
-                    .search_placeholder(texts.search)
-                    .into_any_element(),
+            if self.lacks_loader(cx) {
+                let text = (texts.loader_unavailable)(&kind.to_string(), &self.version);
+                return widgets::note(text, cx).into_any_element();
             }
+            Select::new(&self.loader_versions)
+                .placeholder(texts.version)
+                .search_placeholder(texts.search)
+                .into_any_element()
         });
         let kinds = widgets::loaders("dialog-loader", self.loader, choose, cx);
         div()
@@ -356,6 +381,7 @@ impl Render for VersionDialog {
         let change = Button::new("change-version")
             .primary()
             .label(texts.change_version)
+            .disabled(self.lacks_loader(cx))
             .on_click(cx.listener(|this, _, window, cx| this.change(window, cx)));
 
         div()

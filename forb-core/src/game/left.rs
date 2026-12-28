@@ -100,10 +100,9 @@ impl Forb {
         .await)
     }
 
-    /// Shows the game that an earlier Forb started in an instance like any other, returning
-    /// once it's over. Dropping the future leaves the game alone.
-    ///
-    /// Nobody knows how it ended, and its log and the command for after a game are lost.
+    /// Shows the game that an earlier Forb started in an instance like any other until it's
+    /// over, but without its log, how it ended and the command for after a game, leaving it
+    /// alone if the future is dropped.
     pub async fn take_over_game(&self, left: &LeftGame) -> ForbResult<()> {
         let id = &left.instance;
         let instance = self.find_instance(id).await?;

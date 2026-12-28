@@ -93,6 +93,8 @@ pub(crate) struct SettingsPage {
     /// What's being deleted, to be downloaded again.
     freeing: Option<StoragePart>,
     is_moving: bool,
+    /// `Store::file_changes` when the lists were read last.
+    file_changes: u64,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -146,9 +148,14 @@ impl SettingsPage {
                 this.network_changed(event, cx);
             }),
             cx.observe_in(store, window, |this, store, window, cx| {
+                let changes = store.read(cx).file_changes;
+                if this.file_changes != changes {
+                    this.file_changes = changes;
+                    this.read_lists(cx);
+                }
                 // The player can have changed the file.
                 let game = &store.read(cx).settings.game;
-                if game != this.form.read(cx).settings() {
+                if game != this.form.read(cx).told() {
                     let form = Self::form(game.clone(), &this.sections, window, cx);
                     (this.form, this.form_changed) = form;
                 }
@@ -175,6 +182,7 @@ impl SettingsPage {
             storage: None,
             freeing: None,
             is_moving: false,
+            file_changes: store.read(cx).file_changes,
             _subscriptions: subscriptions,
         };
         page.read_lists(cx);

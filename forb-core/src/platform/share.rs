@@ -87,9 +87,8 @@ impl Forb {
     }
 
     /// Gives `others` the packs at `paths` in the `minecraft` folder of the instance `id`,
-    /// unless they have them. On most disks of Macs, that takes no space.
-    ///
-    /// They aren't links, since a game could change what others use through one.
+    /// unless they have them, as copies, since a game could change what others use through a
+    /// link.
     pub async fn give_packs(
         &self,
         id: &InstanceId,

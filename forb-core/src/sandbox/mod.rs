@@ -12,7 +12,7 @@ use crate::{
     Dir, Forb, ForbResult, GameSettings, InstanceId, counted::counted, game::GameFolder,
     if_there::IfThere, java, write::create_link,
 };
-use limits::{home_folder, is_off_limits, real};
+use limits::{home_folder, is_never_allowed, is_off_limits, real};
 use profile::Profile;
 use system::{Confinement, own_folders};
 
@@ -122,13 +122,14 @@ impl Sandbox {
             }
         }
         profile.read(&java_folder(java));
-        for path in needed_by_variables(&settings.environment) {
-            profile.read(&path);
+        let anyway = &settings.sandbox.read_anyway;
+        let by_variables = needed_by_variables(&settings.environment);
+        for paths in [&by_variables, &settings.sandbox.read, anyway] {
+            for path in allowed(paths, anyway, dir)? {
+                profile.read(&path);
+            }
         }
-        for path in allowed(&settings.sandbox.read, dir)? {
-            profile.read(&path);
-        }
-        for path in allowed(&settings.sandbox.write, dir)? {
+        for path in allowed(&settings.sandbox.write, &[], dir)? {
             profile.write(&path);
         }
         for path in [
@@ -275,23 +276,35 @@ pub(crate) fn forget(id: &InstanceId, folder: &GameFolder) -> ForbResult<()> {
     Ok(())
 }
 
-/// The ones of `paths` that a game may use, blocking.
-fn allowed(paths: &[PathBuf], dir: &Dir) -> ForbResult<Vec<PathBuf>> {
+/// The ones of `paths` that a game may use, where the player insisted on what's in `anyway`,
+/// blocking.
+fn allowed(paths: &[PathBuf], anyway: &[PathBuf], dir: &Dir) -> ForbResult<Vec<PathBuf>> {
     let home = home_folder()?;
     let root = real(dir.root())?;
-    let paths = paths
+    let whole = |path: &PathBuf| match path.strip_prefix("~") {
+        Ok(inside) => home.join(inside),
+        Err(_) => path.clone(),
+    };
+    let anyway: Vec<_> = anyway
         .iter()
-        .map(|path| match path.strip_prefix("~") {
-            Ok(inside) => home.join(inside),
-            Err(_) => path.clone(),
-        })
-        .filter(|path| {
-            let is_fine = real(path).is_ok_and(|real| !is_off_limits(&real, &home, &root));
-            if !is_fine {
-                warn!("a sandboxed game can't use '{}'", path.display());
-            }
-            is_fine
+        .filter_map(|it| real(&whole(it)).ok())
+        .filter(|it| !is_never_allowed(it, &home, &root))
+        .collect();
+    let paths = paths.iter().map(whole).filter(|path| {
+        let is_fine = real(path).is_ok_and(|real| {
+            let insisted = anyway.iter().any(|it| real.starts_with(it));
+            let limit = if insisted {
+                is_never_allowed
+            } else {
+                is_off_limits
+            };
+            !limit(&real, &home, &root)
         });
+        if !is_fine {
+            warn!("didn't open '{}' to a sandboxed game", path.display());
+        }
+        is_fine
+    });
     Ok(paths.collect())
 }
 

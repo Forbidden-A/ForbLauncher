@@ -5,6 +5,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
+use chrono::Local;
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
@@ -30,6 +31,8 @@ mod secret;
 mod skins;
 
 const ACCOUNTS_VERSION: u32 = 1;
+/// What the name of an old `accounts.json` gets.
+const BACKUP_TIME: &str = "%Y-%m-%d_%H-%M-%S";
 /// A session has to last at least this long to start a game with it.
 const MIN_SESSION: Duration = Duration::from_hours(2);
 
@@ -186,6 +189,15 @@ impl Forb {
     /// Reads which accounts there are without touching the keychain.
     pub async fn refresh_accounts(&self) -> ForbResult<()> {
         let _tokens = self.inner.accounts.tokens.lock().await;
+        let file = self.read_accounts().await?;
+        self.update_accounts(|accounts| {
+            accounts.accounts = file.accounts;
+            accounts.selected = file.selected;
+        });
+        Ok(())
+    }
+
+    async fn read_accounts(&self) -> ForbResult<AccountsFile> {
         let read = async_fs::read(self.inner.dir.accounts()).await;
         let file = match read.if_there()? {
             Some(bytes) => serde_json::from_slice(&bytes)?,
@@ -198,12 +210,23 @@ impl Forb {
         if file.version > ACCOUNTS_VERSION {
             return Err(ForbError::TooNew("accounts.json".into()));
         }
+        Ok(file)
+    }
 
-        self.update_accounts(|accounts| {
-            accounts.accounts = file.accounts;
-            accounts.selected = file.selected;
-        });
-        Ok(())
+    /// Renames `accounts.json` if Forb can't understand it, so that a new one can take its
+    /// place, needing the `tokens` lock.
+    async fn set_aside_unreadable_accounts(&self) -> ForbResult<()> {
+        match self.read_accounts().await {
+            Err(error @ (ForbError::Json(_) | ForbError::TooNew(_))) => {
+                let accounts = self.inner.dir.accounts();
+                let now = Local::now().format(BACKUP_TIME);
+                let backup = accounts.with_file_name(format!("accounts-{now}.json"));
+                async_fs::rename(accounts, &backup).await?;
+                warn!("moved the accounts to '{}': {error}", backup.display());
+                Ok(())
+            }
+            result => result.map(|_| ()),
+        }
     }
 
     /// Adds or renews an account while the snapshot's `sign_in` says what the player has to
@@ -224,6 +247,7 @@ impl Forb {
         let session = minecraft::start_session(network, endpoints, &microsoft.access_token).await?;
 
         let mut tokens = self.inner.accounts.tokens.lock().await;
+        self.set_aside_unreadable_accounts().await?;
         let account = self.keep_session(&mut tokens, microsoft, session).await?;
         self.change_accounts(|accounts| accounts.selected = Some(account.id.clone()))
             .await?;
@@ -247,6 +271,8 @@ impl Forb {
     /// Forgets the account `id` and its tokens.
     pub async fn sign_out(&self, id: &AccountId) -> ForbResult<()> {
         let mut lock = self.inner.accounts.tokens.lock().await;
+        // Its tokens stay if it can't be taken off the list.
+        self.read_accounts().await?;
         let mut tokens = self.read_tokens(&mut lock).await?.clone();
         tokens.remove(id);
         self.write_tokens(&mut lock, tokens).await?;
@@ -384,9 +410,15 @@ impl Forb {
         Ok(())
     }
 
-    /// Changes the accounts on disk, then in the snapshot, needing the `tokens` lock.
+    /// Changes the accounts on disk, then in the snapshot, needing the `tokens` lock and
+    /// failing if the file can't be read.
     async fn change_accounts(&self, change: impl FnOnce(&mut AccountsSnapshot)) -> ForbResult<()> {
-        let mut accounts = self.accounts();
+        let saved = self.read_accounts().await?;
+        let mut accounts = AccountsSnapshot {
+            accounts: saved.accounts,
+            selected: saved.selected,
+            sign_in: None,
+        };
         change(&mut accounts);
         let file = AccountsFile {
             version: ACCOUNTS_VERSION,
@@ -412,11 +444,14 @@ impl Forb {
 fn is_connection_problem(error: &ForbError) -> bool {
     match error {
         ForbError::Network(_) => true,
-        ForbError::SignIn(SignInError::UnexpectedAnswer { status, .. }) => {
-            *status >= 500 || *status == 429
-        }
+        ForbError::SignIn(SignInError::UnexpectedAnswer { status, .. }) => is_busy(*status),
         _ => false,
     }
+}
+
+/// Whether a server can't answer right now, whatever it says about it.
+fn is_busy(status: u16) -> bool {
+    status >= 500 || status == 429
 }
 
 #[cfg(test)]

@@ -374,7 +374,10 @@ pub(crate) fn save_kit<T: Send + 'static, F>(
     cx.spawn(async move |cx| {
         let result = saved.await;
         let _ = handle.update(cx, |_, window, cx| match result {
-            Ok(_) => say(texts(cx).kit_saved, cx),
+            Ok(_) => {
+                Store::global(cx).update(cx, Store::files_changed);
+                say(texts(cx).kit_saved, cx);
+            }
             Err(ForbError::NameTaken(_)) => confirm(
                 (texts(cx).replace_kit)(&name),
                 texts(cx).replace_kit_details,
@@ -395,7 +398,8 @@ pub(crate) fn quit(cx: &mut App) {
     // The window or the store can be in use until then.
     cx.defer(|cx| {
         let window = cx.windows().into_iter().next();
-        let Some(window) = window.filter(|_| Store::global(cx).read(cx).has_servers()) else {
+        let has_servers = Store::try_global(cx).is_some_and(|it| it.read(cx).has_servers());
+        let Some(window) = window.filter(|_| has_servers) else {
             return cx.quit();
         };
         come_to_front(cx);

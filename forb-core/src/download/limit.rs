@@ -118,18 +118,19 @@ impl fmt::Display for RemoteProvider {
     }
 }
 
-/// Holds the lock on one destination.
+/// Holds the lock on one destination, or waits for it.
 pub(crate) struct PathLockGuard {
     forb: Forb,
     dest: PathBuf,
-    _lock: async_lock::MutexGuardArc<()>,
+    lock: Option<async_lock::MutexGuardArc<()>>,
 }
 
 impl Drop for PathLockGuard {
     fn drop(&mut self) {
         let mut path_locks = lock(&self.forb.inner.downloads.path_locks);
-        // The map's copy and this guard's.
-        if path_locks.get(&self.dest).map(Arc::strong_count) == Some(2) {
+        self.lock = None;
+        // Only the map's copy is left.
+        if path_locks.get(&self.dest).map(Arc::strong_count) == Some(1) {
             path_locks.remove(&self.dest);
         }
     }
@@ -156,14 +157,17 @@ impl Forb {
 
     /// Waits until no one else is working on `path`.
     pub(crate) async fn acquire_path_lock(&self, path: PathBuf) -> PathLockGuard {
+        // It's there before the wait, so that a cancelled one cleans up too.
+        let mut guard = PathLockGuard {
+            forb: self.clone(),
+            dest: path.clone(),
+            lock: None,
+        };
         let path_lock = lock(&self.inner.downloads.path_locks)
-            .entry(path.clone())
+            .entry(path)
             .or_default()
             .clone();
-        PathLockGuard {
-            forb: self.clone(),
-            dest: path,
-            _lock: path_lock.lock_arc().await,
-        }
+        guard.lock = Some(path_lock.lock_arc().await);
+        guard
     }
 }

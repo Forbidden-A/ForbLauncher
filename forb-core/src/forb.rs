@@ -322,21 +322,13 @@ impl Forb {
 
 #[cfg(test)]
 mod test_forb {
-    use directories::BaseDirs;
-
-    use crate::{CopyParts, Dir, Forb, InstanceId, PlayOptions};
+    use crate::{CopyParts, Dir, Forb, InstanceId, PlayOptions, testing::forb};
 
     fn assert_send<T: std::future::Future + Send + 'static>(_: &T) {}
 
     #[test]
     fn ensure_send() {
-        let root = BaseDirs::new()
-            .unwrap()
-            .cache_dir()
-            .join("Forb")
-            .join("TestingSend");
-
-        let forb = Forb::new(Dir::at(&root).unwrap()).unwrap();
+        let (_root, forb) = forb();
 
         let c1 = forb.clone();
         let wait = async move { c1.wait_for_change(0).await };
@@ -363,14 +355,8 @@ mod test_forb {
 
     #[test]
     fn second_open_fails() {
-        let root = BaseDirs::new()
-            .unwrap()
-            .cache_dir()
-            .join("Forb")
-            .join("TestingLock");
-
-        let forb1 = Forb::new(Dir::at(&root).unwrap()).unwrap();
-        let forb2 = Forb::new(Dir::at(&root).unwrap()).unwrap_err();
+        let (root, forb1) = forb();
+        let forb2 = Forb::new(Dir::at(root.path()).unwrap()).unwrap_err();
 
         match forb2 {
             crate::ForbError::AlreadyRunning => (),
@@ -379,6 +365,6 @@ mod test_forb {
 
         drop(forb1);
 
-        Forb::new(Dir::at(&root).unwrap()).unwrap();
+        Forb::new(Dir::at(root.path()).unwrap()).unwrap();
     }
 }

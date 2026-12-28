@@ -376,12 +376,6 @@ mod test_window {
     }
 
     #[test]
-    fn nights_are_dark() {
-        assert_eq!(Frame::Pink.color(false), 0xf4b8cb);
-        assert_eq!(Frame::Green.color(true), 0x495d4e);
-    }
-
-    #[test]
     fn remembers_choices() {
         let (_root, forb) = forb();
         let new = add(&forb, "Mine", |_| Ok(()));

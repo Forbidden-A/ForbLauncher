@@ -83,10 +83,15 @@ impl Store {
         ui::run(cx, command, |this, found, _| this.importable = found).detach();
     }
 
-    /// Whether `instance` has no problem and wasn't imported yet.
+    /// Whether `instance` has no problem and isn't imported.
     pub(crate) fn can_import(&self, instance: &ImportableInstance) -> bool {
-        let state = self.imports.get(&import_key(instance));
-        instance.problem.is_none() && matches!(state, None | Some(Import::Failed(_)))
+        let is_open = match self.imports.get(&import_key(instance)) {
+            None | Some(Import::Failed(_)) => true,
+            // The player can have deleted it since.
+            Some(Import::Done(id)) => self.instances.get(id).is_none(),
+            Some(Import::Waiting | Import::Running(_)) => false,
+        };
+        instance.problem.is_none() && is_open
     }
 
     pub(crate) fn import(&mut self, key: ImportKey, cx: &mut Context<Self>) {

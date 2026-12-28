@@ -129,6 +129,7 @@ fn candidate(
         }
         None => (None, None),
     };
+    problem = problem.or_else(|| ImportProblem::of(&version_id, loader.as_ref()));
     if version_id.is_empty() {
         problem = Some(ImportProblem::Unreadable);
     }
@@ -379,6 +380,15 @@ struct InstalledVersion {
     inherits_from: Option<String>,
     #[serde(default)]
     libraries: Vec<InstalledLibrary>,
+    #[serde(default)]
+    arguments: InstalledArguments,
+}
+
+#[derive(Default, Deserialize)]
+struct InstalledArguments {
+    /// Each is a text, or an object with rules.
+    #[serde(default)]
+    game: Vec<Value>,
 }
 
 #[derive(Deserialize)]
@@ -387,8 +397,14 @@ struct InstalledLibrary {
 }
 
 impl InstalledVersion {
-    /// Mod loaders are one of their own libraries.
+    /// Mod loaders are one of their own libraries, except for NeoForge, which only tells the
+    /// game its version.
     fn loader(&self) -> Option<(String, String)> {
+        let mut arguments = self.arguments.game.iter().filter_map(Value::as_str);
+        if arguments.any(|it| it == "--fml.neoForgeVersion") {
+            let version = arguments.next()?.to_owned();
+            return Some((LoaderKind::NeoForge.id().to_owned(), version));
+        }
         let known = [
             ("net.fabricmc:fabric-loader:", LoaderKind::Fabric),
             ("org.quiltmc:quilt-loader:", LoaderKind::Quilt),

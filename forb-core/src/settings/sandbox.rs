@@ -16,6 +16,8 @@ pub struct SandboxSettings {
     pub read: Vec<PathBuf>,
     /// The ones that it can also change.
     pub write: Vec<PathBuf>,
+    /// The ones that it can read although they can hold logins, like hidden folders.
+    pub read_anyway: Vec<PathBuf>,
 }
 
 impl SandboxSettings {
@@ -24,7 +26,8 @@ impl SandboxSettings {
     }
 
     pub fn allows(&self, path: &Path, write: bool) -> bool {
-        let read = self.read.iter().filter(|_| !write);
+        let read = self.read.iter().chain(&self.read_anyway);
+        let read = read.filter(|_| !write);
         read.chain(&self.write).any(|it| path.starts_with(it))
     }
 
@@ -41,8 +44,14 @@ impl SandboxSettings {
         }
     }
 
+    /// Lets the game read `path` and everything in it, after the player heard about the risk.
+    pub fn allow_anyway(&mut self, path: &Path) {
+        self.forget(path);
+        self.read_anyway.push(path.to_path_buf());
+    }
+
     pub fn forget(&mut self, path: &Path) {
-        for paths in [&mut self.read, &mut self.write] {
+        for paths in [&mut self.read, &mut self.write, &mut self.read_anyway] {
             paths.retain(|it| it != path);
         }
     }
@@ -54,6 +63,7 @@ impl SandboxSettings {
                 "on" => self.on = Some(boolean(node)?),
                 "read" => self.read = paths()?,
                 "write" => self.write = paths()?,
+                "read-anyway" => self.read_anyway = paths()?,
                 _ => return wrong(node, SettingsProblem::Unknown),
             }
         }
@@ -69,6 +79,7 @@ impl SandboxSettings {
         section.boolean("on", self.on);
         section.paths("read", &self.read);
         section.paths("write", &self.write);
+        section.paths("read-anyway", &self.read_anyway);
     }
 
     /// The folders of both count.
@@ -77,6 +88,7 @@ impl SandboxSettings {
         both.on = self.on.or(both.on);
         both.read.extend(self.read);
         both.write.extend(self.write);
+        both.read_anyway.extend(self.read_anyway);
         both
     }
 }

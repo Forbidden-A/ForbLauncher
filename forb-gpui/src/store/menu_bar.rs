@@ -1,5 +1,7 @@
 //! What the icon in the menu bar or tray offers.
 
+use std::time::Duration;
+
 use forb_core::{InstanceId, PlayState};
 use futures::StreamExt;
 use gpui_kit::*;
@@ -18,6 +20,9 @@ use crate::{
 
 /// How many instances the menu in the menu bar has.
 const MENU_BAR_INSTANCES: usize = 6;
+/// How often to look whether the system shows a new icon, and how long to wait in between.
+const ICON_CHECKS: usize = 20;
+const ICON_DELAY: Duration = Duration::from_millis(50);
 
 #[derive(Debug, Clone)]
 pub(super) enum MenuBarItem {
@@ -30,6 +35,33 @@ impl Store {
     /// Whether Forb can be opened again without its window.
     pub(crate) fn can_stay_in_menu_bar(&self) -> bool {
         self.has_menu_bar_icon() && menu_bar::is_there()
+    }
+
+    /// Leaves only the icon of Forb while a game runs, or hides the window like any other if
+    /// the system doesn't show the icon.
+    pub(super) fn go_to_menu_bar(&mut self, cx: &mut Context<Self>) {
+        self.show_menu_bar(cx);
+        cx.spawn(async move |this, cx| {
+            for _ in 0..ICON_CHECKS {
+                let is_there = this.read_with(cx, |this, _| this.can_stay_in_menu_bar());
+                if is_there.unwrap_or(true) {
+                    break;
+                }
+                cx.background_executor().timer(ICON_DELAY).await;
+            }
+            let _ = this.update(cx, |this, cx| {
+                // The game can be over by now.
+                if !this.wants_hidden {
+                    return;
+                }
+                if this.can_stay_in_menu_bar() {
+                    ui::stay_in_menu_bar(cx);
+                } else {
+                    ui::hide(cx);
+                }
+            });
+        })
+        .detach();
     }
 
     /// Shows the icon in the menu bar with what happens and what it can do now, or hides it.

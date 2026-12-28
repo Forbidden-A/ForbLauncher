@@ -21,7 +21,7 @@ cargo build --release -p forb-gpui
 app=target/Forb.AppDir
 rm -rf "$app"
 mkdir -p "$app/usr/bin" "$app/usr/lib" "$app/usr/share/applications" "$app/usr/share/mime/packages"
-cp target/release/forb-gpui "$app/usr/bin/forb"
+cp "${CARGO_TARGET_DIR:-target}/release/forb-gpui" "$app/usr/bin/forb"
 ln -s usr/bin/forb "$app/AppRun"
 
 # Not every desktop has these. The others look for them here first.
@@ -44,8 +44,12 @@ ln -s "$name.png" "$app/.DirIcon"
 
 # download <address> <SHA-256> <to>
 download() {
-    [[ -f $3 ]] || curl -fL --retry 3 -o "$3" "https://github.com/AppImage/$1"
-    echo "$2  $3" | sha256sum -c --quiet
+    if echo "$2  $3" | sha256sum -c --status 2>/dev/null; then
+        return
+    fi
+    curl -fL --retry 3 -o "$3.part" "https://github.com/AppImage/$1"
+    echo "$2  $3.part" | sha256sum -c --quiet
+    mv "$3.part" "$3"
 }
 tools=target/appimage
 mkdir -p "$tools"

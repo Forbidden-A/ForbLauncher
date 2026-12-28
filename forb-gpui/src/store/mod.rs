@@ -134,8 +134,8 @@ pub(crate) struct Store {
     ended: HashMap<InstanceId, Ended>,
     ended_beside: HashMap<Beside, Ended>,
     saves: HashMap<SettingsOf, (GameSettings, Task<()>)>,
-    /// A new note takes the place of the one before.
-    saving_notes: Task<()>,
+    /// The notes that are saved soon, where new ones take the place of those before.
+    notes: HashMap<InstanceId, (String, Task<()>)>,
     _watch: Task<()>,
     _reminder: Task<()>,
     _quit: Subscription,
@@ -201,7 +201,7 @@ impl Store {
                 ended: HashMap::new(),
                 ended_beside: HashMap::new(),
                 saves: HashMap::new(),
-                saving_notes: Task::ready(()),
+                notes: HashMap::new(),
                 _watch: Self::watch(forb.clone(), cx),
                 _reminder: Self::remind(cx),
                 _quit: cx.on_app_quit(Self::before_quitting),
@@ -223,6 +223,11 @@ impl Store {
 
     pub(crate) fn global(cx: &App) -> Entity<Self> {
         cx.global::<GlobalStore>().0.clone()
+    }
+
+    /// Like `global`, or `None` if Forb couldn't start.
+    pub(crate) fn try_global(cx: &App) -> Option<Entity<Self>> {
+        cx.try_global::<GlobalStore>().map(|it| it.0.clone())
     }
 
     /// Reads the snapshots again after each change.
@@ -278,9 +283,13 @@ impl Store {
         let forb = self.forb.clone();
         let settings = self.settings.clone();
         let saves = mem::take(&mut self.saves);
+        let notes = mem::take(&mut self.notes);
         async move {
             for (of, (game, _)) in saves {
                 let _ = save(&forb, &of, &settings, &game).await;
+            }
+            for (id, (text, _)) in notes {
+                let _ = forb.save_notes(&id, text).await;
             }
             if has_servers {
                 timer.await;

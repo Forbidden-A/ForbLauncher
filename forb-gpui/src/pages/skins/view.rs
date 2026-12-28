@@ -22,9 +22,9 @@ use crate::{
     widgets::{self, FrameLook},
 };
 
-/// How wide the card with the figure is.
 /// How high the lines above capes and saved skins are, so that both start alike.
 const TITLE_LINE: Pixels = px(32.);
+/// How wide the card with the figure is.
 const STAGE_WIDTH: f32 = 336.;
 /// How wide and high the window behind the figure is, and the least height in a low window.
 const WINDOW: (f32, f32) = (316., 440.);
@@ -384,7 +384,7 @@ impl SkinsPage {
             .child(card)
     }
 
-    /// What the account can wear on its back, or why that's not known. The capes are next to
+    /// What the account can wear on its back, or why that's not known, with the capes next to
     /// each other if it `is_wide`.
     fn capes(&self, is_wide: bool, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);

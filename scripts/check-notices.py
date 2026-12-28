@@ -50,15 +50,13 @@ def main() -> None:
     words = re.sub(r"\s+", " ", text)
     named = set(re.findall(r"(?<![\w-])([a-z][\w-]* \d+\.\d+\.\d+[\w.+-]*)", words))
     missing = sorted(it for it, name in everything.items() if needs_notice(name) and it not in named)
-    locked = (ROOT / "Cargo.lock").read_text()
-    locked = {" ".join(it) for it in re.findall(r'name = "(.*)"\nversion = "(.*)"', locked)}
-    gone = sorted(named - locked)
+    gone = sorted(named - everything.keys())
     for name in missing:
         print(f"missing: {name} ({everything[name]})")
     for name in gone:
-        print(f"not in Forb anymore: {name}")
+        print(f"not in Forb: {name}")
     if missing or gone:
-        sys.exit("THIRD_PARTY_NOTICES.txt doesn't fit to Cargo.lock")
+        sys.exit("THIRD_PARTY_NOTICES.txt doesn't fit to what's in Forb")
 
 
 main()

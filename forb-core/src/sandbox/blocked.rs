@@ -6,7 +6,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
-use super::limits::{home_folder, is_off_limits, is_telling};
+use super::limits::{home_folder, is_never_allowed, is_off_limits, is_telling, real};
 use crate::{Forb, ForbError, ForbResult, InstanceId, if_there::IfThere};
 
 const BLOCKED_VERSION: u32 = 1;
@@ -23,7 +23,7 @@ pub struct Blocked {
     pub suspect: Option<String>,
     /// Whether the player already said no.
     pub dismissed: bool,
-    /// Forb never allows it, like logins and programs that start by themselves.
+    /// Forb doesn't offer to allow it, like logins and programs that start by themselves.
     #[serde(skip)]
     pub off_limits: bool,
 }
@@ -134,12 +134,15 @@ impl Forb {
         Ok(true)
     }
 
-    /// Fails if no game may use `path`, even if the player wants that.
-    pub fn check_folder(&self, path: &Path) -> ForbResult<()> {
-        if is_off_limits(path, &home_folder()?, self.inner.dir.root()) {
+    /// Whether the player has to insist before a game may use `path`, failing if that doesn't
+    /// help either, blocking shortly.
+    pub fn check_folder(&self, path: &Path) -> ForbResult<bool> {
+        let (home, root) = (home_folder()?, real(self.inner.dir.root())?);
+        let ends_at = real(path)?;
+        if is_never_allowed(&ends_at, &home, &root) {
             return Err(ForbError::OffLimits(path.display().to_string()));
         }
-        Ok(())
+        Ok(is_off_limits(&ends_at, &home, &root))
     }
 
     /// Doesn't ask about `path` again, which stays blocked.

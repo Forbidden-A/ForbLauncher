@@ -17,7 +17,7 @@ mod test_import;
 use prism::{Details, Prism};
 
 use crate::{
-    Forb, ForbError, ForbResult, GameSettings, Instance, InstanceId, Loader, StartIn,
+    Forb, ForbError, ForbResult, GameSettings, Instance, InstanceId, Loader, LoaderKind, StartIn,
     archive::unzip,
     game::copy_with_links_except,
     instance::{Played, name},
@@ -35,8 +35,13 @@ pub(crate) fn shared_name(archive: &mut ZipArchive<File>) -> ForbResult<Option<O
     Ok(Some(ini::parse(&text).remove("name")))
 }
 
-/// Where the settings of an instance of Prism Launcher are in `archive`.
+/// Where the settings of an instance of Prism Launcher are in `archive`, or `None` if it's a
+/// modpack, which can bring such a file for the game's folder.
 fn config_in(archive: &ZipArchive<File>) -> Option<String> {
+    let mut names = archive.file_names().flatten();
+    if names.any(|it| it == "modrinth.index.json" || it == "manifest.json") {
+        return None;
+    }
     let names = archive.file_names().flatten();
     // It can be in a folder of its own.
     let mut configs = names.filter(|it| it.ends_with("instance.cfg"));
@@ -53,6 +58,14 @@ pub enum ImportProblem {
     OwnPart(String),
     /// Its files are missing or broken.
     Unreadable,
+}
+
+impl ImportProblem {
+    /// Why Forb can't use `loader`, e.g., the first NeoForge, which was still a version of Forge.
+    fn of(version_id: &str, loader: Option<&Loader>) -> Option<Self> {
+        let is_neoforge = loader.is_some_and(|it| it.kind == LoaderKind::NeoForge);
+        (is_neoforge && version_id == "1.20.1").then(|| Self::Loader("NeoForge 1.20.1".into()))
+    }
 }
 
 /// A launcher that Forb can import from.

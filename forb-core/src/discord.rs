@@ -19,9 +19,9 @@ use crate::{
     sandbox::DISCORD_SOCKETS,
 };
 
-/// The ID of Forb's application on <https://discord.com/developers/applications>, whose name
-/// Discord shows as the game. It isn't secret, and without one nobody sees anything.
-const APP: Option<&str> = None;
+/// The public ID of Forb's application on <https://discord.com/developers/applications>, whose
+/// name Discord shows as the game, or `None` to show nothing.
+const APP: Option<&str> = Some("1587112517635932283");
 /// How often to look whether Discord is there, and still knows about the game.
 const REPEAT: Duration = Duration::from_secs(60);
 /// How long Discord can take for an answer.

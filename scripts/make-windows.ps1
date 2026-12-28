@@ -16,10 +16,11 @@ $version = (Select-String -Path forb-gpui\Cargo.toml -Pattern '^version = "(.*)"
 $env:RUSTFLAGS = "-C target-feature=+crt-static"
 Run cargo build --release --locked -p forb-gpui --target $target
 
+$built = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { "target" }
 $folder = "target\Forb-windows"
 if (Test-Path $folder) { Remove-Item -Recurse $folder }
 New-Item -ItemType Directory $folder | Out-Null
-Copy-Item "target\$target\release\forb-gpui.exe" "$folder\forb.exe"
+Copy-Item "$built\$target\release\forb-gpui.exe" "$folder\forb.exe"
 
 $zip = "target\Forb-$version-windows-x86_64.zip"
 Compress-Archive -Force -Path "$folder\forb.exe" -DestinationPath $zip

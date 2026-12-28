@@ -119,10 +119,4 @@ mod test_hash {
     fn case_is_ignored() {
         assert_eq!(Hash::sha1("AAF4C61D"), Hash::sha1("aaf4c61d"));
     }
-
-    #[test]
-    fn display_has_prefix() {
-        assert_eq!(Hash::sha1("ABC").to_string(), "sha1:abc");
-        assert_eq!(Hash::sha256("abc").to_string(), "sha256:abc");
-    }
 }

@@ -295,15 +295,8 @@ fn read_pack(pack: Pack, instance: &mut ImportableInstance) -> Result<(), Import
     if instance.version_id.is_empty() {
         return Err(ImportProblem::Unreadable);
     }
-    // The first NeoForge was still a version of Forge.
-    let neoforge = instance
-        .loader
-        .as_ref()
-        .is_some_and(|it| it.kind == LoaderKind::NeoForge);
-    if neoforge && instance.version_id == "1.20.1" {
-        return Err(ImportProblem::Loader("NeoForge 1.20.1".into()));
-    }
-    Ok(())
+    let problem = ImportProblem::of(&instance.version_id, instance.loader.as_ref());
+    problem.map_or(Ok(()), Err)
 }
 
 /// Its worlds, mods and everything else the game sees.

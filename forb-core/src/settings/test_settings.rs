@@ -177,6 +177,12 @@ fn allowing_folders_keeps_them_once() {
     settings.allow(Path::new("/a"), true);
     assert!(settings.read.is_empty());
     assert_eq!(settings.write, [Path::new("/a")]);
+    settings.allow_anyway(Path::new("/a"));
+    settings.allow_anyway(Path::new("/a"));
+    assert!(settings.write.is_empty());
+    assert_eq!(settings.read_anyway, [Path::new("/a")]);
+    assert!(settings.allows(Path::new("/a/b"), false));
+    assert!(!settings.allows(Path::new("/a/b"), true));
     settings.forget(Path::new("/a"));
     assert_eq!(settings, SandboxSettings::default());
 }
@@ -201,6 +207,7 @@ fn full() -> Settings {
                 on: Some(false),
                 read: vec!["/a b".into(), "/\"c\"".into()],
                 write: vec!["/d".into()],
+                read_anyway: vec!["/.e".into()],
             },
             java: Some(JavaChoice::Own("/a b/java".into())),
             warnings: Some(false),

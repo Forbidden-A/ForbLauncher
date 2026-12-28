@@ -1,6 +1,6 @@
 //! Forb itself: its own updates, the menu bar, files that the player opens with it.
 
-use std::{collections::HashSet, path::PathBuf};
+use std::path::PathBuf;
 
 use forb_core::{LauncherSwitch, WhilePlaying};
 use gpui_kit::*;
@@ -23,15 +23,12 @@ pub(crate) enum ForbUpdateState {
 impl Store {
     /// Hides or quits Forb when a game started, if the player wants that.
     pub(super) fn make_room_for_games(&mut self, cx: &mut Context<Self>) {
-        let running: HashSet<_> = self
-            .games
-            .games
-            .iter()
-            .filter(|it| it.started_at.is_some())
-            .map(|it| it.id)
-            .collect();
-        let has_new = !running.is_subset(&self.seen_games);
-        self.seen_games = running;
+        let games = self.games.games.iter();
+        let running = games.filter(|it| it.started_at.is_some());
+        // The player opened Forb while a game from before was already running.
+        let mut own = running.clone().filter(|it| self.has_started(it));
+        let has_new = own.any(|it| !self.seen_games.contains(&it.id));
+        self.seen_games = running.map(|it| it.id).collect();
         if !has_new {
             return;
         }
@@ -43,11 +40,7 @@ impl Store {
             }
             WhilePlaying::MenuBar => {
                 self.wants_hidden = true;
-                if self.can_stay_in_menu_bar() {
-                    ui::stay_in_menu_bar(cx);
-                } else {
-                    ui::hide(cx);
-                }
+                self.go_to_menu_bar(cx);
             }
             // Friends can still be on it.
             WhilePlaying::Quit if self.has_servers() => {}

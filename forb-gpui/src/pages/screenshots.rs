@@ -97,7 +97,7 @@ pub(crate) struct ScreenshotsPage {
     search: Entity<InputState>,
     size: Entity<SliderState>,
     file_changes: u64,
-    _subscriptions: [Subscription; 4],
+    _subscriptions: [Subscription; 5],
 }
 
 impl ScreenshotsPage {
@@ -136,6 +136,11 @@ impl ScreenshotsPage {
                     this.read(cx);
                 }
                 cx.notify();
+            }),
+            cx.observe_window_activation(window, |this, window, cx| {
+                if window.is_window_active() {
+                    this.read(cx);
+                }
             }),
             cx.on_release(|this: &mut Self, cx| {
                 for (_, small) in this.small.drain() {
@@ -354,7 +359,7 @@ impl ScreenshotsPage {
     }
 
     fn rows(&mut self, range: Range<usize>, cx: &mut Context<Self>) -> Vec<Div> {
-        // The list also asks for its first line alone, to measure it. Loading what's near that
+        // The list also asks for its first line alone to measure it, where loading what's near
         // would forget the pictures that are visible further down.
         let is_measured = range == (0..1) && self.lines.len() > 1;
         if !is_measured {

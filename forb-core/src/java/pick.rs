@@ -118,43 +118,47 @@ mod test_pick {
     }
 
     #[test]
-    fn named_component_wins() {
-        assert_eq!(
-            picked(MAC, "java-runtime-epsilon", 25),
-            Some(("java-runtime-epsilon".into(), 25))
-        );
-        assert_eq!(
-            picked(LINUX, "jre-legacy", 8),
-            Some(("jre-legacy".into(), 8))
-        );
-    }
-
-    /// 1.17 wants Java 16, which Mojang lacks on Apple Silicon.
-    #[test]
-    fn closest_newer_without_snapshots() {
-        assert_eq!(
-            picked(MAC, "java-runtime-alpha", 16),
-            Some(("java-runtime-gamma".into(), 17))
-        );
-    }
-
-    #[test]
-    fn java_8_is_never_replaced() {
-        assert_eq!(picked(MAC, "jre-legacy", 8), None);
-    }
-
-    #[test]
-    fn nothing_new_enough() {
-        assert_eq!(picked(MAC, "java-runtime-zeta", 99), None);
-    }
-
-    #[test]
-    fn unknown_platform_has_nothing() {
-        let platform = Platform {
+    fn picks_the_closest_that_is_new_enough() {
+        const NEW_LINUX: Platform = Platform {
             os: OsName::Linux,
             arch: "aarch64",
         };
-        assert_eq!(picked(platform, "java-runtime-epsilon", 25), None);
+        for (case, platform, component, major, expected) in [
+            (
+                "the named one",
+                MAC,
+                "java-runtime-epsilon",
+                25,
+                Some(("java-runtime-epsilon", 25)),
+            ),
+            (
+                "the named old one",
+                LINUX,
+                "jre-legacy",
+                8,
+                Some(("jre-legacy", 8)),
+            ),
+            // 1.17 wants Java 16, which Mojang lacks on Apple Silicon.
+            (
+                "no snapshots",
+                MAC,
+                "java-runtime-alpha",
+                16,
+                Some(("java-runtime-gamma", 17)),
+            ),
+            ("Java 8 is never replaced", MAC, "jre-legacy", 8, None),
+            ("nothing new enough", MAC, "java-runtime-zeta", 99, None),
+            (
+                "unknown platform",
+                NEW_LINUX,
+                "java-runtime-epsilon",
+                25,
+                None,
+            ),
+        ] {
+            let expected = expected.map(|(component, major)| (component.to_owned(), major));
+            assert_eq!(picked(platform, component, major), expected, "{case}");
+        }
     }
 
     #[test]

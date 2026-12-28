@@ -264,9 +264,9 @@ fn make(name: &str) -> Result<()> {
     Ok(())
 }
 
-/// Does what another Forb started this one for, if that's so, and never returns then: running
-/// a sandboxed game, or preparing the folders above it as an administrator.
-/// Every frontend has to call this before anything else.
+/// Runs a sandboxed game or prepares the folders above it as an administrator if another Forb
+/// started this one for that, never returning then, which every frontend has to call before
+/// anything else.
 pub fn run_as_helper() {
     let mut arguments = env::args_os().skip(1);
     let mark = arguments.next();

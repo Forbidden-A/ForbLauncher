@@ -91,7 +91,15 @@ fn row(index: usize, instance: &ImportableInstance, store: &Store, cx: &App) -> 
         .on_click(on_store(move |store, cx| store.import(key.clone(), cx)));
     let action = match state {
         _ if instance.problem.is_some() => None,
-        None => Some(button.label(texts.import).into_any_element()),
+        Some(Import::Done(id)) if store.instances.get(id).is_some() => {
+            let page = Page::Instance(id.clone());
+            let open = Button::new(("open-import", index))
+                .ghost()
+                .label(texts.open)
+                .on_click(ui::open(page));
+            Some(open.into_any_element())
+        }
+        None | Some(Import::Done(_)) => Some(button.label(texts.import).into_any_element()),
         Some(Import::Failed(_)) => Some(button.label(texts.try_again).into_any_element()),
         Some(Import::Waiting) => Some(widgets::note(texts.import_waiting, cx).into_any_element()),
         Some(Import::Running(_)) => {
@@ -108,14 +116,6 @@ fn row(index: usize, instance: &ImportableInstance, store: &Store, cx: &App) -> 
                 .child(Spinner::new())
                 .child(text);
             Some(running.into_any_element())
-        }
-        Some(Import::Done(id)) => {
-            let page = Page::Instance(id.clone());
-            let open = Button::new(("open-import", index))
-                .ghost()
-                .label(texts.open)
-                .on_click(ui::open(page));
-            Some(open.into_any_element())
         }
     };
 

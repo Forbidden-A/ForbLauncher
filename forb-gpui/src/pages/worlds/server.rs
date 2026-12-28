@@ -114,6 +114,7 @@ impl PlacesPage {
                 let (asked, edited, up, removed) =
                     (view.clone(), view.clone(), view.clone(), view.clone());
                 let (again, server) = (address.clone(), server.clone());
+                let (moved, gone) = (server.clone(), server.clone());
                 menu.item(ui::item(texts.ask_again, move |_, cx| {
                     let _ = asked.update(cx, |this, cx| this.ask(again.clone(), cx));
                 }))
@@ -126,18 +127,23 @@ impl PlacesPage {
                 .item(
                     ui::item(texts.move_up, move |_, cx| {
                         let _ = up.update(cx, |this, cx| {
-                            let mut servers = this.placed_servers();
-                            servers.swap(index, index - 1);
-                            this.save_servers(servers, cx);
+                            let place = place_of(&this.servers, index, &moved);
+                            if let Some(place) = place.filter(|it| *it > 0) {
+                                let mut servers = this.placed_servers();
+                                servers.swap(place, place - 1);
+                                this.save_servers(servers, cx);
+                            }
                         });
                     })
                     .disabled(index == 0),
                 )
                 .item(ui::item(texts.remove, move |_, cx| {
                     let _ = removed.update(cx, |this, cx| {
-                        let mut servers = this.placed_servers();
-                        servers.remove(index);
-                        this.save_servers(servers, cx);
+                        if let Some(place) = place_of(&this.servers, index, &gone) {
+                            let mut servers = this.placed_servers();
+                            servers.remove(place);
+                            this.save_servers(servers, cx);
+                        }
                     });
                 }))
             },
@@ -159,6 +165,15 @@ impl PlacesPage {
     }
 }
 
+/// Where `server` is now, as the list can have changed since it was at `place`.
+fn place_of(servers: &[Server], place: usize, server: &Server) -> Option<usize> {
+    let is_same = |it: &Server| it.address == server.address && it.name == server.name;
+    if servers.get(place).is_some_and(is_same) {
+        return Some(place);
+    }
+    servers.iter().position(is_same)
+}
+
 /// Asks for the name and address of a server, a new one without `server`.
 pub(super) fn edit_server(
     view: WeakEntity<PlacesPage>,
@@ -167,7 +182,7 @@ pub(super) fn edit_server(
     cx: &mut App,
 ) {
     let texts = texts(cx);
-    let (place, old) = server.unzip();
+    let old = server.as_ref().map(|(_, old)| old.clone());
     let takes = old.as_ref().and_then(|it| it.takes_packs) == Some(true);
     let takes = cx.new(|_| takes);
     let (name, address) = old.map(|it| (it.name, it.address)).unwrap_or_default();
@@ -175,7 +190,7 @@ pub(super) fn edit_server(
     let address = ui::line(address, "play.example.net", window, cx);
     name.update(cx, |name, cx| name.focus(window, cx));
     let (shown_name, shown_address, shown_takes) = (name.clone(), address.clone(), takes.clone());
-    let title = if place.is_some() {
+    let title = if server.is_some() {
         texts.edit
     } else {
         texts.add_server
@@ -215,10 +230,12 @@ pub(super) fn edit_server(
                 icon: None,
             };
             let _ = view.update(cx, |this, cx| {
+                let old = server.as_ref();
+                let place = old.and_then(|(place, old)| place_of(&this.servers, *place, old));
                 let mut servers = this.placed_servers();
                 match place {
-                    Some(place) if place < servers.len() => servers[place].1 = new,
-                    _ => servers.push((None, new)),
+                    Some(place) => servers[place].1 = new,
+                    None => servers.push((None, new)),
                 }
                 this.save_servers(servers, cx);
             });
@@ -227,4 +244,28 @@ pub(super) fn edit_server(
         window,
         cx,
     );
+}
+
+#[cfg(test)]
+mod test_server {
+    use forb_core::Server;
+
+    use super::place_of;
+
+    fn server(name: &str) -> Server {
+        Server {
+            name: name.into(),
+            address: format!("{name}.example.net"),
+            takes_packs: None,
+            icon: None,
+        }
+    }
+
+    #[test]
+    fn finds_a_server_that_moved() {
+        let servers = [server("a"), server("b"), server("a")];
+        assert_eq!(place_of(&servers, 2, &server("a")), Some(2));
+        assert_eq!(place_of(&servers, 5, &server("b")), Some(1));
+        assert_eq!(place_of(&servers, 0, &server("gone")), None);
+    }
 }

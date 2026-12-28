@@ -38,9 +38,6 @@ const CONFIG: &str = "config";
 
 /// Gives `own` the mods and packs of `main`, and a copy of its options at the first start,
 /// returning the shared folders, blocking.
-///
-/// A game can have replaced something in `main` with a link to files that aren't its
-/// business, so links only count if they lead to `main` itself or into `presets`.
 pub(super) fn fill(
     main: &GameFolder,
     own: &GameFolder,
@@ -51,6 +48,7 @@ pub(super) fn fill(
     for name in SHARED {
         fs::create_dir_all(main.join(name))?;
     }
+    // A game can have replaced something in `main` with a link to files that aren't its business.
     let trusted: Vec<_> = [&main, presets]
         .into_iter()
         .filter_map(|it| fs::canonicalize(it).ok())

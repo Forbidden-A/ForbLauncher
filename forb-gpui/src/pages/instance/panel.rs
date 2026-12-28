@@ -46,9 +46,9 @@ pub(super) enum PanelView {
 }
 
 impl PanelView {
-    fn set_space(&self, space: Space, cx: &mut App) {
+    fn set_space(&self, space: Space, window: &mut Window, cx: &mut App) {
         match self {
-            Self::Files(it) => it.update(cx, |it, cx| it.set_space(space, cx)),
+            Self::Files(it) => it.update(cx, |it, cx| it.set_space(space, window, cx)),
             Self::Places(it) => it.update(cx, |it, cx| it.set_space(space, cx)),
             Self::Screenshots(it) => it.update(cx, |it, cx| it.set_space(space, cx)),
             Self::Log(it) => it.update(cx, |it, cx| it.set_space(space, cx)),
@@ -152,12 +152,12 @@ impl InstancePage {
             Panel::Mods => files(FileKind::Mod),
             Panel::ResourcePacks => files(FileKind::ResourcePack),
             Panel::Shaders => files(FileKind::Shader),
-            Panel::Worlds => {
-                PanelView::Places(cx.new(|cx| PlacesPage::new(store, id, Shows::Worlds, cx)))
-            }
-            Panel::Servers => {
-                PanelView::Places(cx.new(|cx| PlacesPage::new(store, id, Shows::Servers, cx)))
-            }
+            Panel::Worlds => PanelView::Places(
+                cx.new(|cx| PlacesPage::new(store, id, Shows::Worlds, window, cx)),
+            ),
+            Panel::Servers => PanelView::Places(
+                cx.new(|cx| PlacesPage::new(store, id, Shows::Servers, window, cx)),
+            ),
             Panel::Screenshots => PanelView::Screenshots(
                 cx.new(|cx| ScreenshotsPage::new(store, Some(id), window, cx)),
             ),
@@ -178,7 +178,7 @@ impl InstancePage {
         cx: &mut Context<Self>,
     ) -> Div {
         let view = self.view(panel, window, cx);
-        view.set_space(space, cx);
+        view.set_space(space, window, cx);
         let is_running = self.is_running(cx);
         let name = panel_name(panel, is_running, texts(cx));
         let grip = div()
@@ -242,7 +242,7 @@ impl InstancePage {
         cx: &mut Context<Self>,
     ) -> Div {
         let view = self.view(panel, window, cx);
-        view.set_space(Space::Large, cx);
+        view.set_space(Space::Large, window, cx);
         let header = self.panel_header(None, panel, &view, Space::Large, cx);
         self.large_card(header, view.element(), cx)
     }

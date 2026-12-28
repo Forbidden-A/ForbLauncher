@@ -139,6 +139,10 @@ pub struct Texts {
     pub sandbox_risks: &'static str,
     pub switch_off: &'static str,
     pub add_folder: &'static str,
+    /// With the folders.
+    pub private_folder_question: fn(&str) -> String,
+    pub private_folder_risks: &'static str,
+    pub allow_anyway: &'static str,
     pub folder_write: &'static str,
     pub remove: &'static str,
     /// Shown below a path, with the mod's name if it's known, and whether it wanted to

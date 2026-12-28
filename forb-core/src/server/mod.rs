@@ -484,10 +484,9 @@ fn forge_start(folder: &Path, loader: &Loader, version_id: &str) -> Option<Vec<S
     Some(vec!["-jar".into(), name])
 }
 
-/// Gives a server the instance's mods, without the ones that only a player needs, but keeps
-/// what the player added or replaced there, blocking.
-///
-/// `list` has the names and hashes of the ones that Forb copied last time.
+/// Gives a server the instance's mods, without the ones that only a player needs, keeping
+/// what the player added or replaced there since Forb wrote names and hashes to `list`,
+/// blocking.
 fn copy_mods(from: &Path, to: &Path, list: &Path) -> ForbResult<()> {
     fs::create_dir_all(to)?;
     let copied = fs::read(list).if_there()?;
@@ -529,10 +528,8 @@ fn has_link(folder: &Path, path: &Path) -> bool {
         .any(|it| it.is_symlink())
 }
 
-/// Gives a server the settings of the instance's mods, but keeps every file that the server
-/// or the player changed there, blocking.
-///
-/// `list` has the paths and hashes of the ones that Forb copied.
+/// Gives a server the settings of the instance's mods, keeping every file that the server or
+/// the player changed there since Forb wrote its path and hash to `list`, blocking.
 fn copy_settings(from: &Path, to: &Path, list: &Path) -> ForbResult<()> {
     let copied = fs::read(list).if_there()?;
     let mut copied: BTreeMap<String, String> = copied

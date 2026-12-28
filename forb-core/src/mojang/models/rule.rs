@@ -210,84 +210,65 @@ mod test_rule {
     }
 
     #[test]
-    fn no_rules_allow_everything() {
-        assert!(allowed(&[], MAC, &[]));
-    }
-
-    #[test]
-    fn no_match_disallows() {
-        let rules = rules(r#"[{"action": "allow", "os": {"name": "osx"}}]"#);
-        assert!(allowed(&rules, MAC, &[]));
-        assert!(!allowed(&rules, LINUX, &[]));
-    }
-
-    #[test]
-    fn last_match_wins() {
-        let except_mac =
-            rules(r#"[{"action": "allow"}, {"action": "disallow", "os": {"name": "osx"}}]"#);
-        assert!(!allowed(&except_mac, MAC, &[]));
-        assert!(allowed(&except_mac, LINUX, &[]));
-
-        let reversed =
-            rules(r#"[{"action": "disallow", "os": {"name": "osx"}}, {"action": "allow"}]"#);
-        assert!(allowed(&reversed, MAC, &[]));
-    }
-
-    #[test]
-    fn every_os_condition_must_hold() {
-        let rules = rules(r#"[{"action": "allow", "os": {"name": "windows", "arch": "x86"}}]"#);
-        assert!(allowed(&rules, OLD_WINDOWS, &[]));
-        assert!(!allowed(&rules, WINDOWS, &[]));
-        assert!(!allowed(&rules, LINUX, &[]));
-    }
-
-    /// OS versions, and anything Mojang adds later.
-    #[test]
-    fn unchecked_os_conditions_never_match() {
-        for condition in [
-            r#""version": "^10""#,
-            r#""versionRange": {"min": "1"}"#,
-            r#""added_later": {"some": ["thing"]}"#,
+    fn rules_about_systems() {
+        let on_mac = r#"[{"action": "allow", "os": {"name": "osx"}}]"#;
+        let except_mac = r#"[{"action": "allow"}, {"action": "disallow", "os": {"name": "osx"}}]"#;
+        let last_wins = r#"[{"action": "disallow", "os": {"name": "osx"}}, {"action": "allow"}]"#;
+        let old_windows = r#"[{"action": "allow", "os": {"name": "windows", "arch": "x86"}}]"#;
+        // Versions of a system, and anything Mojang adds later.
+        let version = r#"[{"action": "allow", "os": {"name": "osx", "version": "^10"}}]"#;
+        let range = r#"[{"action": "allow", "os": {"name": "osx", "versionRange": {"min": "1"}}}]"#;
+        let added =
+            r#"[{"action": "allow", "os": {"name": "osx", "added_later": {"some": ["thing"]}}}]"#;
+        let unknown = r#"[{"action": "allow", "os": {"name": "haiku"}}]"#;
+        for (json, platform, expected) in [
+            ("[]", MAC, true),
+            (on_mac, MAC, true),
+            (on_mac, LINUX, false),
+            (except_mac, MAC, false),
+            (except_mac, LINUX, true),
+            (last_wins, MAC, true),
+            (old_windows, OLD_WINDOWS, true),
+            (old_windows, WINDOWS, false),
+            (old_windows, LINUX, false),
+            (version, MAC, false),
+            (range, MAC, false),
+            (added, MAC, false),
+            (unknown, MAC, false),
         ] {
-            let rules = rules(&format!(
-                r#"[{{"action": "allow", "os": {{"name": "osx", {condition}}}}}]"#
-            ));
-            assert!(!allowed(&rules, MAC, &[]), "{condition}");
+            assert_eq!(
+                allowed(&rules(json), platform, &[]),
+                expected,
+                "{json} on {platform}"
+            );
         }
     }
 
     #[test]
-    fn unknown_os_never_matches() {
-        let rules = rules(r#"[{"action": "allow", "os": {"name": "haiku"}}]"#);
-        assert!(!allowed(&rules, MAC, &[]));
-    }
-
-    #[test]
-    fn features_must_match() {
-        let on = rules(r#"[{"action": "allow", "features": {"is_demo_user": true}}]"#);
-        assert!(!allowed(&on, MAC, &[]));
-        assert!(!allowed(&on, MAC, &[Feature::CustomResolution]));
-        assert!(allowed(&on, MAC, &[Feature::Demo]));
-
-        let off = rules(r#"[{"action": "allow", "features": {"is_demo_user": false}}]"#);
-        assert!(allowed(&off, MAC, &[]));
-        assert!(!allowed(&off, MAC, &[Feature::Demo]));
-    }
-
-    #[test]
-    fn unknown_feature_is_off() {
-        let rules = rules(r#"[{"action": "allow", "features": {"added_later": true}}]"#);
-        assert!(!allowed(&rules, MAC, &[Feature::Demo]));
-    }
-
-    #[test]
-    fn os_and_features_must_both_match() {
-        let rules = rules(
-            r#"[{"action": "allow", "os": {"name": "osx"}, "features": {"is_demo_user": true}}]"#,
-        );
-        assert!(allowed(&rules, MAC, &[Feature::Demo]));
-        assert!(!allowed(&rules, MAC, &[]));
-        assert!(!allowed(&rules, LINUX, &[Feature::Demo]));
+    fn rules_about_features() {
+        let demo = r#"[{"action": "allow", "features": {"is_demo_user": true}}]"#;
+        let no_demo = r#"[{"action": "allow", "features": {"is_demo_user": false}}]"#;
+        let unknown = r#"[{"action": "allow", "features": {"added_later": true}}]"#;
+        let demo_on_mac =
+            r#"[{"action": "allow", "os": {"name": "osx"}, "features": {"is_demo_user": true}}]"#;
+        for (json, platform, features, expected) in [
+            (demo, MAC, &[][..], false),
+            (demo, MAC, &[Feature::CustomResolution], false),
+            (demo, MAC, &[Feature::Demo], true),
+            (no_demo, MAC, &[], true),
+            (no_demo, MAC, &[Feature::Demo], false),
+            (unknown, MAC, &[Feature::Demo], false),
+            (demo_on_mac, MAC, &[Feature::Demo], true),
+            (demo_on_mac, MAC, &[], false),
+            (demo_on_mac, LINUX, &[Feature::Demo], false),
+        ] {
+            assert_eq!(
+                allowed(&rules(json), platform, features),
+                expected,
+                "{json} on {platform}, {} features",
+                features.len()
+            );
+        }
     }
 
     #[test]

@@ -2,6 +2,8 @@ mod java;
 mod sandbox;
 mod start;
 
+use std::mem;
+
 use forb_core::{
     ArgumentProblem, FoundJava, GameSettings, GameSwitch, Opinions, StartIn, can_sandbox,
     can_show_on_discord, total_memory_mb,
@@ -28,6 +30,8 @@ pub(crate) struct SettingsForm {
     global: Option<GameSettings>,
     /// What the form shows, without the lines that make no sense.
     settings: GameSettings,
+    /// What the form was made with or told last.
+    told: GameSettings,
     memory: Entity<SliderState>,
     arguments: Entity<TextareaState>,
     /// What Java thinks about `arguments`.
@@ -121,6 +125,7 @@ impl SettingsForm {
         let place = ui::line(place, "", window, cx);
         let mut form = Self {
             global,
+            told: settings.clone(),
             settings,
             memory,
             arguments,
@@ -189,8 +194,8 @@ impl SettingsForm {
         self._subscriptions = lines.into_iter().chain(areas).chain([memory]).collect();
     }
 
-    pub(crate) fn settings(&self) -> &GameSettings {
-        &self.settings
+    pub(crate) fn told(&self) -> &GameSettings {
+        &self.told
     }
 
     pub(crate) fn is_sandboxed(&self) -> bool {
@@ -210,8 +215,13 @@ impl SettingsForm {
         names
     }
 
-    fn changed(&self, cx: &mut Context<Self>) {
-        cx.emit(self.settings.clone());
+    /// Tells everyone about the settings, with the last Java while its own one isn't chosen.
+    fn changed(&mut self, cx: &mut Context<Self>) {
+        let java = mem::replace(&mut self.told, self.settings.clone()).java;
+        if self.lacks_java() {
+            self.told.java = java;
+        }
+        cx.emit(self.told.clone());
         cx.notify();
     }
 

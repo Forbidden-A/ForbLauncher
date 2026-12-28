@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 
 use forb_core::{
-    Forb, ForbError, ForbResult, GameEnd, InstanceId, LauncherSwitch, PlayOptions, PlayState,
+    Forb, ForbError, ForbResult, Game, GameEnd, InstanceId, LauncherSwitch, PlayOptions, PlayState,
     ServerStart, StartIn, TaskPhase,
 };
 use gpui_kit::*;
@@ -43,6 +43,18 @@ impl Store {
                 PlayState::Preparing(TaskPhase::Starting, None)
             }
             state => state,
+        }
+    }
+
+    /// Whether this Forb started `game`, and not an earlier one.
+    pub(super) fn has_started(&self, game: &Game) -> bool {
+        let id = &game.instance_id;
+        match &game.beside {
+            Some(account) => {
+                let beside = (id.clone(), account.clone());
+                self.plays_beside.contains_key(&beside)
+            }
+            None => self.plays.contains_key(id),
         }
     }
 
@@ -154,7 +166,10 @@ impl Store {
             for game in left {
                 let forb = forb.clone();
                 let over = async move { forb.take_over_game(&game).await };
-                Self::run_or_show(cx, over, |this, (), cx| this.files_changed(cx));
+                Self::run_or_show(cx, over, |this, (), cx| {
+                    this.files_changed(cx);
+                    this.come_back(cx);
+                });
             }
         });
     }
@@ -209,14 +224,19 @@ impl Store {
         })
     }
 
-    /// Tells the player about a game that crashed while Forb wasn't in front.
-    pub(super) fn game_ended(&mut self, id: &InstanceId, ended: &Ended, cx: &mut Context<Self>) {
-        self.files_changed(cx);
-        if self.wants_hidden && self.games.games.len() <= 1 {
+    /// Shows Forb again after the last game that it was hidden for.
+    fn come_back(&mut self, cx: &mut Context<Self>) {
+        if self.wants_hidden && self.forb.games().games.is_empty() {
             self.wants_hidden = false;
             ui::come_to_front(cx);
             self.show_menu_bar(cx);
         }
+    }
+
+    /// Tells the player about a game that crashed while Forb wasn't in front.
+    pub(super) fn game_ended(&mut self, id: &InstanceId, ended: &Ended, cx: &mut Context<Self>) {
+        self.files_changed(cx);
+        self.come_back(cx);
         let texts = texts::texts(cx);
         if has_failed(ended)
             && let Some(instance) = self.instances.get(id)

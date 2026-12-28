@@ -138,6 +138,9 @@ pub(crate) const ARABIC: Texts = Texts {
     sandbox_risks: "يمكن للمودات الضارة حذف الملفات وسرقة كلمات المرور. لا تعطّل وضع الحماية بطلب من شخص غريب.",
     switch_off: "تعطيل",
     add_folder: "إضافة مجلد",
+    private_folder_question: |folder| format!("السماح بالوصول إلى {}؟", from_left(folder)),
+    private_folder_risks: "قد تحتوي المجلدات المخفية وبيانات التطبيقات على كلمات مرور ومفاتيح. يمكن للمودات قراءتها وسرقتها. يبقى التعديل محظورًا.",
+    allow_anyway: "السماح على أي حال",
     folder_write: "السماح بالتعديل",
     remove: "إزالة",
     blocked: |who, write| {

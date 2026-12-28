@@ -24,7 +24,7 @@ use crate::{
     java::FutureJava,
     metadata::MetadataItem,
     mojang::models::{OsName, Platform},
-    walk::size_of,
+    walk::{real_files_in, size_of},
     write::sync_folder,
 };
 
@@ -89,10 +89,21 @@ fn is_whole(root: &Path, record: &Path, major_version: u32) -> bool {
     };
     let size = size_of(root);
     match fs::read_to_string(record) {
-        Ok(saved) => saved.trim() == size.to_string(),
+        Ok(saved) => {
+            let saved = saved.trim();
+            saved == size.to_string()
+                || saved == size.saturating_sub(finders_size(root)).to_string()
+        }
         // An older Forb unpacked it.
         Err(_) => check(&java, major_version).is_ok() && note_size(size, record).is_ok(),
     }
+}
+
+/// How many bytes Finder added to `root` with its own files, blocking.
+fn finders_size(root: &Path) -> u64 {
+    let files = real_files_in(root).unwrap_or_default().into_iter();
+    let finders = files.filter(|it| it.ends_with(".DS_Store"));
+    finders.map(|it| size_of(&it)).sum()
 }
 
 fn note_size(size: u64, record: &Path) -> io::Result<()> {
@@ -278,6 +289,12 @@ mod test_vendor {
         // It isn't really one, so only the record says that it's fine.
         assert!(!is_whole(&java, &record, 21));
         note_size(11, &record).unwrap();
+        assert!(is_whole(&java, &record, 21));
+        // Finder leaves these everywhere.
+        fs::write(java.join(".DS_Store"), "Finder").unwrap();
+        assert!(is_whole(&java, &record, 21));
+        // An older Forb could count it.
+        note_size(17, &record).unwrap();
         assert!(is_whole(&java, &record, 21));
         fs::write(java.join("modules"), "").unwrap();
         assert!(!is_whole(&java, &record, 21));

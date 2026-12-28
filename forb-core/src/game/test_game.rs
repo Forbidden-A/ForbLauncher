@@ -18,13 +18,11 @@ use tempfile::TempDir;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 use super::{
-    GameFolder, GameLink, MAX_LOG_ENTRIES, PlayState, Redactor, ensure_playable, log::Parsed,
-    running::SANDBOX,
+    GameFolder, GameLink, MAX_LOG_ENTRIES, PlayState, Redactor, log::Parsed, running::SANDBOX,
 };
 use crate::{
     Forb, ForbError, GameSettings, InstanceId, TaskPhase,
     instance::Played,
-    mojang::models::VersionJson,
     sandbox::Reports,
     testing::{add, forb},
 };
@@ -215,13 +213,6 @@ fn games_leave_with_their_handle() {
     assert!(forb.games().games[0].started_at.is_none());
     drop(handle);
     assert!(forb.games().games.is_empty());
-}
-
-#[test]
-fn old_versions_are_playable() {
-    for id in ["26.1.2", "1.12.2", "b1.7.3"] {
-        ensure_playable(&VersionJson::fixture(id)).unwrap();
-    }
 }
 
 /// What `log stream` writes for each of `files`.

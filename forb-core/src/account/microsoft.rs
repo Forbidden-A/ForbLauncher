@@ -9,7 +9,7 @@ use tracing::warn;
 
 use crate::{
     ForbError, ForbResult, NetworkError,
-    account::{Endpoints, SignInError, secret::Secret},
+    account::{Endpoints, SignInError, is_busy, secret::Secret},
     http::{ApiBody, ApiRequest, ApiResponse, Network},
 };
 
@@ -95,7 +95,11 @@ pub(super) async fn wait_for_player(
         if answer.status == 200 {
             return Ok(serde_json::from_str(&answer.body)?);
         }
-        if answer.status >= 500 {
+        if is_busy(answer.status) {
+            // It said that Forb asks too often.
+            if answer.status == 429 {
+                interval *= 2;
+            }
             continue;
         }
 
@@ -156,11 +160,11 @@ fn refusal(answer: &ApiResponse) -> Option<Refusal> {
 /// Microsoft's error texts name the problem with the app, and hold no secrets.
 fn app_refused(answer: &ApiResponse) -> ForbError {
     match refusal(answer) {
-        Some(refusal) => {
+        Some(refusal) if !is_busy(answer.status) => {
             let details = refusal.error_description.lines().next().unwrap_or_default();
             SignInError::AppRefused(format!("{}: {details}", refusal.error))
         }
-        None => SignInError::UnexpectedAnswer {
+        _ => SignInError::UnexpectedAnswer {
             service: "Microsoft".into(),
             status: answer.status,
         },

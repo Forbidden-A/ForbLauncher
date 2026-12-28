@@ -118,13 +118,15 @@ impl FilesPage {
         page
     }
 
-    pub(crate) fn set_space(&mut self, space: Space, cx: &mut Context<Self>) {
+    pub(crate) fn set_space(&mut self, space: Space, window: &mut Window, cx: &mut Context<Self>) {
         if self.space != space {
             self.space = space;
             // Without the search and buttons, nobody could undo either.
             self.selected.clear();
             if space != Space::Large {
                 self.view.text.clear();
+                self.search
+                    .update(cx, |it, cx| it.set_value("", window, cx));
             }
             cx.notify();
         }

@@ -30,14 +30,17 @@ impl Drop for Confined {
     }
 }
 
-/// The folders that the player allowed in `root`.
+/// The folders that the player allowed in `root`, and a variable with all of it, which has
+/// more than any game may read.
 fn settings(root: &Path) -> GameSettings {
     GameSettings {
         sandbox: SandboxSettings {
             on: None,
             read: vec![root.join("reading")],
             write: vec![root.join("writing")],
+            read_anyway: Vec::new(),
         },
+        environment: BTreeMap::from([("PROJECT".into(), root.display().to_string())]),
         ..GameSettings::default()
     }
 }
@@ -151,6 +154,61 @@ impl Confined {
             format!("echo x > '{}'", path.display())
         };
         self.run(&write).is_some()
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_hidden_folder_needs_the_player_to_insist() {
+    let home = super::home_folder().unwrap();
+    let hidden = tempfile::Builder::new()
+        .prefix(".forb test ")
+        .tempdir_in(home)
+        .unwrap();
+    let file = hidden.path().join("file");
+    fs::write(&file, "file").unwrap();
+
+    let mut it = confined();
+    let variable = BTreeMap::from([("DRIVER".into(), file.display().to_string())]);
+    let folder = vec![hidden.path().to_path_buf()];
+    let accounts = vec![it.dir.root().to_path_buf()];
+    for (case, environment, read, write, read_anyway, expected) in [
+        ("variable", &variable, &vec![], &vec![], &vec![], false),
+        ("read", &BTreeMap::new(), &folder, &vec![], &vec![], false),
+        ("write", &BTreeMap::new(), &vec![], &folder, &vec![], false),
+        (
+            "insisted",
+            &BTreeMap::new(),
+            &vec![],
+            &vec![],
+            &folder,
+            true,
+        ),
+        ("both", &variable, &vec![], &folder, &folder, true),
+        (
+            "Forb's",
+            &BTreeMap::new(),
+            &vec![],
+            &vec![],
+            &accounts,
+            false,
+        ),
+    ] {
+        let settings = GameSettings {
+            sandbox: SandboxSettings {
+                on: None,
+                read: read.clone(),
+                write: write.clone(),
+                read_anyway: read_anyway.clone(),
+            },
+            environment: environment.clone(),
+            ..GameSettings::default()
+        };
+        let java = Path::new("/not/there/bin/java");
+        it.sandbox = Sandbox::new(&it.dir, &it.folder, &it.id, &settings, java, &[]).unwrap();
+        assert_eq!(it.can_read(&file), expected, "{case}");
+        assert!(!it.can_write(&file), "{case}");
+        assert!(!it.can_read(&it.dir.accounts()), "{case}");
     }
 }
 

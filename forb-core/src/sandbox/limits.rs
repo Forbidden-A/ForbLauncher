@@ -39,6 +39,18 @@ const FINE: [&str; 6] = [
 ];
 /// The folder of the home folder with every app's data.
 const PRIVATE: &str = if cfg!(windows) { "AppData" } else { "Library" };
+/// Folders with the data of so many apps that not even the player can open them to a game.
+#[cfg(not(any(target_os = "linux", windows)))]
+const OF_EVERY_APP: [&str; 2] = ["Library", "Library/Application Support"];
+#[cfg(target_os = "linux")]
+const OF_EVERY_APP: [&str; 5] = [".config", ".local", ".local/share", ".var", ".var/app"];
+#[cfg(windows)]
+const OF_EVERY_APP: [&str; 4] = [
+    "AppData",
+    r"AppData\Local",
+    r"AppData\LocalLow",
+    r"AppData\Roaming",
+];
 /// Where Windows and its programs are on a drive, which a game can read already.
 #[cfg(windows)]
 const OF_WINDOWS: [&str; 5] = [
@@ -85,9 +97,22 @@ pub(super) fn real(path: &Path) -> io::Result<PathBuf> {
     }
 }
 
-/// Whether no game may ever use `path`, like logins, programs that start by themselves and
-/// Forb's own folder `root`.
+/// Whether no game may use `path` unless the player insists, like logins, programs that start
+/// by themselves and everything that `is_never_allowed`.
 pub(super) fn is_off_limits(path: &Path, home: &Path, root: &Path) -> bool {
+    if is_never_allowed(path, home, root) {
+        return true;
+    }
+    let Ok(inside) = path.strip_prefix(home) else {
+        return false;
+    };
+    let is_private = inside.starts_with(PRIVATE) && !cfg!(target_os = "linux");
+    (is_private || is_hidden(inside)) && !FINE.iter().any(|it| inside.starts_with(it))
+}
+
+/// Whether no game may use `path` even if the player insists, like the system's own folders
+/// and Forb's folder `root`.
+pub(super) fn is_never_allowed(path: &Path, home: &Path, root: &Path) -> bool {
     if home.starts_with(path) || root.starts_with(path) || path.starts_with(root) {
         return true;
     }
@@ -96,11 +121,10 @@ pub(super) fn is_off_limits(path: &Path, home: &Path, root: &Path) -> bool {
         return true;
     }
     let is_in = |folders: &[&str]| folders.iter().any(|it| path.starts_with(it));
-    let Ok(inside) = path.strip_prefix(home) else {
-        return cfg!(target_os = "linux") && is_in(&OF_SYSTEM) && !is_in(&FINE_IN_SYSTEM);
-    };
-    let is_private = inside.starts_with(PRIVATE) && !cfg!(target_os = "linux");
-    (is_private || is_hidden(inside)) && !FINE.iter().any(|it| inside.starts_with(it))
+    match path.strip_prefix(home) {
+        Ok(inside) => OF_EVERY_APP.iter().any(|it| inside == Path::new(it)),
+        Err(_) => cfg!(target_os = "linux") && is_in(&OF_SYSTEM) && !is_in(&FINE_IN_SYSTEM),
+    }
 }
 
 /// Whether the player should hear that a game wanted `path`, unlike what the system's own
@@ -136,6 +160,8 @@ fn is_hidden(inside: &Path) -> bool {
 mod test_limits {
     use std::path::Path;
 
+    #[cfg(target_os = "macos")]
+    use super::is_never_allowed;
     #[cfg(target_os = "macos")]
     use super::real;
     use super::{is_off_limits, is_telling};
@@ -222,6 +248,26 @@ mod test_limits {
             "/Users/me/Library/Application Support/minecraft/schematics",
         ] {
             assert!(!is_off_limits(path), "{path}");
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_player_can_insist_on_single_folders() {
+        let root = Path::new("/Users/me/Library/Application Support/Forb");
+        for (path, expected) in [
+            ("/Users", true),
+            ("/Users/me", true),
+            ("/Users/me/Library", true),
+            ("/Users/me/Library/Application Support", true),
+            ("/Users/me/Library/Application Support/Forb", true),
+            ("/Users/me/Library/Application Support/Forb/java", true),
+            ("/Users/me/Library/Application Support/Other", false),
+            ("/Users/me/.local/share/vulkan", false),
+            ("/Users/me/.ssh", false),
+        ] {
+            let never = is_never_allowed(Path::new(path), Path::new("/Users/me"), root);
+            assert_eq!(never, expected, "{path}");
         }
     }
 

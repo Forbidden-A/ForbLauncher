@@ -137,6 +137,9 @@ pub(crate) const ENGLISH: Texts = Texts {
     sandbox_risks: "Malicious mods can delete files and steal passwords. Never disable the sandbox at a stranger's request.",
     switch_off: "Disable",
     add_folder: "Add folder",
+    private_folder_question: |folder| format!("Allow access to {folder}?"),
+    private_folder_risks: "Hidden folders and app data can contain passwords and keys. Mods could read and steal them. Changes stay blocked.",
+    allow_anyway: "Allow anyway",
     folder_write: "Allow changes",
     remove: "Remove",
     blocked: |who, write| {

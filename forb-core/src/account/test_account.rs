@@ -370,3 +370,60 @@ fn keeps_the_skin_for_the_next_start() {
     assert_eq!(block_on(forb.current_head(&account)).unwrap(), None);
     assert_eq!(block_on(forb.known_head(&account)), None);
 }
+
+#[test]
+fn keeps_accounts_that_it_cant_read() {
+    let newer = r#"{"version":99,"selected":null,"accounts":[]}"#;
+    for text in [newer, "broken"] {
+        let server = FakeServer::start(Box::new(all_well));
+        let (root, forb) = forb(&server);
+        let file = root.path().join("accounts.json");
+        let account = block_on(forb.sign_in()).unwrap();
+
+        std::fs::write(&file, text).unwrap();
+        assert!(block_on(forb.select_account(&account.id)).is_err());
+        assert!(block_on(forb.sign_out(&account.id)).is_err());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+
+        block_on(forb.sign_in()).unwrap();
+        block_on(forb.refresh_accounts()).unwrap();
+        assert_eq!(forb.accounts().accounts, std::slice::from_ref(&account));
+        let entries = std::fs::read_dir(root.path()).unwrap().flatten();
+        let mut backups = entries.map(|it| it.path()).filter(|it| {
+            let name = it.file_name().unwrap().to_string_lossy().into_owned();
+            name.starts_with("accounts-") && name.ends_with(".json")
+        });
+        let backup = backups.next().expect("no backup");
+        assert_eq!(std::fs::read_to_string(backup).unwrap(), text);
+        assert!(backups.next().is_none());
+    }
+}
+
+#[test]
+fn a_busy_server_ends_nothing() {
+    let busy = r#"{"error":"temporarily_unavailable","error_description":"Busy."}"#;
+    for status in [429, 503] {
+        let server = FakeServer::start(Box::new(all_well));
+        let (_root, forb) = forb(&server);
+        let short = except(
+            "/authentication/login_with_xbox",
+            200,
+            r#"{"access_token":"SHORT","expires_in":60}"#,
+        );
+
+        // The player's code is still good.
+        let is_first = Mutex::new(true);
+        server.answer_with(move |path, body| {
+            if path == "/ms/token" && std::mem::take(&mut *is_first.lock().unwrap()) {
+                return (status, busy.into());
+            }
+            short(path, body)
+        });
+        block_on(forb.sign_in()).unwrap();
+
+        // So is the old session.
+        server.answer_with(except("/ms/token", status, busy));
+        let played = block_on(forb.account_to_play(None)).unwrap();
+        assert_eq!(token(played).as_deref(), Some("SHORT"), "{status}");
+    }
+}

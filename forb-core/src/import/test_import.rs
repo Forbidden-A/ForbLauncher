@@ -6,7 +6,8 @@ use tempfile::TempDir;
 use super::{ImportProblem, OtherLauncher, others, prism::Prism, shared_instance};
 use crate::{
     Commands, Dir, Export, ExportKind, Forb, GameSettings, Loader, LoaderKind, StartIn,
-    WindowSettings, testing::forb,
+    WindowSettings,
+    testing::{forb, zip},
 };
 
 fn instance(root: &Path, folder: &str, config: &str, components: &str) {
@@ -397,4 +398,47 @@ fn fills_a_new_instance() {
     assert_eq!(read, settings);
     let folder = instance.minecraft_folder();
     assert!(folder.join("options.txt").is_file());
+}
+
+#[test]
+fn knows_every_neoforge() {
+    let root = tempfile::tempdir().unwrap();
+    let id = "neoforge-21.1.268";
+    let version = root.path().join("versions").join(id);
+    fs::create_dir_all(&version).unwrap();
+    let real = "tests/fixtures/loaders/neoforge-21.1.268-version.json";
+    let real = Path::new(env!("CARGO_MANIFEST_DIR")).join(real);
+    fs::copy(real, version.join(format!("{id}.json"))).unwrap();
+    let profiles = format!(r#"{{"profiles":{{"a":{{"lastVersionId":"{id}"}}}}}}"#);
+    fs::write(root.path().join("launcher_profiles.json"), profiles).unwrap();
+    let found = others::candidates_in(OtherLauncher::Official, root.path()).unwrap();
+    assert_eq!(found[0].instance.problem, None);
+    let loader = found[0].instance.loader.as_ref().map(ToString::to_string);
+    assert_eq!(loader.as_deref(), Some("NeoForge 21.1.268"));
+
+    // The first one was still a version of Forge.
+    let folder = root.path().join("old/a");
+    fs::create_dir_all(&folder).unwrap();
+    let old = r#"{"gameVersion":"1.20.1","baseModLoader":{"name":"neoforge-47.1.106"}}"#;
+    fs::write(folder.join("minecraftinstance.json"), old).unwrap();
+    let old = root.path().join("old");
+    let found = others::candidates_in(OtherLauncher::CurseForge, &old).unwrap();
+    let problem = ImportProblem::Loader("NeoForge 1.20.1".into());
+    assert_eq!(found[0].instance.problem, Some(problem));
+}
+
+#[test]
+fn modpacks_can_bring_an_instance_cfg() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("pack.zip");
+    for index in ["modrinth.index.json", "manifest.json"] {
+        zip(
+            &path,
+            &[("overrides/instance.cfg", "name=a"), (index, "{}")],
+        );
+        assert!(
+            shared_instance(&path, root.path()).unwrap().is_none(),
+            "{index}"
+        );
+    }
 }

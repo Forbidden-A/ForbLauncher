@@ -74,7 +74,7 @@ fn paint_steps(bounds: Bounds<Pixels>, step: Pixels, color: Hsla, window: &mut W
 }
 
 /// The shape of `stepped` as shadows without blur, for components that only let their shadow
-/// be changed. The colour has to be opaque, since they overlap.
+/// be changed, where `color` has to be opaque, as they overlap.
 pub(crate) fn stepped_shadows(color: Hsla, step: Pixels) -> Vec<BoxShadow> {
     let part = |x: f32, y: f32, inset: f32| {
         BoxShadow::new(step * x, step * y, color).spread_radius(-step * inset)

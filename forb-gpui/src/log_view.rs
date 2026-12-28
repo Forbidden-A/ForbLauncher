@@ -66,7 +66,7 @@ pub(crate) struct LogView {
     next: u64,
     lines: VecDeque<Line>,
     filter: Filter,
-    /// The lines that match the filter, or `None` without one.
+    /// The lines that match the filter, or `None` without one or its tools.
     matches: Option<Vec<usize>>,
     search: Entity<InputState>,
     scroll: UniformListScrollHandle,
@@ -131,6 +131,11 @@ impl LogView {
     pub(crate) fn set_space(&mut self, space: Space, cx: &mut Context<Self>) {
         if self.space != space {
             self.space = space;
+            // Without the tools, nobody could go back to the last game.
+            if space != Space::Large && self.file.is_some() {
+                self.show(None, cx);
+            }
+            self.find_matches();
             cx.notify();
         }
     }
@@ -259,7 +264,8 @@ impl LogView {
     }
 
     fn find_matches(&mut self) {
-        self.matches = (!self.filter.is_empty()).then(|| {
+        let filters = self.space == Space::Large && !self.filter.is_empty();
+        self.matches = filters.then(|| {
             let lines = self.lines.iter().enumerate();
             let matching = lines.filter(|(_, line)| self.filter.matches(line));
             matching.map(|(index, _)| index).collect()
