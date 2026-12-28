@@ -32,7 +32,7 @@ Everything that Forb can do on macOS, Windows and Linux, unless a line says othe
 - Suggestions for mods that go well with the installed ones.
 - Files that CurseForge only offers in a browser are picked up from the Downloads folder.
 - Finding out where mods that were added by hand are from.
-- Files from other websites, picked up from the Downloads folder, with a search on CurseForge's website.
+- Files from other websites, or from CurseForge's without a key, picked up from the Downloads folder.
 - Links to support the creators of installed mods, sorted by playtime.
 
 ## Import and export
