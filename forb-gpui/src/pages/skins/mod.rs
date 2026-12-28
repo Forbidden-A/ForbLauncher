@@ -70,7 +70,11 @@ pub(crate) struct SkinsPage {
     /// Whether the window that's being drawn is dark.
     draws_window: Option<bool>,
     drawing_window: Task<()>,
+    /// How high the page was when it was drawn last.
+    height: Pixels,
     yaw: f32,
+    /// The `yaw` of the newest picture, which may still be in the making.
+    drawn: f32,
     figure: Option<Arc<RenderImage>>,
     /// Where the pointer was when it moved last with the button down.
     dragged: Option<Pixels>,
@@ -78,7 +82,7 @@ pub(crate) struct SkinsPage {
     spins: Option<bool>,
     /// In turns per minute.
     speed: Entity<SliderState>,
-    /// The next picture of the spinning figure.
+    /// The next picture of the figure while it turns.
     spinning: Option<Task<()>>,
     spun_at: Instant,
     working: bool,
@@ -126,7 +130,9 @@ impl SkinsPage {
             window: None,
             draws_window: None,
             drawing_window: Task::ready(()),
+            height: px(0.),
             yaw: YAW,
+            drawn: YAW,
             figure: None,
             dragged: None,
             spins: None,
@@ -253,6 +259,7 @@ impl SkinsPage {
     fn draw(&mut self, cx: &mut Context<Self>) {
         // It would still show what was there before.
         self.spinning = None;
+        self.drawn = self.yaw;
         let is_there = self.shown.is_some() || self.worn().is_some();
         let picture = is_there.then(|| self.picture()()).flatten();
         self.replace_figure(picture, cx);
@@ -275,7 +282,12 @@ impl SkinsPage {
         self.spun_at = Instant::now();
         let speed = self.speed.read(cx).value().end() / 60. * TAU;
         self.yaw = (self.yaw + speed * passed.as_secs_f32()) % TAU;
+        self.draw_next(cx);
+    }
 
+    /// Draws the figure in the background, one picture after the other.
+    fn draw_next(&mut self, cx: &mut Context<Self>) {
+        self.drawn = self.yaw;
         let picture = self.picture();
         let pause = cx.background_executor().timer(FRAME);
         let work = async move {

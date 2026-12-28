@@ -14,6 +14,7 @@ use gpui_kit::{
         ActiveTheme, Disableable, Icon, IconName, Selectable, Sizable,
         button::{Button, ButtonCustomVariant, ButtonVariants},
         checkbox::Checkbox,
+        window_paddings,
     },
     prelude::FluentBuilder,
     *,
@@ -375,14 +376,26 @@ pub(crate) fn field(name: impl Into<SharedString>, widget: impl IntoElement) -> 
         .child(widget)
 }
 
+/// How big the window is without the shadow and the border that Forb draws itself on some
+/// Linux desktops.
+pub(crate) fn content_size(window: &Window) -> Size<Pixels> {
+    let shadow = window_paddings(window);
+    let around = |side: Pixels| if side > px(0.) { side + px(1.) } else { side };
+    let size = window.viewport_size();
+    Size {
+        width: size.width - around(shadow.left) - around(shadow.right),
+        height: size.height - around(shadow.top) - around(shadow.bottom),
+    }
+}
+
 /// Whether there's space for something next to the main part of a page.
 pub(crate) fn is_wide(window: &Window) -> bool {
-    window.viewport_size().width >= LEAST_WIDE
+    content_size(window).width >= LEAST_WIDE
 }
 
 /// Like `is_wide`, for parts with so much text that they need more space when it's bigger.
 pub(crate) fn is_wide_for_text(window: &Window) -> bool {
-    window.viewport_size().width >= at_least(LEAST_WIDE)
+    content_size(window).width >= at_least(LEAST_WIDE)
 }
 
 /// Two halves of a page next to each other, or below each other in a narrow window.

@@ -42,7 +42,7 @@ pub(crate) fn show(pictures: Vec<Shown>, current: usize, window: &mut Window, cx
     });
     let focus = view.read(cx).focus.clone();
     window.open_dialog(cx, move |dialog, window, cx| {
-        let width = window.viewport_size().width - px(80.);
+        let width = widgets::content_size(window).width - px(80.);
         ui::framed(dialog, texts(cx).picture, width, cx).child(view.clone())
     });
     // The dialog takes the focus when it opens.
@@ -135,7 +135,7 @@ impl Render for Viewer {
             .gap(px(12.))
             .child(
                 div()
-                    .h((window.viewport_size().height - px(200.)).max(px(120.)))
+                    .h((widgets::content_size(window).height - px(200.)).max(px(120.)))
                     .w_full()
                     .flex()
                     .items_center()

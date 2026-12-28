@@ -459,7 +459,7 @@ pub(crate) fn show_view<V: Render>(
 
 /// How high something long can be in a dialog.
 pub(crate) fn dialog_height(window: &Window) -> Pixels {
-    (window.viewport_size().height - px(240.)).min(px(520.))
+    (widgets::content_size(window).height - px(240.)).min(px(520.))
 }
 
 /// Asks whether to do something.

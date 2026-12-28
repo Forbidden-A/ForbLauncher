@@ -238,7 +238,7 @@ impl ScreenshotsPage {
         let width = if self.width > px(0.) {
             self.width
         } else {
-            window.viewport_size().width
+            widgets::content_size(window).width
         };
         self.columns = ((f32::from(width) / column).round() as usize).max(1);
         let columns = self.columns as f32;

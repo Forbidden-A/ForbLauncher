@@ -137,7 +137,7 @@ impl Render for CollectionView {
                 )
                 .child(widgets::note(project.summary.clone(), cx).truncate())
         });
-        let height = (window.viewport_size().height - px(360.)).min(px(360.));
+        let height = (widgets::content_size(window).height - px(360.)).min(px(360.));
         let rows = div()
             .id("collection")
             .max_h(height)

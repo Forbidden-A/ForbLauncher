@@ -16,6 +16,7 @@ use super::SkinsPage;
 use crate::{
     full_text::full_text,
     store::Store,
+    tabs::TOP_BAR,
     texts::texts,
     theme::{RADIUS, look, text_size},
     ui,
@@ -29,8 +30,8 @@ const STAGE_WIDTH: f32 = 336.;
 /// How wide and high the window behind the figure is, and the least height in a low window.
 const WINDOW: (f32, f32) = (316., 440.);
 const LEAST_HEIGHT: f32 = 230.;
-/// How much of the height everything else needs.
-const AROUND_WINDOW: f32 = 340.;
+/// How much of the page's height everything else needs.
+const AROUND_WINDOW: f32 = 282.;
 /// How high the picture of the figure is in the full window, where it starts, and how wide it is
 /// for its height.
 const FIGURE: (f32, f32) = (425., 40.);
@@ -44,10 +45,10 @@ const CAPE: Size<Pixels> = size(px(45.), px(72.));
 
 impl SkinsPage {
     /// The player in front of a window, with what changes them.
-    fn stage(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+    fn stage(&self, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let frame = FrameLook::quiet(Frame::Green, cx);
-        let height = f32::from(window.viewport_size().height) - AROUND_WINDOW;
+        let height = f32::from(self.height) - AROUND_WINDOW;
         let height = height.clamp(LEAST_HEIGHT, WINDOW.1);
         let scale = height / WINDOW.1;
         let width = WINDOW.0 * scale;
@@ -164,7 +165,7 @@ impl SkinsPage {
                 };
                 this.dragged = Some(event.position.x);
                 this.yaw += f32::from(event.position.x - before) / 80.;
-                this.draw(cx);
+                cx.notify();
             }));
         match &self.figure {
             Some(picture) => {
@@ -511,19 +512,39 @@ impl SkinsPage {
 
 impl Render for SkinsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.height == px(0.) {
+            self.height = widgets::content_size(window).height - TOP_BAR;
+        }
         let is_free = self.spinning.is_none() && self.dragged.is_none();
         if is_free && self.figure.is_some() && self.spins(cx) && window.is_window_active() {
             self.spin(cx);
+        } else if self.spinning.is_none() && self.figure.is_some() && self.yaw != self.drawn {
+            self.draw_next(cx);
         }
         self.draw_window(cx);
 
         let is_wide = widgets::is_wide(window);
         let header = widgets::header(texts(cx).skins, cx).children(self.wearer(cx));
-        let stage = self.stage(window, cx);
+        let stage = self.stage(cx);
         let collection = self.collection(cx);
         let capes = self.capes(!is_wide, cx);
         let padded = |it: Div| it.px(px(14.)).pt(px(14.)).pb(px(20.));
-        let page = widgets::fixed_page(header);
+        let view = cx.weak_entity();
+        // The bar for downloads takes some of it.
+        let measure = canvas(
+            move |bounds, _, cx| {
+                let _ = view.update(cx, |this, cx| {
+                    if this.height != bounds.size.height {
+                        this.height = bounds.size.height;
+                        cx.notify();
+                    }
+                });
+            },
+            |_, (), _, _| {},
+        );
+        let page = widgets::fixed_page(header)
+            .relative()
+            .child(measure.absolute().inset_0());
         if !is_wide {
             let first = div()
                 .flex()
@@ -569,7 +590,14 @@ impl Render for SkinsPage {
             .flex()
             .flex_row_dir(cx)
             .gap(widgets::GAP)
-            .child(stage)
+            .child(
+                div()
+                    .id("stage")
+                    .flex_none()
+                    .h_full()
+                    .overflow_y_scroll()
+                    .child(stage),
+            )
             .child(scrolling("collection", collection).flex_1().min_w_0())
             .child(scrolling("capes", capes).flex_none().w(CAPES_WIDTH));
         page.child(columns)

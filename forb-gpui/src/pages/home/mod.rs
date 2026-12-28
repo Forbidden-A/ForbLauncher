@@ -490,7 +490,7 @@ impl Render for HomePage {
 
         // The side gets what's left next to as many cards as fit, also next to a list, so that
         // it stays in its place.
-        let room = window.viewport_size().width - widgets::MARGIN * 2. - SIDE_WIDTH;
+        let room = widgets::content_size(window).width - widgets::MARGIN * 2. - SIDE_WIDTH;
         let columns = (room / (CARD.width + widgets::GAP)).floor().max(1.);
         let cards = cards
             .flex_none()

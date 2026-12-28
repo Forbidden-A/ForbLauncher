@@ -898,7 +898,7 @@ impl Render for NewInstancePage {
                 .child(self.small_card(cx));
             let both = div().flex().gap(px(24.));
             let starts_width = at_least(START) * 4. + px(30.);
-            if window.viewport_size().width >= starts_width + CARD_SPACE {
+            if widgets::content_size(window).width >= starts_width + CARD_SPACE {
                 let left = body
                     .min_w_0()
                     .max_w(widgets::FORM.max(starts_width) + px(22.));
@@ -909,7 +909,7 @@ impl Render for NewInstancePage {
         } else {
             body
         };
-        let is_wide = window.viewport_size().width >= at_least(LEAST_WIDE);
+        let is_wide = widgets::content_size(window).width >= at_least(LEAST_WIDE);
         let body = card.pb(px(24.)).child(body);
         let cards = div().flex().gap(widgets::GAP);
         let cards = if is_wide {

@@ -54,7 +54,7 @@ impl InstancePage {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let width = window.viewport_size().width - widgets::MARGIN * 2.;
+        let width = widgets::content_size(window).width - widgets::MARGIN * 2.;
         let picture_width = f32::from(width - FRAME * 2.).max(1.) as u32;
         self.store.update(cx, |store, cx| {
             store.want_wide_window(&self.id, picture_width, cx);

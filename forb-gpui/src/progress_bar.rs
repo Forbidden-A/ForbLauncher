@@ -240,7 +240,7 @@ impl Render for ProgressBar {
         let percent = fraction.map(|it| texts.share(it));
         let count = tasks.tasks.len();
         let details = (self.shows_details && !is_done).then(|| self.details(cx));
-        let room = f32::from(window.viewport_size().width - widgets::MARGIN * 2.);
+        let room = f32::from(widgets::content_size(window).width - widgets::MARGIN * 2.);
         let flowers = Some(room - NOT_FLOWERS).filter(|it| *it >= LEAST_FLOWERS);
         let done = fraction.unwrap_or(0.) as f32;
         let has_flowers = flowers.is_some();

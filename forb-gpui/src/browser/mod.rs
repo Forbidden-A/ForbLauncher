@@ -331,7 +331,7 @@ fn choose_world(
 impl Render for Browser {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // There's no room for both next to each other.
-        let is_narrow = window.viewport_size().width < px(980.);
+        let is_narrow = widgets::content_size(window).width < px(980.);
         let details = self
             .details
             .as_ref()
