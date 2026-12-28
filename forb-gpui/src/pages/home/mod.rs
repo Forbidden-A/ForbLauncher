@@ -32,6 +32,8 @@ use side::PLACES;
 const SIDE_WIDTH: Pixels = px(284.);
 /// How high buttons and fields next to the title are.
 const BUTTON: Pixels = px(42.);
+/// The empty space below the title and its buttons.
+const BELOW_HEADER: Pixels = px(11.);
 
 /// Every instance as a window, with the last worlds and servers next to them.
 pub(crate) struct HomePage {
@@ -159,7 +161,7 @@ impl HomePage {
         let header = div()
             .flex_none()
             .pt(px(19.))
-            .pb(px(11.))
+            .pb(BELOW_HEADER)
             .px(widgets::MARGIN)
             .flex()
             .gap(px(14.));
@@ -472,8 +474,9 @@ impl Render for HomePage {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
-            // Enough for the light of a running instance.
-            .pt(px(10.))
+            // Enough for the light of a running instance, which can reach up to the header.
+            .mt(-BELOW_HEADER)
+            .pt(BELOW_HEADER + px(10.))
             .pb(px(16.))
             .px(widgets::MARGIN);
         if !is_wide {

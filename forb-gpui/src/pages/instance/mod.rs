@@ -11,7 +11,8 @@ use forb_core::{Blocked, Instance, InstanceId, Panel, Panels, PlayState, Preset,
 use gpui_kit::{base::LogicalStyledExt, *};
 
 use crate::{
-    browser::Browser, sections::Sections, store::Store, texts::texts, theme::look, widgets,
+    browser::Browser, sections::Sections, store::Store, tabs::BELOW_BUTTONS, texts::texts,
+    theme::look, widgets,
 };
 use form::Form;
 use panel::{PanelView, Space};
@@ -239,7 +240,11 @@ impl InstancePage {
         });
         div()
             .id("instance-page")
-            .size_full()
+            .absolute()
+            .inset_0()
+            // The light of a running instance reaches up to the buttons of the top bar.
+            .top(-BELOW_BUTTONS)
+            .pt(BELOW_BUTTONS)
             .overflow_y_scroll()
             .px(widgets::MARGIN)
             .pb(px(16.))

@@ -63,7 +63,7 @@ impl InstancePage {
         let store = self.store.read(cx);
         let state = store.play_state(&self.id);
         let frame = FrameLook::of(instance, state, cx);
-        // While the player resizes the window, the old picture is only scaled.
+        // While the player resizes the window, the old picture fills it without its edges.
         let picture = store.window(&self.id, Place::Wide).map(|it| {
             img(it)
                 .absolute()
@@ -71,7 +71,7 @@ impl InstancePage {
                 .top(FRAME)
                 .w(width - FRAME * 2.)
                 .h(PICTURE_HEIGHT)
-                .object_fit(ObjectFit::Fill)
+                .object_fit(ObjectFit::Cover)
         });
         let glass = div()
             .absolute()
@@ -96,7 +96,7 @@ impl InstancePage {
             .left_0()
             .top(HEIGHT - px(FLOWERS_HEIGHT))
             .child(flowers);
-        let glow = frame.is_lit.then(|| widgets::glow(cx));
+        let glow = frame.is_lit.then(|| widgets::glow(px(7.), cx));
 
         let is_wide = widgets::is_wide_for_text(window);
         let over = (is_wide && !over.is_empty()).then(|| {

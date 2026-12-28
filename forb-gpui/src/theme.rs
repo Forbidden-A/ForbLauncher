@@ -78,8 +78,8 @@ pub(crate) struct Look {
     /// Errors and crashes.
     pub(crate) coral: Hsla,
     pub(crate) petals: [Hsla; PETALS],
-    /// Around the head of the player who plays.
-    pub(crate) head_border: Hsla,
+    /// Around the head of a player, where `None` is `green`.
+    head_border: Option<Hsla>,
     /// Whether frames and the picture behind everything lean towards this theme's colours,
     /// which are others than Forb's own.
     pub(crate) is_tinted: bool,
@@ -114,7 +114,7 @@ impl Look {
             warning: rgb(0x8a6208).into(),
             coral: rgb(0xc9443a).into(),
             petals: Self::PETALS.map(|it| rgb(it).into()),
-            head_border: white(),
+            head_border: None,
             is_tinted: false,
         }
     }
@@ -144,9 +144,14 @@ impl Look {
             warning: rgb(0xf6c445).into(),
             coral: rgb(0xff9f8e).into(),
             petals: Self::PETALS.map(|it| rgb(it).into()),
-            head_border: white(),
+            head_border: None,
             is_tinted: false,
         }
+    }
+
+    /// The colour around the head of a player.
+    pub(crate) fn head_border(&self) -> Hsla {
+        self.head_border.unwrap_or(self.green)
     }
 
     /// The colour of an instance's frame in this theme.
@@ -322,7 +327,7 @@ impl Look {
                 "off" => &mut self.off,
                 "warning" => &mut self.warning,
                 "coral" => &mut self.coral,
-                "head-border" => &mut self.head_border,
+                "head-border" => self.head_border.insert(color),
                 // Old themes can have colours that nothing uses anymore.
                 _ => continue,
             };

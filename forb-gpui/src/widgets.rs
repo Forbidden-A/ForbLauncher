@@ -459,7 +459,7 @@ pub(crate) fn head_corner(side: Pixels) -> Pixels {
 
 /// The head of an account, or its first letter until there's one.
 pub(crate) fn player_head(account: &Account, side: Pixels, cx: &App) -> Div {
-    /// How wide the light edge is.
+    /// How wide the edge is.
     const EDGE: Pixels = px(2.);
     let Some(head) = Store::global(cx).read(cx).head(&account.id) else {
         return player_circle(&account.name, side, cx);
@@ -470,7 +470,7 @@ pub(crate) fn player_head(account: &Account, side: Pixels, cx: &App) -> Div {
         .flex_none()
         .rounded(corner)
         .border(EDGE)
-        .border_color(look(cx).head_border)
+        .border_color(look(cx).head_border())
         .child(img(head).size_full().rounded(corner - EDGE))
 }
 
@@ -509,16 +509,16 @@ impl FrameLook {
     pub(crate) fn of(instance: &Instance, state: PlayState, cx: &App) -> Self {
         let color = |it: u32| Hsla::from(rgb(it));
         if matches!(state, PlayState::Running | PlayState::Quitting) {
-            let text = color(0x2b1004);
+            let (text, look) = (color(0x2b1004), look(cx));
             return Self {
                 color: color(LIT_FRAME),
                 text,
                 quiet: color(0x3b1a08),
                 button: Chunk {
-                    face: color(0xfff1dc),
-                    hovered: white(),
-                    edge: color(0xdcbf96),
-                    text,
+                    face: look.panel,
+                    hovered: look.card,
+                    edge: look.panel.blend(black().opacity(0.2)),
+                    text: look.text,
                 },
                 is_lit: true,
             };
@@ -563,14 +563,15 @@ impl FrameLook {
 /// The frame of a running instance.
 pub(crate) const LIT_FRAME: u32 = 0xd98f4a;
 
-/// The light around a running instance, behind its card.
-pub(crate) fn glow(cx: &App) -> Div {
+/// The light around a running instance, behind its card, where `blur` is how soft it is.
+pub(crate) fn glow(blur: Pixels, cx: &App) -> Div {
     let strength = if look(cx).dark { 0.6 } else { 0.45 };
     let shadow = BoxShadow {
         color: Hsla::from(rgb(0xffa046)).opacity(strength),
         offset: point(px(0.), px(0.)),
-        blur_radius: px(26.),
-        spread_radius: px(2.),
+        // The light reaches farther than this, and pages cut off what they have no space for.
+        blur_radius: blur,
+        spread_radius: px(5.),
         inset: false,
     };
     div()

@@ -110,7 +110,7 @@ pub(super) fn card(
             FLOWERS,
             cx,
         ));
-    let glow = frame.is_lit.then(|| widgets::glow(cx));
+    let glow = frame.is_lit.then(|| widgets::glow(px(12.), cx));
 
     let menu_id = instance.id.clone();
     div()
