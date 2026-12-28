@@ -782,6 +782,7 @@ pub(crate) const ARABIC: Texts = Texts {
     spin: "تدوير",
     stop_spinning: "إيقاف مؤقت",
     spin_speed: "السرعة",
+    skin_zoom: "التكبير",
 
     folder_count: |name, count| at_start(format!("{name}، {count}")),
     jump_back_in: "متابعة اللعب",

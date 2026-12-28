@@ -778,6 +778,7 @@ pub(crate) const GERMAN: Texts = Texts {
     spin: "Drehen",
     stop_spinning: "Pause",
     spin_speed: "Geschwindigkeit",
+    skin_zoom: "Zoom",
 
     folder_count: |name, count| format!("{name}, {count}"),
     jump_back_in: "Weiterspielen",

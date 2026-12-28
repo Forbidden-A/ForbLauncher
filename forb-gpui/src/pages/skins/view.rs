@@ -12,7 +12,7 @@ use gpui_kit::{
     *,
 };
 
-use super::SkinsPage;
+use super::{FIGURE, SMALL, SkinsPage};
 use crate::{
     full_text::full_text,
     store::Store,
@@ -31,11 +31,13 @@ const STAGE_WIDTH: f32 = 336.;
 const WINDOW: (f32, f32) = (316., 440.);
 const LEAST_HEIGHT: f32 = 230.;
 /// How much of the page's height everything else needs.
-const AROUND_WINDOW: f32 = 282.;
-/// How high the picture of the figure is in the full window, where it starts, and how wide it is
-/// for its height.
-const FIGURE: (f32, f32) = (425., 40.);
-const FIGURE_SHAPE: f32 = 22. / 37.;
+const AROUND_WINDOW: f32 = 315.;
+/// Where the window and the picture of the figure start.
+const STAGE_TOP: Pixels = px(10.);
+/// How far below the window's edge the figure is cut off, behind the flowers.
+const FEET: f32 = 8.;
+/// How far the wheel turns until the figure is about three times as big.
+const ZOOM_WAY: f32 = 400.;
 /// How many flowers grow in front of the figure.
 const FLOWERS: usize = 17;
 /// How wide the card with the capes is.
@@ -56,7 +58,7 @@ impl SkinsPage {
         let picture = self.window.as_ref().map(|(_, it)| {
             img(it.clone())
                 .absolute()
-                .top(px(10.))
+                .top(STAGE_TOP)
                 .left(px(left))
                 .w(px(width))
                 .h(px(height))
@@ -104,7 +106,7 @@ impl SkinsPage {
             .flex_col()
             .gap(px(9.))
             .children(picture)
-            .child(self.figure(scale, cx))
+            .child(self.figure(scale, height + FEET, cx))
             .child(flowers)
             .child(
                 widgets::row(cx)
@@ -118,6 +120,7 @@ impl SkinsPage {
                     .children(self.figure.is_some().then(|| self.spin_button(cx))),
             )
             .child(middle)
+            .child(self.zoom_line(cx))
             .child(self.apply(cx))
     }
 
@@ -133,24 +136,43 @@ impl SkinsPage {
         account.map(|it| (&it.name).into()).unwrap_or_default()
     }
 
-    /// The figure, which turns when it's dragged.
-    fn figure(&self, scale: f32, cx: &mut Context<Self>) -> Stateful<Div> {
-        let (height, top) = (FIGURE.0 * scale, FIGURE.1 * scale + 10.);
+    /// The figure in a part of the card with this `height`, which turns when it's dragged and
+    /// gets bigger with the wheel.
+    fn figure(&self, scale: f32, height: f32, cx: &mut Context<Self>) -> Stateful<Div> {
+        let cursor = if self.dragged.is_some() {
+            CursorStyle::ClosedHand
+        } else {
+            CursorStyle::OpenHand
+        };
+        let view = cx.weak_entity();
+        let measure = canvas(
+            move |bounds, _, cx| {
+                let _ = view.update(cx, |this, _| this.place = bounds);
+            },
+            |_, (), _, _| {},
+        );
+        let stage = div()
+            .relative()
+            .flex_none()
+            .w(px(FIGURE.0 * scale))
+            .h(px(FIGURE.1 * scale))
+            .child(measure.absolute().inset_0());
         let figure = div()
             .id("figure")
             .absolute()
-            .top(px(top))
+            .top(STAGE_TOP)
             .left_0()
             .w_full()
             .h(px(height))
+            .overflow_hidden()
             .flex()
-            .items_center()
             .justify_center()
-            .cursor(CursorStyle::ResizeLeftRight)
+            .cursor(cursor)
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|this, event: &MouseDownEvent, _, _| {
-                    this.dragged = Some(event.position.x);
+                cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                    this.dragged = Some(event.position);
+                    cx.notify();
                 }),
             )
             .on_mouse_up(
@@ -165,22 +187,22 @@ impl SkinsPage {
                 let Some(before) = this.dragged.filter(|_| event.dragging()) else {
                     return;
                 };
-                this.dragged = Some(event.position.x);
-                this.yaw += f32::from(event.position.x - before) / 80.;
+                this.dragged = Some(event.position);
+                let way = event.position - before;
+                this.pose.turn((way.x.into(), way.y.into()));
                 cx.notify();
+            }))
+            .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
+                let way = event.delta.pixel_delta(window.line_height()).y;
+                let times = (f32::from(way) / ZOOM_WAY).exp();
+                this.zoom(times, event.position, window, cx);
+            }))
+            .on_pinch(cx.listener(|this, event: &PinchEvent, window, cx| {
+                this.zoom(1. + event.delta, event.position, window, cx);
             }));
         match &self.figure {
-            Some(picture) => {
-                let size = picture.size(0);
-                let shape = size.width.0 as f32 / size.height.0 as f32;
-                // An elytra needs a wider picture.
-                let picture = img(picture.clone())
-                    .flex_none()
-                    .w(px(height * shape))
-                    .h(px(height));
-                figure.child(picture)
-            }
-            None if self.is_loading() => figure.child(Spinner::new()),
+            Some(picture) => figure.child(stage.child(img(picture.clone()).size_full())),
+            None if self.is_loading() => figure.items_center().child(Spinner::new()),
             None => figure,
         }
     }
@@ -220,6 +242,22 @@ impl SkinsPage {
             .flex_1()
             .tooltip(move |window, cx| Tooltip::new(name).build(window, cx))
             .child(Slider::new(&self.speed).accessibility_label(name))
+    }
+
+    /// How big the figure is, in a line that's also there without one.
+    fn zoom_line(&self, cx: &App) -> Div {
+        let name = texts(cx).skin_zoom;
+        let line = widgets::row(cx).h(px(24.)).gap(px(12.));
+        if self.figure.is_none() {
+            return line;
+        }
+        let slider = div()
+            .id("skin-zoom")
+            .flex_1()
+            .tooltip(move |window, cx| Tooltip::new(name).build(window, cx))
+            .child(Slider::new(&self.zoom).accessibility_label(name));
+        line.child(Icon::new(assets::IconName::ZoomIn).with_size(px(18.)))
+            .child(slider)
     }
 
     /// The button that gives the account what's shown, and the one that goes back.
@@ -302,8 +340,6 @@ impl SkinsPage {
 
     fn saved_skin(&self, index: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         const PICTURE: Size<Pixels> = size(px(160.), px(158.));
-        /// How high the picture of the whole player is, which only shows down to the waist.
-        const PLAYER: f32 = 250.;
 
         let texts = texts(cx);
         let saved = &self.saved[index];
@@ -311,13 +347,13 @@ impl SkinsPage {
         let frame = FrameLook::quiet(frame, cx);
         let is_shown = self.chosen == Some(index);
         let player = saved.picture.clone().map(|it| {
-            let width = PLAYER * FIGURE_SHAPE;
+            // It only shows down to the waist.
             img(it)
                 .absolute()
-                .top(px(2.))
-                .left((PICTURE.width - px(width)) / 2.)
-                .w(px(width))
-                .h(px(PLAYER))
+                .top(px(-8.))
+                .left((PICTURE.width - px(SMALL.0)) / 2.)
+                .w(px(SMALL.0))
+                .h(px(SMALL.1))
         });
         let picture = div()
             .relative()
@@ -532,7 +568,7 @@ impl Render for SkinsPage {
         let is_free = self.spinning.is_none() && self.dragged.is_none();
         if is_free && self.figure.is_some() && self.spins(cx) && window.is_window_active() {
             self.spin(cx);
-        } else if self.spinning.is_none() && self.figure.is_some() && self.yaw != self.drawn {
+        } else if self.spinning.is_none() && self.figure.is_some() && self.pose != self.drawn {
             self.draw_next(cx);
         }
         self.draw_window(cx);
