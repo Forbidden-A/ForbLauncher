@@ -99,6 +99,7 @@ pub(crate) const ARABIC: Texts = Texts {
     copy_log: "نسخ السجل",
     filter: "تصفية",
     only_problems: "المشاكل فقط",
+    wrap_lines: "التفاف النص",
     no_matches: "لا توجد نتائج",
 
     mods: "المودات",
@@ -465,6 +466,7 @@ pub(crate) const ARABIC: Texts = Texts {
     keep_skin: "حفظ السكن",
     no_cape: "بدون كيب",
     capes: "الكيبات",
+    elytra: "إليترا",
     copy_skin: "من لاعب",
     player_name_hint: "اسم اللاعب",
     show: "عرض",

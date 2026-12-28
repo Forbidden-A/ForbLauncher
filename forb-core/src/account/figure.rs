@@ -1,9 +1,9 @@
 //! Draws a player with a skin from any side.
 
-use std::f32::consts::PI;
+use std::{f32::consts::PI, mem};
 
 use image::{
-    Rgba, RgbaImage,
+    Pixel, Rgba, RgbaImage,
     imageops::{self, FilterType},
 };
 
@@ -12,19 +12,23 @@ use crate::scene::drawing;
 
 /// How many units the picture is wide and high.
 const UNITS: (f32, f32) = (22., 37.);
+/// How wide it is with an elytra.
+const ELYTRA_UNITS: f32 = 31.;
 /// Looks down a little at the top of the head.
 const PITCH: f32 = 0.22;
 /// How far a cape hangs away from the back, which can be seen behind it.
 const CAPE_LEAN: f32 = 0.21;
 /// Where a cape is fastened: how high, and how far behind the middle.
 const SHOULDERS: (f32, f32) = (24., 2.3);
+/// How far the wings of an elytra lean back and to their side while the player stands.
+const WING_ANGLE: f32 = PI / 12.;
 /// Farther away than any part of a player.
 const FAR: f32 = 64.;
 /// How big the picture of a head is.
 const HEAD: u32 = 64;
 /// How wide the picture of a cape is, about.
 const CAPE: u32 = 100;
-/// The colour of a player without a skin.
+/// The colour of a player without a skin, and of an elytra without a cape.
 const PLAIN: Rgba<u8> = Rgba([150, 150, 150, 255]);
 
 type Point = [f32; 3];
@@ -47,6 +51,40 @@ struct Part {
     /// How much bigger the box is than its texture says, on each side.
     grown: f32,
     mirrored: bool,
+    /// Whether the game ignores holes in its texture.
+    is_solid: bool,
+}
+
+/// What a player has on the back, as the bytes of a cape's picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Back<'a> {
+    Cape(&'a [u8]),
+    /// A cape's picture has an elytra too, which is grey without one.
+    Elytra(Option<&'a [u8]>),
+}
+
+/// Where a part is fastened, and how it's turned around that.
+#[derive(Clone, Copy)]
+struct Hinge {
+    at: Point,
+    lean: f32,
+    /// How far it's turned to the side.
+    spread: f32,
+}
+
+impl Hinge {
+    const STRAIGHT: Self = Self {
+        at: [0.; 3],
+        lean: 0.,
+        spread: 0.,
+    };
+}
+
+/// A pixel of something that can be seen through.
+struct Glass {
+    pixel: usize,
+    depth: f32,
+    color: [u8; 4],
 }
 
 struct Canvas {
@@ -54,12 +92,12 @@ struct Canvas {
     pixels: Vec<u8>,
     /// How near each pixel is. 0 is empty.
     depth: Vec<f32>,
+    glass: Vec<Glass>,
     width: usize,
     height: usize,
     scale: f32,
     yaw: f32,
-    /// How far everything is turned around the shoulders.
-    lean: f32,
+    hinge: Hinge,
 }
 
 /// The first pixel of a line where `start` plus `step` for each one is between 0 and 1,
@@ -77,21 +115,21 @@ fn inside(start: f32, step: f32, width: usize) -> (usize, usize) {
 impl Canvas {
     /// Where a point is on the picture, and how near it is.
     fn place(&self, [x, y, z]: Point) -> Point {
-        let (sin, cos) = self.lean.sin_cos();
-        let (up, out) = (y - SHOULDERS.0, z - SHOULDERS.1);
-        let (y, z) = (
-            SHOULDERS.0 + up * cos + out * sin,
-            SHOULDERS.1 + out * cos - up * sin,
-        );
+        let Hinge { at, lean, spread } = self.hinge;
+        let (x, y, z) = (x - at[0], y - at[1], z - at[2]);
+        let (sin, cos) = lean.sin_cos();
+        let (y, z) = (y * cos + z * sin, z * cos - y * sin);
+        let (sin, cos) = spread.sin_cos();
+        let (x, y) = (x * cos - y * sin, x * sin + y * cos);
+        let (x, y, z) = (x + at[0], y + at[1], z + at[2]);
         let (sin, cos) = self.yaw.sin_cos();
         let (x, z) = (x * cos + z * sin, z * cos - x * sin);
         let (sin, cos) = PITCH.sin_cos();
         // Around the middle of the player.
         let (y, z) = ((y - 16.) * cos - z * sin, (y - 16.) * sin + z * cos);
-        let (width, height) = UNITS;
         [
-            (x + width / 2.) * self.scale,
-            (height / 2. - y) * self.scale,
+            x * self.scale + self.width as f32 / 2.,
+            (UNITS.1 / 2. - y) * self.scale,
             z + FAR,
         ]
     }
@@ -99,7 +137,7 @@ impl Canvas {
     /// Draws a face whose texture starts at `origin`, with the edges `right` and `down`.
     fn face(
         &mut self,
-        skin: &RgbaImage,
+        (skin, part): (&RgbaImage, &Part),
         origin: Point,
         right: Point,
         down: Point,
@@ -129,11 +167,13 @@ impl Canvas {
         }
 
         let texels: Vec<[u8; 4]> = (v..v + height)
-            .flat_map(|y| (u..u + width).map(move |x| (x, y)))
+            .flat_map(|y| (0..width).map(move |x| (x, y)))
             .map(|(x, y)| {
+                let x = u + if part.mirrored { width - 1 - x } else { x };
                 let texel = skin.get_pixel_checked(x, y).copied();
                 let Rgba([red, green, blue, alpha]) = texel.unwrap_or(Rgba([0; 4]));
                 let lit = |color: u8| (f32::from(color) * light) as u8;
+                let alpha = if part.is_solid { 255 } else { alpha };
                 [lit(blue), lit(green), lit(red), alpha]
             })
             .collect();
@@ -176,13 +216,19 @@ impl Canvas {
                     };
                     let row = if row < rows { row } else { rows - 1 };
                     let texel = texels[row * columns + column];
-                    if texel[3] >= 16 {
+                    if texel[3] == 255 {
                         depths[index] = depth;
                         let pixel = index * 4;
                         pixels[pixel] = texel[0];
                         pixels[pixel + 1] = texel[1];
                         pixels[pixel + 2] = texel[2];
                         pixels[pixel + 3] = 255;
+                    } else if texel[3] > 0 {
+                        self.glass.push(Glass {
+                            pixel: line + first + index,
+                            depth,
+                            color: texel,
+                        });
                     }
                 }
                 index += 1;
@@ -205,7 +251,7 @@ impl Canvas {
         };
 
         self.face(
-            skin,
+            (skin, part),
             [x0, y1, z1],
             [w, 0., 0.],
             [0., -h, 0.],
@@ -213,13 +259,34 @@ impl Canvas {
             1.,
         );
         let back = (u + td * 2 + tw, v + td, tw, th);
-        self.face(skin, [x1, y1, z0], [-w, 0., 0.], [0., -h, 0.], back, 0.72);
-        let right = (first, v + td, td, th);
-        self.face(skin, [x0, y1, z0], [0., 0., d], [0., -h, 0.], right, 0.84);
-        let left = (second, v + td, td, th);
-        self.face(skin, [x1, y1, z1], [0., 0., -d], [0., -h, 0.], left, 0.84);
         self.face(
-            skin,
+            (skin, part),
+            [x1, y1, z0],
+            [-w, 0., 0.],
+            [0., -h, 0.],
+            back,
+            0.72,
+        );
+        let right = (first, v + td, td, th);
+        self.face(
+            (skin, part),
+            [x0, y1, z0],
+            [0., 0., d],
+            [0., -h, 0.],
+            right,
+            0.84,
+        );
+        let left = (second, v + td, td, th);
+        self.face(
+            (skin, part),
+            [x1, y1, z1],
+            [0., 0., -d],
+            [0., -h, 0.],
+            left,
+            0.84,
+        );
+        self.face(
+            (skin, part),
             [x0, y1, z0],
             [w, 0., 0.],
             [0., 0., d],
@@ -227,7 +294,87 @@ impl Canvas {
             1.,
         );
         let below = (u + td + tw, v, tw, td);
-        self.face(skin, [x0, y0, z1], [w, 0., 0.], [0., 0., -d], below, 0.6);
+        self.face(
+            (skin, part),
+            [x0, y0, z1],
+            [w, 0., 0.],
+            [0., 0., -d],
+            below,
+            0.6,
+        );
+    }
+
+    /// Mixes everything that can be seen through with what's behind it.
+    fn draw_glass(&mut self) {
+        let mut glass = mem::take(&mut self.glass);
+        glass.retain(|it| it.depth > self.depth[it.pixel]);
+        glass.sort_unstable_by(|one, two| one.depth.total_cmp(&two.depth));
+        for Glass { pixel, color, .. } in glass {
+            let below = &mut self.pixels[pixel * 4..pixel * 4 + 4];
+            Rgba::from_slice_mut(below).blend(&Rgba(color));
+        }
+    }
+
+    /// Gives the empty pixels around the player the colour next to them, which would darken the
+    /// edges in another size otherwise.
+    fn color_around(&mut self) {
+        let (width, height) = (self.width, self.height);
+        for pixel in 0..width * height {
+            if self.pixels[pixel * 4 + 3] == 0 {
+                continue;
+            }
+            let (x, y) = (pixel % width, pixel / width);
+            for y in y.saturating_sub(1)..(y + 2).min(height) {
+                for x in x.saturating_sub(1)..(x + 2).min(width) {
+                    let beside = y * width + x;
+                    if self.pixels[beside * 4 + 3] == 0 {
+                        self.pixels
+                            .copy_within(pixel * 4..pixel * 4 + 3, beside * 4);
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl Canvas {
+    fn cape(&mut self, cape: &RgbaImage) {
+        // Its outer side is where others have their front.
+        let part = Part {
+            from: [-5., SHOULDERS.0 - 16., SHOULDERS.1],
+            size: [10., 16., 1.],
+            texture: (0, 0),
+            grown: 0.,
+            mirrored: false,
+            is_solid: false,
+        };
+        self.yaw += PI;
+        self.hinge = Hinge {
+            at: [0., SHOULDERS.0, SHOULDERS.1],
+            lean: CAPE_LEAN,
+            spread: 0.,
+        };
+        self.part(cape, &part);
+    }
+
+    /// Draws both wings, whose texture is next to the cape's.
+    fn elytra(&mut self, cape: &RgbaImage) {
+        for (side, mirrored) in [(1., false), (-1., true)] {
+            self.hinge = Hinge {
+                at: [5. * side, 24., -2.],
+                lean: -WING_ANGLE,
+                spread: WING_ANGLE * side,
+            };
+            let part = Part {
+                from: [-5., 4., -4.],
+                size: [10., 20., 2.],
+                texture: (22, 0),
+                grown: 1.,
+                mirrored,
+                is_solid: false,
+            };
+            self.part(cape, &part);
+        }
     }
 }
 
@@ -240,6 +387,7 @@ fn parts(is_old: bool, slim: bool) -> Vec<Part> {
         texture,
         grown,
         mirrored: false,
+        is_solid: grown == 0.,
     };
     let (head, limb) = ([8., 8., 8.], [4., 12., 4.]);
     let arm_size = [arm, 12., 4.];
@@ -322,7 +470,7 @@ pub(super) fn head_of(png: &[u8]) -> Option<Drawing> {
 /// 0, and grey without a skin.
 pub fn draw_player(
     skin: Option<&Skin>,
-    cape: Option<&[u8]>,
+    back: Option<Back>,
     yaw: f32,
     height: u32,
 ) -> Option<Drawing> {
@@ -332,35 +480,41 @@ pub fn draw_player(
         None => RgbaImage::from_pixel(64, 64, PLAIN),
     };
     let scale = height as f32 / UNITS.1;
-    let width = (UNITS.0 * scale) as u32;
+    let units = match back {
+        Some(Back::Elytra(_)) => ELYTRA_UNITS,
+        _ => UNITS.0,
+    };
+    let width = (units * scale) as u32;
     let count = width as usize * height as usize;
     let mut canvas = Canvas {
         pixels: vec![0; count * 4],
         depth: vec![0.; count],
+        glass: Vec::new(),
         width: width as usize,
         height: height as usize,
         scale,
         yaw,
-        lean: 0.,
+        hinge: Hinge::STRAIGHT,
     };
     let is_old = skin.height() < skin.width();
     for part in parts(is_old, slim) {
         canvas.part(&skin, &part);
     }
-    let cape = cape.and_then(|it| image::load_from_memory(it).ok());
-    if let Some(cape) = cape {
-        // Its outer side is where others have their front.
-        let part = Part {
-            from: [-5., SHOULDERS.0 - 16., SHOULDERS.1],
-            size: [10., 16., 1.],
-            texture: (0, 0),
-            grown: 0.,
-            mirrored: false,
-        };
-        canvas.yaw = yaw + PI;
-        canvas.lean = CAPE_LEAN;
-        canvas.part(&cape.into_rgba8(), &part);
+    let picture = |it: &[u8]| Some(image::load_from_memory(it).ok()?.into_rgba8());
+    match back {
+        Some(Back::Cape(cape)) => {
+            if let Some(cape) = picture(cape) {
+                canvas.cape(&cape);
+            }
+        }
+        Some(Back::Elytra(cape)) => {
+            let plain = || RgbaImage::from_pixel(64, 32, PLAIN);
+            canvas.elytra(&cape.and_then(picture).unwrap_or_else(plain));
+        }
+        None => {}
     }
+    canvas.draw_glass();
+    canvas.color_around();
 
     Some(Drawing {
         width,
@@ -410,7 +564,7 @@ mod test_figure {
 
     use image::{ImageFormat, Rgba, RgbaImage};
 
-    use super::{Drawing, Skin, draw_cape, draw_player};
+    use super::{Back, Drawing, Skin, draw_cape, draw_player};
 
     fn png_of(picture: &RgbaImage) -> Vec<u8> {
         let mut png = Cursor::new(Vec::new());
@@ -508,7 +662,7 @@ mod test_figure {
     #[test]
     fn a_cape_hangs_away_from_the_legs() {
         let cape = RgbaImage::from_pixel(64, 32, Rgba([0, 200, 0, 255]));
-        let picture = draw_player(None, Some(&png_of(&cape)), PI / 2., 370).unwrap();
+        let picture = draw_player(None, Some(Back::Cape(&png_of(&cape))), PI / 2., 370).unwrap();
         let width = picture.width as usize;
         // A line through the legs, where the cape ends.
         let line = &picture.pixels[260 * width * 4..261 * width * 4];
@@ -523,11 +677,82 @@ mod test_figure {
         let cape = RgbaImage::from_pixel(64, 32, Rgba([0, 200, 0, 255]));
         let cape = png_of(&cape);
         for (yaw, is_visible) in [(0., false), (PI, true)] {
-            let picture = draw_player(None, Some(&cape), yaw, 370).unwrap();
+            let picture = draw_player(None, Some(Back::Cape(&cape)), yaw, 370).unwrap();
             let [blue, green, ..] = *middle(&picture) else {
                 panic!("the picture is too small");
             };
             assert_eq!(green > blue, is_visible, "{yaw}");
         }
+    }
+
+    #[test]
+    fn an_elytra_has_its_own_part_of_the_picture() {
+        let cape = RgbaImage::from_fn(64, 32, |x, _| {
+            if x < 22 {
+                Rgba([200, 0, 0, 255])
+            } else {
+                Rgba([0, 200, 0, 255])
+            }
+        });
+        let cape = png_of(&cape);
+        let colors = |back, yaw| {
+            let picture = draw_player(None, Some(back), yaw, 370).unwrap();
+            let solid = picture.pixels.chunks(4).filter(|it| it[3] == 255);
+            let (mut red, mut green) = (0, 0);
+            for it in solid {
+                red += usize::from(it[2] > it[1]);
+                green += usize::from(it[1] > it[2]);
+            }
+            (red, green)
+        };
+        assert_eq!(colors(Back::Elytra(Some(&cape)), PI).0, 0);
+        assert!(colors(Back::Elytra(Some(&cape)), PI).1 > 0);
+        // Its wings are wider than the player.
+        assert!(colors(Back::Elytra(Some(&cape)), 0.).1 > 0);
+        assert_eq!(colors(Back::Elytra(None), PI), (0, 0));
+        assert_eq!(colors(Back::Cape(&cape), PI).1, 0);
+    }
+
+    #[test]
+    fn the_whole_elytra_is_on_the_picture() {
+        for turn in 0..24 {
+            let yaw = turn as f32 / 24. * 2. * PI;
+            let picture = draw_player(None, Some(Back::Elytra(None)), yaw, 370).unwrap();
+            let width = picture.width as usize * 4;
+            for line in picture.pixels.chunks(width) {
+                assert_eq!((line[3], line[width - 1]), (0, 0), "{yaw}");
+            }
+        }
+    }
+
+    #[test]
+    fn mixes_glass_with_what_is_behind_it() {
+        // Red skin below blue glass.
+        let skin = RgbaImage::from_fn(64, 64, |x, y| {
+            let is_base = (y < 16 && x < 32) || (16..32).contains(&y) || (y >= 48 && x < 48);
+            if is_base && !(y >= 48 && x < 16) {
+                Rgba([200, 0, 0, 0])
+            } else {
+                Rgba([0, 0, 200, 51])
+            }
+        });
+        let (png, slim) = (png_of(&skin), false);
+        let picture = draw_player(Some(&Skin { png, slim }), None, 0., 370).unwrap();
+        // The base has no holes in the game, and blue comes first.
+        let [blue, 0, red, 255] = *middle(&picture) else {
+            panic!("the base has holes");
+        };
+        assert!(blue.abs_diff(40) <= 1 && red.abs_diff(160) <= 1);
+    }
+
+    #[test]
+    fn empty_pixels_beside_the_player_have_the_same_colour() {
+        let picture = draw_player(None, None, 0., 370).unwrap();
+        let line = picture.pixels.chunks(picture.width as usize * 4).nth(185);
+        let line: Vec<_> = line.unwrap().chunks(4).collect();
+        let first = line.iter().position(|it| it[3] == 255).unwrap();
+        assert_eq!(line[first - 1][..3], line[first][..3]);
+        assert_eq!(line[first - 1][3], 0);
+        assert_eq!(line[first - 2], [0; 4]);
     }
 }

@@ -6,7 +6,7 @@ use gpui_kit::{
     base::LogicalStyledExt,
     component::{
         Icon, IconName, Sizable, button::Button, menu::DropdownMenu, slider::Slider,
-        spinner::Spinner, tooltip::Tooltip,
+        spinner::Spinner, switch::Switch, tooltip::Tooltip,
     },
     prelude::FluentBuilder,
     *,
@@ -171,8 +171,12 @@ impl SkinsPage {
             }));
         match &self.figure {
             Some(picture) => {
+                let size = picture.size(0);
+                let shape = size.width.0 as f32 / size.height.0 as f32;
+                // An elytra needs a wider picture.
                 let picture = img(picture.clone())
-                    .w(px(height * FIGURE_SHAPE))
+                    .flex_none()
+                    .w(px(height * shape))
                     .h(px(height));
                 figure.child(picture)
             }
@@ -391,11 +395,19 @@ impl SkinsPage {
     /// each other if it `is_wide`.
     fn capes(&self, is_wide: bool, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
+        let elytra = self.figure.is_some().then(|| {
+            Switch::new("elytra")
+                .small()
+                .checked(self.has_elytra)
+                .label(texts.elytra)
+                .on_change(cx.listener(|this, has: &bool, _, cx| this.show_elytra(*has, cx)))
+        });
         let part = div().flex().flex_col().child(
             widgets::row(cx)
                 .min_h(TITLE_LINE)
                 .mb(px(12.))
-                .child(widgets::subtitle(texts.capes)),
+                .child(widgets::subtitle(texts.capes).flex_1())
+                .children(elytra),
         );
         let looks = match (&self.account, &self.looks) {
             (None, _) => {

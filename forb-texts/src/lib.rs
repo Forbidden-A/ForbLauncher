@@ -93,6 +93,7 @@ pub struct Texts {
     pub copy_log: &'static str,
     pub filter: &'static str,
     pub only_problems: &'static str,
+    pub wrap_lines: &'static str,
     pub no_matches: &'static str,
 
     pub mods: &'static str,
@@ -469,6 +470,7 @@ pub struct Texts {
     pub keep_skin: &'static str,
     pub no_cape: &'static str,
     pub capes: &'static str,
+    pub elytra: &'static str,
     pub copy_skin: &'static str,
     pub player_name_hint: &'static str,
     pub show: &'static str,

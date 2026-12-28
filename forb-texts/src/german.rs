@@ -85,6 +85,7 @@ pub(crate) const GERMAN: Texts = Texts {
     copy_log: "Protokoll kopieren",
     filter: "Filtern",
     only_problems: "Nur Probleme",
+    wrap_lines: "Zeilenumbruch",
     no_matches: "Keine Treffer",
 
     mods: "Mods",
@@ -463,6 +464,7 @@ pub(crate) const GERMAN: Texts = Texts {
     keep_skin: "Skin speichern",
     no_cape: "Kein Umhang",
     capes: "Umhänge",
+    elytra: "Elytren",
     copy_skin: "Von einem Spieler",
     player_name_hint: "Spielername",
     show: "Anzeigen",

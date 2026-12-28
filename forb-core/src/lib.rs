@@ -51,8 +51,8 @@ mod walk;
 mod write;
 
 pub use account::{
-    Account, AccountId, AccountsSnapshot, Cape, Drawing, Looks, SavedSkin, SignInError, SignInStep,
-    Skin, draw_cape, draw_player,
+    Account, AccountId, AccountsSnapshot, Back, Cape, Drawing, Looks, SavedSkin, SignInError,
+    SignInStep, Skin, draw_cape, draw_player,
 };
 pub use content::{
     BadMod, FileKind, GameMode, InstanceContent, LastPlace, LogFile, LogKind, Mod, ModLine,

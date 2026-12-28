@@ -11,7 +11,7 @@ use std::{
 };
 
 use forb_core::{
-    AccountId, Daylight, Forb, ForbError, ForbResult, Looks, SavedSkin, Skin, draw_cape,
+    AccountId, Back, Daylight, Forb, ForbError, ForbResult, Looks, SavedSkin, Skin, draw_cape,
     draw_player,
 };
 use gpui_kit::{component::slider::SliderState, *};
@@ -60,6 +60,8 @@ pub(crate) struct SkinsPage {
     shown: Option<Skin>,
     /// The ID of the cape that's shown, which the account may not wear yet either.
     cape: Option<String>,
+    /// Whether the figure has an elytra instead of the cape, with the same picture.
+    has_elytra: bool,
     saved: Vec<Saved>,
     /// The place in `saved` of the skin that the account wears.
     current: Option<usize>,
@@ -124,6 +126,7 @@ impl SkinsPage {
             cape_sides: HashMap::new(),
             shown: None,
             cape: None,
+            has_elytra: false,
             saved: Vec::new(),
             current: None,
             chosen: None,
@@ -250,8 +253,14 @@ impl SkinsPage {
     fn picture(&self) -> impl FnOnce() -> Option<Arc<RenderImage>> + Send + use<> {
         let cape = self.cape.as_ref().and_then(|it| self.capes.get(it));
         let (skin, cape, yaw) = (self.shown.clone(), cape.cloned(), self.yaw);
+        let has_elytra = self.has_elytra;
         move || {
-            let picture = draw_player(skin.as_ref(), cape.as_deref(), yaw, PREVIEW)?;
+            let back = if has_elytra {
+                Some(Back::Elytra(cape.as_deref()))
+            } else {
+                cape.as_deref().map(Back::Cape)
+            };
+            let picture = draw_player(skin.as_ref(), back, yaw, PREVIEW)?;
             pictures::drawn(picture)
         }
     }
@@ -513,8 +522,17 @@ impl SkinsPage {
 
     fn choose_cape(&mut self, cape: Option<String>, cx: &mut Context<Self>) {
         self.cape = cape;
-        // The player wants to see it.
-        if self.cape.is_some() && self.yaw.cos() > 0. {
+        self.show_back(self.cape.is_some(), cx);
+    }
+
+    fn show_elytra(&mut self, has_elytra: bool, cx: &mut Context<Self>) {
+        self.has_elytra = has_elytra;
+        self.show_back(has_elytra, cx);
+    }
+
+    /// Draws the figure again, from behind if there's `something` new to see.
+    fn show_back(&mut self, something: bool, cx: &mut Context<Self>) {
+        if something && self.yaw.cos() > 0. {
             self.yaw = YAW + PI;
         }
         self.draw(cx);

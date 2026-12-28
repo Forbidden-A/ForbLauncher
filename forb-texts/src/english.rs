@@ -88,6 +88,7 @@ pub(crate) const ENGLISH: Texts = Texts {
     copy_log: "Copy log",
     filter: "Filter",
     only_problems: "Problems only",
+    wrap_lines: "Word wrap",
     no_matches: "No matches",
 
     mods: "Mods",
@@ -464,6 +465,7 @@ pub(crate) const ENGLISH: Texts = Texts {
     keep_skin: "Save skin",
     no_cape: "No cape",
     capes: "Capes",
+    elytra: "Elytra",
     copy_skin: "From a player",
     player_name_hint: "Player name",
     show: "Show",

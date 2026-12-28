@@ -18,7 +18,7 @@ use crate::{
 };
 
 pub use error::SignInError;
-pub use figure::{Drawing, draw_cape, draw_player};
+pub use figure::{Back, Drawing, draw_cape, draw_player};
 pub(crate) use secret::Secret;
 pub use skins::{Cape, Looks, SavedSkin, Skin};
 
