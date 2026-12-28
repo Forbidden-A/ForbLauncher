@@ -29,11 +29,37 @@ Forb is in beta, and its files are on the [releases page](https://github.com/For
 
 ## Build
 
+Forb needs the newest stable [Rust](https://rustup.rs) and these packages:
+
 ```sh
-cargo run -p forb-gpui
+# Ubuntu and Debian
+sudo apt install build-essential pkg-config libfontconfig-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev bubblewrap
+
+# Arch
+sudo pacman -S --needed base-devel fontconfig wayland libxkbcommon libxkbcommon-x11 libxcb bubblewrap
+
+# Fedora
+sudo dnf install gcc gcc-c++ pkgconf-pkg-config fontconfig-devel wayland-devel libxkbcommon-devel libxkbcommon-x11-devel libxcb-devel bubblewrap
+
+# macOS
+xcode-select --install
+
+# Windows
+winget install --id Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+```
+
+Then this starts it:
+
+```sh
+cargo run --release --locked -p forb-gpui
+```
+
+These scripts make the files of a release:
+
+```sh
 scripts/make-app.sh       # macOS app
-scripts/make-appimage.sh  # Linux app
-scripts/make-windows.ps1  # Windows app
+scripts/make-appimage.sh  # Linux app, with patchelf
+scripts/make-windows.ps1  # Windows app, with NSIS for the setup
 ```
 
 ## License
