@@ -1765,7 +1765,7 @@ dependencies = [
 
 [[package]]
 name = "forb-core"
-version = "0.1.0-beta.2"
+version = "0.1.0-beta.3"
 dependencies = [
  "async-fs",
  "async-io",
@@ -1814,7 +1814,7 @@ dependencies = [
 
 [[package]]
 name = "forb-gpui"
-version = "0.1.0-beta.2"
+version = "0.1.0-beta.3"
 dependencies = [
  "base64 0.23.1",
  "embed-resource",
@@ -1837,7 +1837,7 @@ dependencies = [
 
 [[package]]
 name = "forb-texts"
-version = "0.1.0-beta.2"
+version = "0.1.0-beta.3"
 dependencies = [
  "forb-core",
  "sys-locale",
