@@ -1,14 +1,14 @@
 use std::{
-    collections::{BTreeMap, BTreeSet, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs,
     path::Path,
 };
 
-use futures::try_join;
+use futures::{join, try_join};
 use tracing::{debug, info};
 
 use super::{
-    ContentFile, InstalledProject, Newer, ProjectKind, ProjectVersion, Release,
+    ContentFile, InstalledProject, Newer, Platform, ProjectKind, ProjectVersion, Release,
     install::{
         Needed, add, copy_safe, delete, delete_both, mod_id, mod_ids, placed_data_packs,
         placed_files,
@@ -16,7 +16,7 @@ use super::{
     record::{AddedPack, ContentRecord, Replaced, Undo, world_of},
 };
 use crate::{
-    Dir, Forb, ForbResult, InstanceId, TaskKind,
+    Channel, Dir, Forb, ForbResult, InstanceId, LoaderKind, TaskKind,
     content::{Jar, off_path},
     counted::counted,
     dir::inside,
@@ -63,7 +63,11 @@ impl FoundUpdates {
         while let Some(next) = found.get(index).copied() {
             for need in &next.release.needs {
                 let is_exact = |it: &&Update| need.version.as_ref() == Some(&it.version().id);
-                let is_it = |it: &&Update| need.project.as_ref() == Some(&it.installed.project);
+                let is_it = |it: &&Update| {
+                    let installed = &it.installed;
+                    need.platform == installed.platform
+                        && need.project.as_ref() == Some(&installed.project)
+                };
                 let needed = self
                     .updates
                     .iter()
@@ -89,6 +93,42 @@ pub(super) struct PresentMod {
     origin: Option<InstalledProject>,
 }
 
+/// Mods by how their platforms look them up.
+pub(super) struct Known {
+    /// The hashes of the ones that Modrinth could know.
+    pub(super) sha1: Vec<String>,
+    /// The hashes and file numbers of the ones from CurseForge.
+    curseforge: Vec<(String, String)>,
+}
+
+impl Known {
+    pub(super) fn of<'a>(mods: impl IntoIterator<Item = &'a PresentMod>) -> Self {
+        let (mut sha1, mut curseforge) = (Vec::new(), Vec::new());
+        for it in mods {
+            match &it.origin {
+                Some(origin) if origin.platform == Platform::CurseForge => {
+                    curseforge.push((it.sha1.clone(), origin.version.clone()));
+                }
+                _ => sha1.push(it.sha1.clone()),
+            }
+        }
+        Self { sha1, curseforge }
+    }
+
+    pub(super) fn numbers(&self) -> Vec<String> {
+        self.curseforge.iter().map(|(_, it)| it.clone()).collect()
+    }
+
+    /// What was found by the numbers of files, by their hashes.
+    pub(super) fn by_hash<T: Clone>(&self, found: &HashMap<String, T>) -> Vec<(String, T)> {
+        let found = self
+            .curseforge
+            .iter()
+            .filter_map(|(sha1, number)| Some((sha1.clone(), found.get(number)?.clone())));
+        found.collect()
+    }
+}
+
 impl Forb {
     /// Looks for newer versions of an instance's mods and packs, also of the ones that are
     /// switched off.
@@ -101,18 +141,14 @@ impl Forb {
                 .await?;
 
         let version_id = &instance.version_id;
-        let known = |is_wanted: fn(&PresentMod) -> bool| {
-            let mods = mods
-                .iter()
-                .filter(|it| it.origin.is_some() && is_wanted(it));
-            mods.map(|it| it.sha1.clone()).collect::<Vec<_>>()
-        };
-        let others = known(|it| world_of(&it.path).is_none());
-        let data_packs = known(|it| world_of(&it.path).is_some());
+        let (data_packs, others): (Vec<_>, Vec<_>) = mods
+            .iter()
+            .filter(|it| it.origin.is_some())
+            .partition(|it| world_of(&it.path).is_some());
         let (loader, channel) = (instance.loader_kind(), instance.channel);
         let (newer, newer_packs) = try_join!(
-            self.modrinth_updates(&others, version_id, loader, channel),
-            self.modrinth_updates(&data_packs, version_id, None, channel),
+            self.newer(&others, version_id, loader, channel),
+            self.newer(&data_packs, version_id, None, channel),
         )?;
 
         let mut found = FoundUpdates::default();
@@ -135,8 +171,8 @@ impl Forb {
             };
             // Some platforms list the same file under several versions.
             let is_new = |it: &Release| {
-                let project = it.file.origin.as_ref().map(|it| &it.project);
-                it.file.sha1 != present.sha1 && project == Some(&installed.project)
+                let project = it.file.origin.as_ref().map(InstalledProject::key);
+                it.file.sha1 != present.sha1 && project == Some(installed.key())
             };
             let kind = ProjectKind::of(&present.path);
             let update_to = |mut release: Release| {
@@ -156,6 +192,25 @@ impl Forb {
         let count = counted(found.updates.len(), "update");
         debug!("found {count} for '{}'", instance.name);
         Ok(found)
+    }
+
+    /// Newer releases that fit, by the SHA-1 hash of each of `mods` that a platform knows.
+    async fn newer(
+        &self,
+        mods: &[&PresentMod],
+        version_id: &str,
+        // What mods are for, or `None` for data packs.
+        loader: Option<LoaderKind>,
+        channel: Channel,
+    ) -> ForbResult<HashMap<String, Newer>> {
+        let known = Known::of(mods.iter().copied());
+        let modrinth = self.modrinth_updates(&known.sha1, version_id, loader, channel);
+        let files = known.numbers();
+        let curseforge = self.curseforge_updates(&files, version_id, loader, channel);
+        let (newer, curseforge) = join!(modrinth, curseforge);
+        let mut newer = newer?;
+        newer.extend(known.by_hash(&curseforge));
+        Ok(newer)
     }
 
     /// Replaces mods with newer versions that stay off if they were, adding what those

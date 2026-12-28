@@ -231,7 +231,8 @@ impl Version {
         Some(Release {
             file: ContentFile {
                 path: kind.path_of(&file.filename),
-                url: file.url,
+                url: Some(file.url),
+                page: None,
                 mirrors: Vec::new(),
                 sha1: file.hashes.sha1,
                 hash: Hash::sha512(file.hashes.sha512),
@@ -245,6 +246,7 @@ impl Version {
             },
             needs: needs
                 .map(|it| Need {
+                    platform: Platform::Modrinth,
                     project: it.project_id,
                     version: it.version_id,
                 })

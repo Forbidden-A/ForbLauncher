@@ -5,4 +5,6 @@ mod network;
 pub use error::{NetworkError, TimeoutKind};
 #[cfg(test)]
 pub(crate) use fake_server::FakeServer;
-pub(crate) use network::{ApiBody, ApiRequest, ApiResponse, Network, NetworkResponse, host_of};
+pub(crate) use network::{
+    ApiBody, ApiRequest, ApiResponse, CURSEFORGE_HEADER, Network, NetworkResponse, host_of,
+};

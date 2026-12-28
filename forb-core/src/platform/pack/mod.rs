@@ -23,8 +23,9 @@ pub struct PackAbout {
 }
 
 impl PackAbout {
-    /// Reads a modpack or an instance that somebody shared, blocking.
-    fn read(path: &Path) -> ForbResult<Self> {
+    /// Reads a modpack or an instance that somebody shared, with the numbers of its files on
+    /// CurseForge, blocking.
+    fn read(path: &Path) -> ForbResult<(Self, Vec<u64>)> {
         if path.is_dir() {
             return Err(ForbError::UnknownFile(path.display().to_string()));
         }
@@ -35,21 +36,24 @@ impl PackAbout {
             unpacked = unpacked.saturating_add(file.size());
         }
         if let Some(name) = import::shared_name(&mut archive)? {
-            return Ok(Self {
+            let about = Self {
                 name,
                 unpacked,
                 ..Self::default()
-            });
+            };
+            return Ok((about, Vec::new()));
         }
         let contents = PackContents::read(path)?;
-        Ok(Self {
+        let numbers: Vec<_> = contents.numbers.iter().map(|(id, _)| *id).collect();
+        let about = Self {
             name: contents.name,
             version_id: Some(contents.version_id),
             loader: contents.loader,
-            files: contents.files.len(),
+            files: contents.files.len() + numbers.len(),
             download: contents.files.iter().map(|it| it.size).sum(),
             unpacked,
-        })
+        };
+        Ok((about, numbers))
     }
 }
 
@@ -57,7 +61,12 @@ impl Forb {
     /// Looks at a file that `import_file` could make an instance from.
     pub async fn look_at_pack(&self, path: &Path) -> ForbResult<PackAbout> {
         let path = path.to_path_buf();
-        blocking::unblock(move || PackAbout::read(&path)).await
+        let (mut about, numbers) = blocking::unblock(move || PackAbout::read(&path)).await?;
+        if !numbers.is_empty() && !self.has_curseforge_key() {
+            return Err(ForbError::NoCurseForgeKey);
+        }
+        about.download += self.curseforge_size(&numbers).await?;
+        Ok(about)
     }
 }
 
@@ -70,12 +79,14 @@ pub(super) struct PackContents {
     /// How much its makers recommend.
     pub(super) memory_mb: Option<u32>,
     pub(super) files: Vec<ContentFile>,
+    /// The numbers of files on CurseForge, and whether they're switched on.
+    pub(super) numbers: Vec<(u64, bool)>,
     /// Folders in the pack that go over the `minecraft` folder, in this order.
     pub(super) overrides: Vec<String>,
 }
 
 impl PackContents {
-    /// Reads a `.mrpack`, or a `.zip` that has all of its files, blocking.
+    /// Reads a `.mrpack` from Modrinth or a `.zip` from CurseForge, blocking.
     pub(super) fn read(path: &Path) -> ForbResult<Self> {
         let mut archive = ZipArchive::new(File::open(path)?).map_err(broken)?;
         let mut contents = if let Some(index) = text(&mut archive, "modrinth.index.json")? {
@@ -169,7 +180,7 @@ mod test_pack {
             &path,
             &[("modrinth.index.json", index), ("overrides/a", "12345")],
         );
-        let about = PackAbout::read(&path).unwrap();
+        let (about, _) = PackAbout::read(&path).unwrap();
         assert_eq!(about.name.as_deref(), Some("Big"));
         assert_eq!(about.version_id.as_deref(), Some("26.1.2"));
         assert_eq!((about.files, about.download), (1, 30));
@@ -179,12 +190,12 @@ mod test_pack {
             &path,
             &[("Mine/instance.cfg", "name=Shared\n"), ("Mine/a", "1")],
         );
-        let about = PackAbout::read(&path).unwrap();
+        let (about, _) = PackAbout::read(&path).unwrap();
         assert_eq!(about.name.as_deref(), Some("Shared"));
         assert_eq!(about.version_id, None);
         let nameless = index.replace("\"Big\"", "\" \"");
         zip(&path, &[("modrinth.index.json", &nameless)]);
-        assert_eq!(PackAbout::read(&path).unwrap().name, None);
+        assert_eq!(PackAbout::read(&path).unwrap().0.name, None);
 
         let folder = PackAbout::read(root.path());
         assert!(matches!(folder, Err(ForbError::UnknownFile(_))));

@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{fmt, path::PathBuf};
 
 use kdl::{KdlDocument, KdlNode};
 
@@ -150,13 +150,56 @@ impl LauncherSettings {
     }
 }
 
-/// How Forb gets to the internet after its next start.
+/// A key for a website's API that can't be printed by accident.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ApiKey(String);
+
+impl ApiKey {
+    /// `None` if `text` can't be a key.
+    pub fn new(text: &str) -> Option<Self> {
+        let text = text.trim();
+        let is_key = !text.is_empty() && text.bytes().all(|it| it.is_ascii_graphic());
+        is_key.then(|| Self(text.to_owned()))
+    }
+
+    /// The key itself, which must never be logged.
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for ApiKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ApiKey(…)")
+    }
+}
+
+/// How Forb gets to the internet, mostly after its next start.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct NetworkSettings {
     /// e.g., "http://10.0.0.1:8080", where `None` uses the one in the environment.
     pub proxy: Option<String>,
     /// How many files one server sends at once.
     pub downloads: Option<u32>,
+    /// The player's own key for CurseForge, which counts right away.
+    pub curseforge_key: Option<ApiKey>,
+    /// What Forb calls itself instead of `USER_AGENT`, which counts right away.
+    pub user_agent: Option<String>,
+    /// The app that players sign in to instead of `MICROSOFT_APP`.
+    pub microsoft_app: Option<String>,
+    /// The application that Discord shows instead of `DISCORD_APP`.
+    pub discord_app: Option<String>,
+}
+
+/// The settings of the network as the player typed them.
+#[derive(Clone, Copy, Default)]
+pub struct TypedNetwork<'a> {
+    pub proxy: &'a str,
+    pub downloads: &'a str,
+    pub curseforge_key: &'a str,
+    pub user_agent: &'a str,
+    pub microsoft_app: &'a str,
+    pub discord_app: &'a str,
 }
 
 /// Which typed settings of the network can't be used.
@@ -164,26 +207,70 @@ pub struct NetworkSettings {
 pub struct WrongNetwork {
     pub proxy: bool,
     pub downloads: bool,
+    pub curseforge_key: bool,
+    pub user_agent: bool,
+    pub microsoft_app: bool,
+    pub discord_app: bool,
 }
 
 fn is_proxy(text: &str) -> bool {
     ureq::Proxy::new(text).is_ok()
 }
 
+fn is_user_agent(text: &str) -> bool {
+    !text.trim().is_empty() && text.bytes().all(|it| it.is_ascii_graphic() || it == b' ')
+}
+
+/// Whether `text` looks like "78cbd84f-57e6-403f-ae44-a81fe799a46d".
+fn is_microsoft_app(text: &str) -> bool {
+    let is_hex = |it: &str| it.bytes().all(|it| it.is_ascii_hexdigit());
+    text.split('-').all(is_hex) && text.split('-').map(str::len).eq([8, 4, 4, 4, 12])
+}
+
+fn is_discord_app(text: &str) -> bool {
+    text.bytes().all(|it| it.is_ascii_digit()) && text.parse::<u64>().is_ok()
+}
+
+/// Uses `typed` if `is_right`, or nothing if it's empty, and says whether it's wrong.
+fn is_wrong(setting: &mut Option<String>, typed: &str, is_right: fn(&str) -> bool) -> bool {
+    let typed = typed.trim();
+    let wrong = !typed.is_empty() && !is_right(typed);
+    if !wrong {
+        *setting = (!typed.is_empty()).then(|| typed.to_owned());
+    }
+    wrong
+}
+
+/// The text of `node` if `is_right`.
+fn checked(node: &KdlNode, is_right: fn(&str) -> bool) -> Found<Option<String>> {
+    let text = Some(text(node)?).filter(|it| is_right(it));
+    known(node, text).map(Some)
+}
+
 impl NetworkSettings {
     pub const MOST_DOWNLOADS: u32 = 32;
+    /// What Forb calls itself in every request.
+    pub const USER_AGENT: &str = concat!("forbidden-a/forb-launcher/", env!("CARGO_PKG_VERSION"));
+    /// Forb's app at Microsoft, which isn't a secret.
+    pub const MICROSOFT_APP: &str = "78cbd84f-57e6-403f-ae44-a81fe799a46d";
+    /// The public ID of Forb's application on <https://discord.com/developers/applications>,
+    /// whose name Discord shows as the game, or `None` to show nothing.
+    pub const DISCORD_APP: Option<&str> = Some("1587112517635932283");
 
     /// Uses what the player typed, and keeps the value from before for what's wrong.
-    pub fn read_typed(&mut self, proxy: &str, downloads: &str) -> WrongNetwork {
-        let (proxy, downloads) = (proxy.trim(), downloads.trim());
-        let mut wrong = WrongNetwork::default();
-        if proxy.is_empty() {
-            self.proxy = None;
-        } else if is_proxy(proxy) {
-            self.proxy = Some(proxy.to_owned());
-        } else {
-            wrong.proxy = true;
-        }
+    pub fn read_typed(&mut self, typed: TypedNetwork<'_>) -> WrongNetwork {
+        let mut wrong = WrongNetwork {
+            proxy: is_wrong(&mut self.proxy, typed.proxy, is_proxy),
+            user_agent: is_wrong(&mut self.user_agent, typed.user_agent, is_user_agent),
+            microsoft_app: is_wrong(
+                &mut self.microsoft_app,
+                typed.microsoft_app,
+                is_microsoft_app,
+            ),
+            discord_app: is_wrong(&mut self.discord_app, typed.discord_app, is_discord_app),
+            ..WrongNetwork::default()
+        };
+        let downloads = typed.downloads.trim();
         match downloads.parse() {
             Ok(count) if (1..=Self::MOST_DOWNLOADS).contains(&count) => {
                 self.downloads = Some(count);
@@ -191,20 +278,25 @@ impl NetworkSettings {
             _ if downloads.is_empty() => self.downloads = None,
             _ => wrong.downloads = true,
         }
+        match ApiKey::new(typed.curseforge_key) {
+            None if !typed.curseforge_key.trim().is_empty() => wrong.curseforge_key = true,
+            key => self.curseforge_key = key,
+        }
         wrong
     }
 
     pub(super) fn read(&mut self, node: &KdlNode) -> Found<()> {
         for node in section(node)? {
             match node.name().value() {
-                "proxy" => {
-                    let proxy = text(node)?;
-                    if !is_proxy(&proxy) {
-                        return wrong(node, SettingsProblem::WrongValue);
-                    }
-                    self.proxy = Some(proxy);
-                }
+                "proxy" => self.proxy = checked(node, is_proxy)?,
                 "downloads" => self.downloads = Some(number(node, 1..=Self::MOST_DOWNLOADS)?),
+                "curseforge-key" => {
+                    let key = ApiKey::new(&text(node)?);
+                    self.curseforge_key = Some(known(node, key)?);
+                }
+                "user-agent" => self.user_agent = checked(node, is_user_agent)?,
+                "microsoft-app" => self.microsoft_app = checked(node, is_microsoft_app)?,
+                "discord-app" => self.discord_app = checked(node, is_discord_app)?,
                 _ => return wrong(node, SettingsProblem::Unknown),
             }
         }
@@ -219,5 +311,10 @@ impl NetworkSettings {
         };
         section.text("proxy", self.proxy.as_deref());
         section.number("downloads", self.downloads);
+        let key = self.curseforge_key.as_ref();
+        section.text("curseforge-key", key.map(ApiKey::expose));
+        section.text("user-agent", self.user_agent.as_deref());
+        section.text("microsoft-app", self.microsoft_app.as_deref());
+        section.text("discord-app", self.discord_app.as_deref());
     }
 }

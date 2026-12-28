@@ -8,13 +8,11 @@ use serde::Deserialize;
 use tracing::warn;
 
 use crate::{
-    ForbError, ForbResult, NetworkError,
+    ForbError, ForbResult, NetworkError, NetworkSettings,
     account::{Endpoints, SignInError, is_busy, secret::Secret},
     http::{ApiBody, ApiRequest, ApiResponse, Network},
 };
 
-/// Forb's app at Microsoft, which isn't a secret.
-const CLIENT_ID: &str = "78cbd84f-57e6-403f-ae44-a81fe799a46d";
 /// The second one is what makes Microsoft send a refresh token.
 const SCOPE: &str = "XboxLive.signin offline_access";
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
@@ -27,6 +25,9 @@ const SLOW_DOWN: Duration = Duration::from_secs(5);
 #[derive(Deserialize)]
 pub(super) struct DeviceCode {
     device_code: Secret,
+    /// The app that asked for the code.
+    #[serde(skip)]
+    app: String,
     pub(super) user_code: String,
     pub(super) verification_uri: String,
     /// In seconds.
@@ -49,15 +50,23 @@ struct Refusal {
     error_description: String,
 }
 
+/// The ID of the player's own app, or of Forb's.
+fn app(network: &Network) -> String {
+    let own = network.settings().microsoft_app;
+    own.unwrap_or_else(|| NetworkSettings::MICROSOFT_APP.into())
+}
+
 pub(super) async fn request_code(
     network: &Network,
     endpoints: &Endpoints,
 ) -> ForbResult<DeviceCode> {
-    let fields = vec![("client_id", CLIENT_ID.into()), ("scope", SCOPE.into())];
+    let app = app(network);
+    let fields = vec![("client_id", app.clone()), ("scope", SCOPE.into())];
     let origin = format!("{}/devicecode", endpoints.microsoft);
     let answer = network.call(form(origin, fields)).await?;
     if answer.status == 200 {
-        return Ok(serde_json::from_str(&answer.body)?);
+        let code = serde_json::from_str(&answer.body)?;
+        return Ok(DeviceCode { app, ..code });
     }
 
     Err(app_refused(&answer))
@@ -76,7 +85,7 @@ pub(super) async fn wait_for_player(
         Timer::after(interval).await;
 
         let fields = vec![
-            ("client_id", CLIENT_ID.into()),
+            ("client_id", code.app.clone()),
             ("grant_type", DEVICE_GRANT.into()),
             ("device_code", code.device_code.expose().into()),
         ];
@@ -124,7 +133,7 @@ pub(super) async fn refresh(
     refresh_token: &Secret,
 ) -> ForbResult<MicrosoftTokens> {
     let fields = vec![
-        ("client_id", CLIENT_ID.into()),
+        ("client_id", app(network)),
         ("grant_type", "refresh_token".into()),
         ("refresh_token", refresh_token.expose().into()),
         ("scope", SCOPE.into()),

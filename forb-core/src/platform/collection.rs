@@ -1,6 +1,6 @@
 //! Collections: lists of projects that people make on Modrinth.
 
-use super::Project;
+use super::{Platform, Project};
 use crate::{Forb, ForbError, ForbResult, InstanceId};
 
 /// A list of projects that someone made.
@@ -34,7 +34,7 @@ impl Forb {
         let not_one = || ForbError::NotACollection(link.trim().into());
         let id = collection_id(link).ok_or_else(not_one)?;
         let found = self.modrinth_collection(id).await?.ok_or_else(not_one)?;
-        let mut projects = self.projects(&found.projects).await?;
+        let mut projects = self.projects(Platform::Modrinth, &found.projects).await?;
         projects.sort_by_key(|it| it.name.to_lowercase());
         Ok(Collection {
             name: found.name,

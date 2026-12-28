@@ -6,7 +6,12 @@ use std::{
     time::Duration,
 };
 
-use super::{Project, known_content, update::present_mods};
+use futures::join;
+
+use super::{
+    InstalledProject, Platform, Project, ProjectKey, known_content,
+    update::{Known, present_mods},
+};
 use crate::{Forb, ForbResult, InstanceId, LoaderKind, content::ModInfo};
 
 /// Whether a mod has a version for another version of Minecraft.
@@ -78,8 +83,14 @@ impl Forb {
         })
         .await?;
 
-        let sha1: Vec<_> = mods.iter().map(|(_, it)| it.sha1.clone()).collect();
-        let known = self.modrinth_ready(&sha1, version_id, loader).await?;
+        let origins = Known::of(mods.iter().map(|(_, it)| it));
+        let numbers = origins.numbers();
+        let (known, curseforge) = join!(
+            self.modrinth_ready(&origins.sha1, version_id, loader),
+            self.curseforge_ready(&numbers, version_id, loader),
+        );
+        let mut known = known?;
+        known.extend(origins.by_hash(&curseforge));
 
         let mut readiness = Readiness::default();
         for (name, it) in mods {
@@ -104,34 +115,62 @@ impl Forb {
         };
         let content = self.instance_content(id).await?;
         let files = self.installed_files(id).await?;
-        let there: HashSet<_> = files.values().map(|it| it.project.as_str()).collect();
+        let there: HashSet<_> = files.values().map(InstalledProject::key).collect();
         let mut names = HashMap::new();
-        let mut versions = Vec::new();
+        let (mut versions, mut numbers) = (Vec::new(), Vec::new());
         for it in content.mods.iter().filter(|it| it.on) {
             if let Some(origin) = files.get(&it.path()) {
-                names.insert(origin.project.as_str(), it.name.as_str());
+                names.insert(origin.key(), it.name.as_str());
+                let versions = match origin.platform {
+                    Platform::Modrinth => &mut versions,
+                    Platform::CurseForge => &mut numbers,
+                };
                 versions.push(origin.version.clone());
             }
         }
 
-        let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        for (project, optional) in self.modrinth_optional(&versions).await? {
-            if !there.contains(optional.as_str())
-                && let Some(name) = names.get(project.as_str())
-            {
-                by.entry(optional).or_default().push((*name).to_owned());
+        let (modrinth, curseforge) = join!(
+            self.modrinth_optional(&versions),
+            self.curseforge_optional(&numbers),
+        );
+        let optional = [
+            (Platform::Modrinth, modrinth?),
+            (Platform::CurseForge, curseforge),
+        ];
+        let mut by: BTreeMap<ProjectKey, Vec<String>> = BTreeMap::new();
+        for (platform, optional) in optional {
+            for (project, optional) in optional {
+                let optional = (platform, optional);
+                if !there.contains(&optional)
+                    && let Some(name) = names.get(&(platform, project))
+                {
+                    by.entry(optional).or_default().push((*name).to_owned());
+                }
             }
         }
-        let ids: Vec<_> = by.keys().cloned().collect();
-        let fitting = self
-            .modrinth_fitting(&ids, &instance.version_id, loader)
-            .await?
-            .into_iter();
-        // One that didn't come from Modrinth is there under its name.
-        let fitting = fitting.filter(|it| content.mods.iter().all(|known| known.name != it.name));
+        let ids = |platform: Platform| {
+            let ids = by.keys().filter(|(it, _)| *it == platform);
+            ids.map(|(_, id)| id.clone()).collect::<Vec<_>>()
+        };
+        let (modrinth, curseforge) = (ids(Platform::Modrinth), ids(Platform::CurseForge));
+        let (fitting, others) = join!(
+            self.modrinth_fitting(&modrinth, &instance.version_id, loader),
+            self.curseforge_fitting(&curseforge, &instance.version_id, loader),
+        );
+        let mut fitting = fitting?;
+        // Both can have the same one.
+        for it in others {
+            if fitting.iter().all(|known| known.name != it.name) {
+                fitting.push(it);
+            }
+        }
+        // One from somewhere else is there under its name.
+        let fitting = fitting
+            .into_iter()
+            .filter(|it| content.mods.iter().all(|known| known.name != it.name));
         let mut found: Vec<_> = fitting
             .map(|project| Suggested {
-                by: by.remove(&project.id).unwrap_or_default(),
+                by: by.remove(&project.key()).unwrap_or_default(),
                 project,
             })
             .collect();
@@ -155,6 +194,8 @@ impl Forb {
             for (time, folder) in folders {
                 let known = known_content(&folder);
                 let origins = known.files.into_values().chain(known.modpack);
+                // CurseForge doesn't say where to give money.
+                let origins = origins.filter(|it| it.platform == Platform::Modrinth);
                 let projects: HashSet<_> = origins.map(|it| it.project).collect();
                 for project in projects {
                     *played.entry(project).or_default() += time;

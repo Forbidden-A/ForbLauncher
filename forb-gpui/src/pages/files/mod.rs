@@ -245,7 +245,7 @@ impl Render for FilesPage {
     }
 }
 
-/// What Modrinth calls these files.
+/// The kind of project that these files are.
 pub(crate) fn project_kind(kind: FileKind) -> ProjectKind {
     match kind {
         FileKind::Shader => ProjectKind::Shader,
@@ -265,7 +265,7 @@ fn nothing(text: &'static str, cx: &App) -> Div {
     filled().child(widgets::quiet(text, cx).pt(px(4.)))
 }
 
-/// The player wants to look for files on Modrinth.
+/// The player wants to look for files online.
 pub(crate) struct WantsToBrowse;
 
 impl EventEmitter<WantsToBrowse> for FilesPage {}
@@ -273,7 +273,7 @@ impl EventEmitter<WantsToBrowse> for FilesPage {}
 /// What a player without any files can do.
 fn browse_button(cx: &mut Context<FilesPage>) -> Div {
     let button = Button::new("browse-first")
-        .label(texts(cx).browse_modrinth)
+        .label(texts(cx).browse_online)
         .on_click(cx.listener(|_, _, _, cx| cx.emit(WantsToBrowse)));
     widgets::row(cx).pt(px(12.)).child(button)
 }

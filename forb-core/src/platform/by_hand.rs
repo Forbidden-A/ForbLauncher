@@ -10,7 +10,7 @@ use std::{
 use directories::UserDirs;
 use zip::ZipArchive;
 
-use super::encoded;
+use super::{curseforge::class_name, encoded};
 use crate::{Forb, ForbError, ForbResult, ProjectKind, content::FileKind};
 
 const CURSEFORGE: &str = "https://www.curseforge.com/minecraft/search";
@@ -32,13 +32,7 @@ pub struct NewDownload {
 
 /// The address of a search on CurseForge's website.
 pub fn curseforge_search(kind: ProjectKind, text: &str, version_id: Option<&str>) -> String {
-    let class = match kind {
-        ProjectKind::Mod => "mc-mods",
-        ProjectKind::Modpack => "modpacks",
-        ProjectKind::ResourcePack => "texture-packs",
-        ProjectKind::Shader => "shaders",
-        ProjectKind::DataPack => "data-packs",
-    };
+    let class = class_name(kind);
     let mut address = format!("{CURSEFORGE}?class={class}");
     if !text.is_empty() {
         address.push_str(&format!("&search={}", encoded(text)));

@@ -5,7 +5,7 @@ An opinionated Minecraft launcher for MacOS, Windows and Linux, written in Rust.
 ![Home with two instances](screenshot.png)
 
 - Every instance is a window with a changable screenshot, and flowers that grow with playtime.
-- Mods, modpacks, resource packs and shaders from Modrinth, with updates that can be rolledback.
+- Mods, modpacks, resource packs and shaders from Modrinth and CurseForge, with updates that can be rolledback.
 - A sandbox that keeps games away from all files except their own and what you allow.
 - Binary search that finds the mod that causes a problem.
 - Servers for friends, made from the version and mods of an instance.

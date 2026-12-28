@@ -90,9 +90,9 @@ impl Forb {
             .installed_projects(id)
             .await?
             .into_iter()
-            .map(|it| it.project)
+            .map(|it| it.key())
             .collect();
-        let found = self.projects(&Vec::from_iter(ids)).await?;
+        let found = self.projects_of(ids).await?;
         self.save_as_kit(name, found).await
     }
 

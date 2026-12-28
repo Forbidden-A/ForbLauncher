@@ -1,7 +1,7 @@
 //! Instances as files that others can use.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     fs::{self},
     path::{Path, PathBuf},
 };
@@ -17,7 +17,7 @@ use crate::{
     download::sha1_of,
     game::{GameFolder, is_launchers},
     instance::name,
-    platform::PackFile,
+    platform::{PackFile, Platform},
     walk::{files_in, size_of},
 };
 
@@ -26,18 +26,20 @@ use crate::{
 pub enum ExportKind {
     /// A `.mrpack` that every launcher with modpacks from Modrinth opens.
     Modrinth,
+    /// A `.zip` for CurseForge's app and other launchers with its modpacks.
+    CurseForge,
     /// The whole instance, which Prism Launcher opens too.
     Instance,
 }
 
 impl ExportKind {
-    pub const ALL: [Self; 2] = [Self::Instance, Self::Modrinth];
+    pub const ALL: [Self; 3] = [Self::Instance, Self::Modrinth, Self::CurseForge];
 
     /// How the file's name ends.
     fn extension(self) -> &'static str {
         match self {
             Self::Modrinth => "mrpack",
-            Self::Instance => "zip",
+            Self::CurseForge | Self::Instance => "zip",
         }
     }
 }
@@ -203,6 +205,12 @@ impl Forb {
                     .await?;
             }
             ExportKind::Modrinth => self.export_mrpack(&instance, export, files, to).await?,
+            ExportKind::CurseForge => {
+                let known = self.installed_files(id).await?;
+                let (export, to) = (export.clone(), to.to_path_buf());
+                blocking::unblock(move || write_manifest(&instance, &export, files, &known, &to))
+                    .await?;
+            }
         }
         task.finish();
         info!("exported '{id}' to '{}'", to.display());
@@ -310,6 +318,61 @@ impl Forb {
         }
         Ok(list)
     }
+}
+
+/// Writes a modpack for CurseForge, which only lists what's `known` to be from there,
+/// blocking.
+fn write_manifest(
+    instance: &Instance,
+    export: &Export,
+    files: Vec<Exported>,
+    known: &HashMap<String, InstalledProject>,
+    to: &Path,
+) -> ForbResult<()> {
+    let loader = instance.loader.as_ref();
+    let loader = loader.map(|it| format!("{}-{}", it.kind.id(), it.version));
+    let loader = loader.map(|id| json!({ "id": id, "primary": true }));
+    let numbers = |it: &InstalledProject| {
+        let is_theirs = it.platform == Platform::CurseForge;
+        let numbers = (it.project.parse::<u64>().ok()?, it.version.parse::<u64>());
+        numbers
+            .1
+            .ok()
+            .filter(|_| is_theirs)
+            .map(|file| (numbers.0, file))
+    };
+    let (mut listed, mut packed) = (Vec::new(), Vec::new());
+    for file in files {
+        let (path, on) = file.on();
+        match known.get(path).and_then(numbers) {
+            Some((project, file)) => listed.push(json!({
+                "projectID": project,
+                "fileID": file,
+                "required": on,
+            })),
+            None => packed.push(file),
+        }
+    }
+    let manifest = json!({
+        "minecraft": {
+            "version": instance.version_id,
+            "modLoaders": Vec::from_iter(loader),
+        },
+        "manifestType": "minecraftModpack",
+        "manifestVersion": 1,
+        "name": export.name,
+        "version": export.version,
+        "author": export.author,
+        "files": listed,
+        "overrides": "overrides",
+    });
+
+    let mut archive = Archive::new(to)?;
+    archive.json("manifest.json", &manifest)?;
+    for file in packed {
+        archive.file(&format!("overrides/{}", file.path), &file.file)?;
+    }
+    archive.finish()
 }
 
 /// Writes everything, in the layout of Prism Launcher, blocking.

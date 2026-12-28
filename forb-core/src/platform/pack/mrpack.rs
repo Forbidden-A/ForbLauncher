@@ -80,6 +80,7 @@ pub(super) fn read(text: &str) -> ForbResult<PackContents> {
         version_id: version_id.ok_or_else(|| broken("it has no version of Minecraft"))?,
         loader,
         memory_mb: None,
+        numbers: Vec::new(),
         files: files.collect::<ForbResult<_>>()?,
         overrides: vec!["overrides".into(), "client-overrides".into()],
     })
@@ -103,7 +104,8 @@ impl File {
             off: side == Some(Side::Optional) && self.path.ends_with(".jar"),
             path: self.path,
             origin: origin(&url),
-            url,
+            url: Some(url),
+            page: None,
             mirrors: urls.collect(),
             sha1: self.hashes.sha1,
             hash: Hash::sha512(self.hashes.sha512),
@@ -165,7 +167,8 @@ mod test_mrpack {
     fn knows_every_safe_address() {
         let urls = r#"https://cdn.modrinth.com/a.jar","https://example.com/a.jar","https://github.com/a.jar"#;
         let pack = read(&index(r#""minecraft":"1""#, urls)).unwrap();
-        assert_eq!(pack.files[0].url, "https://cdn.modrinth.com/a.jar");
+        let url = pack.files[0].url.as_deref();
+        assert_eq!(url, Some("https://cdn.modrinth.com/a.jar"));
         assert_eq!(pack.files[0].mirrors, ["https://github.com/a.jar"]);
     }
 

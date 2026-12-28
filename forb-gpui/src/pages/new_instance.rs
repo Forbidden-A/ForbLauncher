@@ -73,7 +73,7 @@ pub(crate) struct NewInstancePage {
     kits: Vec<Kit>,
     kit: Option<String>,
     included: IncludedVersions,
-    /// The modpacks on Modrinth, once the player wanted to see them.
+    /// The modpacks to browse, once the player wanted to see them.
     browser: Option<Entity<Browser>>,
     link: Entity<InputState>,
     frame: Frame,
@@ -176,7 +176,7 @@ impl NewInstancePage {
 
     /// Goes to the field that searches for modpacks, if they're shown.
     pub(crate) fn find(&self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.store.read(cx).new_from == NewFrom::Modrinth
+        if self.store.read(cx).new_from == NewFrom::Modpacks
             && let Some(browser) = &self.browser
         {
             browser.update(cx, |it, cx| it.find(window, cx));
@@ -348,7 +348,7 @@ impl NewInstancePage {
         let chosen = self.store.read(cx).new_from;
         let starts = [
             (NewFrom::Nothing, assets::IconName::Sprout, texts.blank),
-            (NewFrom::Modrinth, assets::IconName::Package, "Modrinth"),
+            (NewFrom::Modpacks, assets::IconName::Package, texts.modpacks),
             (
                 NewFrom::File,
                 assets::IconName::FileArchive,
@@ -859,7 +859,7 @@ impl Render for NewInstancePage {
             .flex_none()
             .child(widgets::subtitle(texts.start_from))
             .child(self.starts(cx).pt(px(10.)).pb(px(19.)));
-        if from == NewFrom::Modrinth && !is_creating {
+        if from == NewFrom::Modpacks && !is_creating {
             let store = &self.store;
             let browser = self
                 .browser
@@ -875,7 +875,7 @@ impl Render for NewInstancePage {
                 let form = match from {
                     NewFrom::File => self.file_form(cx),
                     NewFrom::Launchers => import(self.store.read(cx), cx),
-                    NewFrom::Nothing | NewFrom::Modrinth => self.form(cx),
+                    NewFrom::Nothing | NewFrom::Modpacks => self.form(cx),
                 };
                 // Alone in a big window, its fields would be very long.
                 let form = if from == NewFrom::Launchers {

@@ -5,7 +5,7 @@ use super::{
     LauncherSettings, LauncherSwitch, NetworkSettings, SandboxSettings, Settings, SettingsProblem,
     StartIn, Theme, WindowSettings, changed, parse,
 };
-use crate::{ForbError, LibrarySort};
+use crate::{ApiKey, ForbError, LibrarySort, TypedNetwork, WrongNetwork};
 
 fn problem(text: &str) -> (usize, SettingsProblem) {
     match parse(text, Path::new("settings.kdl")).unwrap_err() {
@@ -263,6 +263,10 @@ fn full() -> Settings {
         network: crate::NetworkSettings {
             proxy: Some("http://10.0.0.1:8080".into()),
             downloads: Some(4),
+            curseforge_key: ApiKey::new("$2a$10$not/a.key"),
+            user_agent: Some("someone/else 1.0".into()),
+            microsoft_app: Some("00000000-aaaa-BBBB-1111-0123456789ab".into()),
+            discord_app: Some("123456789012345678".into()),
         },
     }
 }
@@ -379,11 +383,67 @@ fn reads_what_players_type() {
         ),
         ("", "", (None, None), (false, false)),
     ] {
-        let wrong = network.read_typed(proxy, downloads);
+        let wrong = network.read_typed(TypedNetwork {
+            proxy,
+            downloads,
+            ..TypedNetwork::default()
+        });
         assert_eq!((wrong.proxy, wrong.downloads), expected_wrong, "{proxy}");
         let found = (network.proxy.as_deref(), network.downloads);
         assert_eq!(found, expected, "{proxy}");
     }
+}
+
+#[test]
+fn reads_a_typed_key() {
+    let mut network = NetworkSettings::default();
+    let mut read = |typed: &str| {
+        let wrong = network.read_typed(TypedNetwork {
+            curseforge_key: typed,
+            ..TypedNetwork::default()
+        });
+        let wrong = wrong.curseforge_key;
+        let key = network.curseforge_key.as_ref();
+        (key.map(|it| it.expose().to_owned()), wrong)
+    };
+    let key = Some("$2a$10$key".to_owned());
+    assert_eq!(read(" $2a$10$key\n"), (key.clone(), false));
+    assert_eq!(read("two words"), (key, true));
+    assert_eq!(read(" "), (None, false));
+}
+
+#[test]
+fn reads_what_forb_calls_itself() {
+    let mut network = NetworkSettings::default();
+    let app = "00000000-aaaa-BBBB-1111-0123456789ab";
+    let wrong = network.read_typed(TypedNetwork {
+        user_agent: " someone/else 1.0 ",
+        microsoft_app: app,
+        discord_app: "123",
+        ..TypedNetwork::default()
+    });
+    assert_eq!(wrong, WrongNetwork::default());
+    assert_eq!(network.user_agent.as_deref(), Some("someone/else 1.0"));
+    assert_eq!(network.microsoft_app.as_deref(), Some(app));
+
+    let before = network.clone();
+    let typed = [
+        ("a\nb", "123", "-1"),
+        ("ä", "0000000-0aaaa-1111-1111-0123456789ab", "+1"),
+    ];
+    for (user_agent, microsoft_app, discord_app) in typed {
+        let wrong = network.read_typed(TypedNetwork {
+            user_agent,
+            microsoft_app,
+            discord_app,
+            ..TypedNetwork::default()
+        });
+        assert!(wrong.user_agent && wrong.microsoft_app && wrong.discord_app);
+        assert_eq!(network, before);
+    }
+
+    network.read_typed(TypedNetwork::default());
+    assert_eq!(network, NetworkSettings::default());
 }
 
 #[test]

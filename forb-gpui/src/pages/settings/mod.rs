@@ -6,7 +6,8 @@ mod storage;
 use std::{collections::HashMap, sync::Arc};
 
 use forb_core::{
-    Daylight, GameSettings, Kit, Preset, Settings, Storage, StoragePart, WrongNetwork,
+    Daylight, GameSettings, Kit, NetworkSettings, Preset, Settings, Storage, StoragePart,
+    WrongNetwork,
 };
 use gpui_kit::{
     assets,
@@ -77,6 +78,10 @@ pub(crate) struct SettingsPage {
     form_changed: Subscription,
     proxy: Entity<InputState>,
     downloads: Entity<InputState>,
+    curseforge_key: Entity<InputState>,
+    user_agent: Entity<InputState>,
+    microsoft_app: Entity<InputState>,
+    discord_app: Entity<InputState>,
     /// What was typed there but can't be used.
     wrong_network: WrongNetwork,
     /// Whether something counts only after a restart.
@@ -129,7 +134,29 @@ impl SettingsPage {
             cx,
         );
 
+        let key = network.curseforge_key;
+        let key = key.map(|it| it.expose().to_owned()).unwrap_or_default();
+        let curseforge_key = ui::line(key, "", window, cx);
+        curseforge_key.update(cx, |it, cx| it.set_masked(true, window, cx));
+        let mut own = |setting: Option<String>, forbs| {
+            let input = ui::line(setting.unwrap_or_default(), forbs, window, cx);
+            let changed = cx.subscribe(&input, |this, _, event, cx| {
+                this.network_changed(event, cx);
+            });
+            (input, changed)
+        };
+        let (user_agent, user_agent_changed) = own(network.user_agent, NetworkSettings::USER_AGENT);
+        let (microsoft_app, microsoft_app_changed) =
+            own(network.microsoft_app, NetworkSettings::MICROSOFT_APP);
+        let (discord_app, discord_app_changed) = own(
+            network.discord_app,
+            NetworkSettings::DISCORD_APP.unwrap_or_default(),
+        );
+
         let subscriptions = vec![
+            user_agent_changed,
+            microsoft_app_changed,
+            discord_app_changed,
             cx.subscribe(&tint, |_, _, event, cx| {
                 if let SliderEvent::Change(value) = event {
                     let tint = value.end() as u32;
@@ -145,6 +172,9 @@ impl SettingsPage {
             }),
             cx.subscribe(&proxy, |this, _, event, cx| this.network_changed(event, cx)),
             cx.subscribe(&downloads, |this, _, event, cx| {
+                this.network_changed(event, cx);
+            }),
+            cx.subscribe(&curseforge_key, |this, _, event, cx| {
                 this.network_changed(event, cx);
             }),
             cx.observe_in(store, window, |this, store, window, cx| {
@@ -172,6 +202,10 @@ impl SettingsPage {
             form_changed,
             proxy,
             downloads,
+            curseforge_key,
+            user_agent,
+            microsoft_app,
+            discord_app,
             wrong_network: WrongNetwork::default(),
             needs_restart: false,
             own_themes: Vec::new(),

@@ -4,8 +4,8 @@ mod search;
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use forb_core::{
-    Category, ForbError, ForbResult, Instance, InstanceId, LoaderKind, Project, ProjectKind,
-    ProjectSort, ProjectVersion, Update, collection_id,
+    Category, ForbError, ForbResult, Instance, InstanceId, LoaderKind, Platform, Project,
+    ProjectKind, ProjectSort, ProjectVersion, Update, collection_id,
 };
 use gpui_kit::{
     component::{
@@ -33,9 +33,10 @@ const ICON_SIZE: (u32, u32) = (96, 96);
 pub(crate) struct Browser {
     store: Entity<Store>,
     instance: Option<InstanceId>,
+    platform: Platform,
     kind: ProjectKind,
     sort: ProjectSort,
-    /// What Modrinth has for `kind`.
+    /// What the platform has for `kind`.
     categories: Vec<Category>,
     /// The version of Minecraft and the mod loader that modpacks should be for.
     wanted: (Option<String>, Option<LoaderKind>),
@@ -65,7 +66,10 @@ impl Browser {
         let text = cx.new(|cx| InputState::new(window, cx).placeholder(search));
         text.update(cx, |text, cx| text.focus(window, cx));
         let subscriptions = [
-            cx.observe(store, |_, _, cx| cx.notify()),
+            cx.observe(store, |this, store, cx| {
+                this.look_for_key(&store, cx);
+                cx.notify();
+            }),
             cx.subscribe_in(&text, window, |this, text, event, window, cx| match event {
                 InputEvent::Change => {
                     let value = text.read(cx).value();
@@ -98,6 +102,7 @@ impl Browser {
         let mut browser = Self {
             store: store.clone(),
             instance,
+            platform: Platform::Modrinth,
             kind,
             sort: ProjectSort::default(),
             categories: Vec::new(),
@@ -130,6 +135,15 @@ impl Browser {
         if self.kind != kind {
             self.kind = kind;
             self.details = None;
+            self.load_categories(cx);
+            self.search(0, Duration::ZERO, cx);
+        }
+    }
+
+    /// Searches again once there's the key that was missing.
+    fn look_for_key(&mut self, store: &Entity<Store>, cx: &mut Context<Self>) {
+        let is_missing = matches!(self.problem, Some(ForbError::NoCurseForgeKey));
+        if is_missing && store.read(cx).forb.has_curseforge_key() {
             self.load_categories(cx);
             self.search(0, Duration::ZERO, cx);
         }
@@ -210,12 +224,13 @@ impl Browser {
 
     fn is_open(&self, project: &Project) -> bool {
         let details = self.details.as_ref();
-        details.is_some_and(|it| it.project.id == project.id)
+        details.is_some_and(|it| it.shows(project))
     }
 
     fn key(&self, project: &Project) -> InstallKey {
         InstallKey {
             instance: self.instance.clone(),
+            platform: project.platform,
             project: project.id.clone(),
         }
     }
@@ -230,7 +245,7 @@ impl Browser {
             .installed
             .get(self.instance.as_ref()?)?
             .iter()
-            .find(|it| it.project == project.id)?;
+            .find(|it| it.is_of(project))?;
         Some(&found.version)
     }
 
@@ -240,10 +255,7 @@ impl Browser {
             return None;
         }
         let found = store.found_updates(self.instance.as_ref()?)?;
-        found
-            .updates
-            .iter()
-            .find(|it| it.installed.project == project.id)
+        found.updates.iter().find(|it| it.installed.is_of(project))
     }
 
     fn install(
@@ -287,8 +299,10 @@ impl Browser {
             let mut versions = forb
                 .project_versions(&wanted, version_id.as_deref(), None)
                 .await?;
-            // A modpack always has one.
-            versions.retain(|it| loader.is_none_or(|loader| it.loaders.contains(&loader)));
+            // Not every author on CurseForge says which one a modpack has.
+            versions.retain(|it| {
+                it.loaders.is_empty() || loader.is_none_or(|loader| it.loaders.contains(&loader))
+            });
             let best = ProjectVersion::best(&versions).and_then(|it| versions.into_iter().nth(it));
             let nothing = || ForbError::NothingFits(wanted.name.clone());
             ForbResult::Ok(best.ok_or_else(nothing)?.id)

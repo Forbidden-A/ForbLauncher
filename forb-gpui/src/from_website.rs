@@ -1,4 +1,4 @@
-//! Dialogs for what isn't on Modrinth, which the player downloads in a browser.
+//! Dialogs for what Forb can't get itself, which the player downloads in a browser.
 
 use std::{collections::HashSet, path::PathBuf, time::Duration};
 

@@ -21,10 +21,10 @@ use std::{
 };
 
 use forb_core::{
-    AccountId, AccountsSnapshot, Forb, ForbError, ForbResult, ForbUpdate, GameLink, GameSettings,
-    GameVersions, GamesSnapshot, ImportableInstance, InstalledProject, InstanceId,
-    InstancesSnapshot, LastTab, LastWindow, LoaderKind, LoaderVersion, Settings, TasksSnapshot,
-    runs_as_copy,
+    AccountId, AccountsSnapshot, BlockedDownload, Forb, ForbError, ForbResult, ForbUpdate,
+    GameLink, GameSettings, GameVersions, GamesSnapshot, ImportableInstance, InstalledProject,
+    InstanceId, InstancesSnapshot, LastTab, LastWindow, LoaderKind, LoaderVersion, Settings,
+    TasksSnapshot, runs_as_copy,
 };
 use gpui_kit::*;
 use tracing::error;
@@ -113,6 +113,8 @@ pub(crate) struct Store {
     pub(crate) updates: HashMap<InstanceId, ModUpdates>,
     /// The instances whose updates are searched next.
     uncounted: Vec<InstanceId>,
+    /// What Forb waits for until the player downloaded it in a browser.
+    pub(crate) blocked_downloads: Vec<BlockedDownload>,
     /// What went wrong last, shown until the player closes it.
     pub(crate) problem: Option<ForbError>,
     /// What tries again, if that can solve the problem.
@@ -190,6 +192,7 @@ impl Store {
                 installed: HashMap::new(),
                 updates: HashMap::new(),
                 uncounted: Vec::new(),
+                blocked_downloads: Vec::new(),
                 problem: None,
                 retry: None,
                 says_that_its_a_copy: runs_as_copy(),
@@ -241,6 +244,7 @@ impl Store {
                     this.games = this.forb.games();
                     this.tasks = this.forb.tasks();
                     this.accounts = this.forb.accounts();
+                    this.blocked_downloads = this.forb.blocked_downloads();
                     this.note_changes();
                     this.look_at_heads(cx);
                     this.close_missing_tabs();
