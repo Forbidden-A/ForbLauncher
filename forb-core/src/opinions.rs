@@ -8,8 +8,8 @@ use std::{
 use directories::BaseDirs;
 
 use crate::{
-    Forb, ForbResult, GameSettings, GameSwitch, InstanceId, Loader, content::count_mods,
-    mojang::models::JavaVersion, system::total_memory_mb,
+    Forb, ForbResult, GameSettings, GameSwitch, InstanceId, JavaChoice, JavaVendor, Loader,
+    content::count_mods, mojang::models::JavaVersion, system::total_memory_mb,
 };
 
 /// Java 25 has everything that Forb wants, and Minecraft 26.1 needs it.
@@ -72,6 +72,18 @@ pub(crate) fn preferred_java(wanted: &JavaVersion, loader: Option<&Loader>) -> J
         }
     } else {
         wanted.clone()
+    }
+}
+
+/// The Java that Forb downloads if the player made `choice`, and who it's from.
+pub(crate) fn java_to_download(
+    wanted: &JavaVersion,
+    loader: Option<&Loader>,
+    choice: Option<&JavaChoice>,
+) -> (JavaVersion, JavaVendor) {
+    match choice {
+        Some(JavaChoice::From(vendor)) => (wanted.clone(), *vendor),
+        _ => (preferred_java(wanted, loader), JavaVendor::Mojang),
     }
 }
 
