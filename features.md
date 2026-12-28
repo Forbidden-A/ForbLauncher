@@ -110,4 +110,4 @@ The sandbox doesn't cover the network or the Minecraft session, so only install 
 
 ## Not ready
 
-- Updates of Forb by itself are built, but not yet tested, should be reviewed once beta 2 is released.
+- Updates of Forb by itself work on macOS, and aren't tested on Windows and Linux.
