@@ -1,12 +1,12 @@
 [package]
 name = "forb-gpui"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 edition = "2024"
 license = "GPL-3.0-only"
 
 [dependencies]
-forb-core = { version = "0.1.0-beta.1", path = "../forb-core" }
-forb-texts = { version = "0.1.0-beta.1", path = "../forb-texts" }
+forb-core = { version = "0.1.0-beta.2", path = "../forb-core" }
+forb-texts = { version = "0.1.0-beta.2", path = "../forb-texts" }
 gpui_http_client = "0.3.0"
 gpui-kit = { version = "=1.0.0", default-features = false, features = ["gpui-pre", "component", "assets", "x11"] }
 image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
