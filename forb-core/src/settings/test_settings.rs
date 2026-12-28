@@ -243,6 +243,7 @@ fn full() -> Settings {
             computer_load: Some(false),
             sort: Some(LibrarySort::Name),
             list: Some(true),
+            wrapped_log: Some(true),
             screenshot_sort: Some(crate::ScreenshotSort::Oldest),
             screenshot_groups: Some(false),
             screenshot_size: Some(400),

@@ -157,6 +157,8 @@ pub struct Appearance {
     pub sort: Option<LibrarySort>,
     /// Whether the library is a list, where `None` shows windows.
     pub list: Option<bool>,
+    /// Whether long lines of a log go on below, where `None` keeps them in one line.
+    pub wrapped_log: Option<bool>,
     pub screenshot_sort: Option<ScreenshotSort>,
     /// Whether screenshots of the same instance are together, which they are with `None`.
     pub screenshot_groups: Option<bool>,
@@ -178,6 +180,10 @@ impl Appearance {
 
     pub fn shows_list(&self) -> bool {
         self.list.unwrap_or(false)
+    }
+
+    pub fn wraps_log(&self) -> bool {
+        self.wrapped_log.unwrap_or(false)
     }
 
     pub fn groups_screenshots(&self) -> bool {
@@ -218,6 +224,7 @@ impl Appearance {
                 "less-motion" => self.less_motion = Some(boolean(node)?),
                 "computer-load" => self.computer_load = Some(boolean(node)?),
                 "list" => self.list = Some(boolean(node)?),
+                "wrapped-log" => self.wrapped_log = Some(boolean(node)?),
                 "screenshot-sort" => {
                     let sort = ScreenshotSort::from_name(&text(node)?);
                     self.screenshot_sort = Some(known(node, sort)?);
@@ -254,6 +261,7 @@ impl Appearance {
         section.boolean("computer-load", self.computer_load);
         section.text("sort", self.sort.map(LibrarySort::name));
         section.boolean("list", self.list);
+        section.boolean("wrapped-log", self.wrapped_log);
         let sort = self.screenshot_sort.map(ScreenshotSort::name);
         section.text("screenshot-sort", sort);
         section.boolean("screenshot-groups", self.screenshot_groups);

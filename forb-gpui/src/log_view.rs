@@ -23,6 +23,8 @@ use crate::{
     ui, widgets,
 };
 
+/// How far lines are measured outside of the visible part while they're wrapped.
+const OVERDRAW: Pixels = px(600.);
 /// Older lines are forgotten.
 const MAX_LINES: usize = 20_000;
 
@@ -70,6 +72,8 @@ pub(crate) struct LogView {
     matches: Option<Vec<usize>>,
     search: Entity<InputState>,
     scroll: UniformListScrollHandle,
+    /// The same lines as in `scroll`, for when they're wrapped and have other heights.
+    wrapped: ListState,
     time_zone: TimeZone,
     /// The older logs and crash reports.
     files: Vec<LogFile>,
@@ -116,6 +120,7 @@ impl LogView {
             matches: None,
             search,
             scroll: UniformListScrollHandle::new(),
+            wrapped: ListState::new(0, ListAlignment::Top, OVERDRAW),
             time_zone: TimeZone::system(),
             files: Vec::new(),
             file: None,
@@ -136,6 +141,7 @@ impl LogView {
                 self.show(None, cx);
             }
             self.find_matches();
+            self.show_end();
             cx.notify();
         }
     }
@@ -165,6 +171,7 @@ impl LogView {
         self.lines.clear();
         self.game = None;
         self.find_matches();
+        self.show_end();
         let Some(file) = file else {
             self._reading = Task::ready(());
             self.read(cx);
@@ -181,6 +188,7 @@ impl LogView {
                     Err(error) => ui::show_problem(error, cx),
                 }
                 this.find_matches();
+                this.show_end();
             },
         );
         cx.notify();
@@ -260,6 +268,39 @@ impl LogView {
     fn apply_filter(&mut self, cx: &mut Context<Self>) {
         self.find_matches();
         self.scroll.scroll_to_bottom();
+        self.show_end();
+        cx.notify();
+    }
+
+    /// Starts the wrapped lines from new, at the last one.
+    fn show_end(&self) {
+        self.wrapped
+            .reset_with_uniform_height(self.shown_count(), widgets::LOG_LINE);
+        self.wrapped.set_follow_mode(FollowMode::Tail);
+    }
+
+    /// Wraps the lines or stops that, still showing the same ones.
+    fn wrap(&mut self, wraps: bool, cx: &mut Context<Self>) {
+        let is_at_end = self.scroll.is_scrolled_to_end().unwrap_or(true);
+        if wraps {
+            self.show_end();
+            if !is_at_end {
+                let above = -self.scroll.0.borrow().base_handle.offset().y;
+                self.wrapped.scroll_to(ListOffset {
+                    item_ix: (above / widgets::LOG_LINE) as usize,
+                    offset_in_item: px(0.),
+                });
+            }
+        } else if self.wrapped.is_following_tail() {
+            self.scroll.scroll_to_bottom();
+        } else {
+            let first = self.wrapped.logical_scroll_top().item_ix;
+            self.scroll
+                .scroll_to_item_strict(first, ScrollStrategy::Top);
+        }
+        self.store.update(cx, |store, cx| {
+            store.change_settings(cx, |it| it.appearance.wrapped_log = Some(wraps));
+        });
         cx.notify();
     }
 
@@ -317,6 +358,8 @@ impl LogView {
             self.game = Some(game);
             self.next = 0;
             self.lines.clear();
+            self.find_matches();
+            self.show_end();
         }
 
         let entries: Vec<_> = match ended {
@@ -334,13 +377,21 @@ impl LogView {
             return;
         }
 
+        let before = self.shown_count();
         for entry in &entries {
             self.add(entry);
         }
-        while self.lines.len() > MAX_LINES {
-            self.lines.pop_front();
-        }
+        let old = self.lines.len().saturating_sub(MAX_LINES);
+        self.lines.drain(..old);
+        let forgotten = match &self.matches {
+            Some(matches) => matches.partition_point(|it| *it < old),
+            None => old.min(before),
+        };
         self.find_matches();
+        // Only these are measured again.
+        let kept = before - forgotten;
+        self.wrapped.splice(0..forgotten, 0);
+        self.wrapped.splice(kept..kept, self.shown_count() - kept);
         cx.notify();
     }
 
@@ -374,7 +425,7 @@ impl LogView {
             .unwrap_or_default()
     }
 
-    fn rows(&self, range: Range<usize>, cx: &App) -> Vec<Div> {
+    fn rows(&self, range: Range<usize>, wraps: bool, cx: &App) -> Vec<Div> {
         let look = look(cx);
         let quiet = cx.theme().muted_foreground;
         let cell = |width: f32| div().w(px(width)).flex_none().pr(px(12.)).truncate();
@@ -391,10 +442,10 @@ impl LogView {
                 let level = line.level.filter(|_| first).map(GameLogLevel::name);
                 let thread = first.then(|| line.thread.clone());
                 div()
-                    .h(widgets::LOG_LINE)
                     .flex()
                     .flex_row()
-                    .whitespace_nowrap()
+                    .when(wraps, |it| it.min_h(widgets::LOG_LINE).w_full())
+                    .when(!wraps, |it| it.h(widgets::LOG_LINE).whitespace_nowrap())
                     // The text of a file already says all this.
                     .when(!is_file, |it| {
                         it.child(cell(76.).text_color(quiet).child(line.time.clone()))
@@ -407,7 +458,8 @@ impl LogView {
                         div()
                             // Many lines have the same text.
                             .id(("log-line", row))
-                            .flex_none()
+                            .when(wraps, |it| it.flex_1().min_w_0())
+                            .when(!wraps, |it| it.flex_none())
                             .text_color(if bad || (is_file && line.level.is_some()) {
                                 color
                             } else {
@@ -425,12 +477,19 @@ impl LogView {
         (0..self.shown_count()).max_by_key(length)
     }
 
-    fn tools(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn tools(&self, wraps: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         widgets::row(cx)
             .flex_none()
-            .gap(px(14.))
-            .child(div().w(px(220.)).child(Input::new(&self.search).small()))
+            .flex_wrap()
+            .gap_x(px(14.))
+            .gap_y(px(8.))
+            .child(
+                div()
+                    .flex_none()
+                    .w(px(220.))
+                    .child(Input::new(&self.search).small()),
+            )
             .child(
                 Switch::new("only-problems")
                     .small()
@@ -440,6 +499,13 @@ impl LogView {
                         this.filter.only_problems = *only;
                         this.apply_filter(cx);
                     })),
+            )
+            .child(
+                Switch::new("wrap-lines")
+                    .small()
+                    .checked(wraps)
+                    .label(texts.wrap_lines)
+                    .on_change(cx.listener(|this, wraps: &bool, _, cx| this.wrap(*wraps, cx))),
             )
             .child(div().flex_1())
             .child(self.choose_log(cx))
@@ -480,11 +546,20 @@ impl Render for LogView {
                 .child(widgets::quiet(text, cx).pt(px(4.)));
         }
 
-        let rows = cx.processor(|this, range, _, cx| this.rows(range, cx));
+        let wraps = self.store.read(cx).settings.appearance.wraps_log();
         let count = self.shown_count();
         let lines = if count == 0 {
             widgets::note(texts.no_matches, cx).into_any_element()
+        } else if wraps {
+            let line = cx.processor(|this, row: usize, _, cx| {
+                let line = this.rows(row..row + 1, true, cx).pop();
+                line.unwrap_or_else(div).into_any_element()
+            });
+            list(self.wrapped.clone(), line)
+                .size_full()
+                .into_any_element()
         } else {
+            let rows = cx.processor(|this, range, _, cx| this.rows(range, false, cx));
             uniform_list("log", count, rows)
                 .size_full()
                 .with_width_from_item(self.longest())
@@ -495,7 +570,7 @@ impl Render for LogView {
         if self.space != Space::Large {
             return page.child(widgets::log_text_box(cx).child(lines));
         }
-        page.child(self.tools(cx))
+        page.child(self.tools(wraps, cx))
             .child(widgets::log_box(cx).child(lines))
     }
 }
