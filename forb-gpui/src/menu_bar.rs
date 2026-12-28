@@ -8,7 +8,8 @@ use objc2::{
     rc::Retained, sel,
 };
 use objc2_app_kit::{
-    NSImage, NSMenu, NSMenuItem, NSStatusBar, NSStatusItem, NSVariableStatusItemLength,
+    NSAccessibility, NSApplication, NSImage, NSMenu, NSMenuItem, NSStatusBar, NSStatusItem,
+    NSVariableStatusItemLength,
 };
 use objc2_foundation::{NSData, NSObject, NSObjectProtocol, NSSize, NSString, ns_string};
 
@@ -58,9 +59,14 @@ thread_local! {
     static SHOWN: RefCell<Option<Shown>> = const { RefCell::new(None) };
 }
 
-/// Whether the system shows the icon, which macOS always does.
+/// Whether macOS shows the icon, which the player can forbid in the system's settings.
 pub(crate) fn is_there() -> bool {
-    SHOWN.with_borrow(Option::is_some)
+    let Some(main) = MainThreadMarker::new() else {
+        return false;
+    };
+    // Only icons that macOS really shows are listed here.
+    let listed = NSApplication::sharedApplication(main).accessibilityExtrasMenuBar();
+    SHOWN.with_borrow(Option::is_some) && listed.is_some()
 }
 
 /// Shows the icon on the main thread, returning the numbers of the lines that get clicked,
