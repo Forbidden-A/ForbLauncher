@@ -1,8 +1,10 @@
+use std::mem;
+
 use gpui_kit::{
     assets::IconName,
     base::{LayoutDirection, LogicalStyledExt},
     component::{
-        Icon, Selectable, Sizable, TitleBar,
+        Icon, IconName as ControlIcon, Selectable, Sizable, TitleBar,
         button::{Button, ButtonVariants},
         tooltip::Tooltip,
     },
@@ -20,9 +22,11 @@ use crate::{
 
 /// How high the space for the tabs is.
 pub(crate) const TOP_BAR: Pixels = px(58.);
+/// The empty space below its buttons.
+pub(crate) const BELOW_BUTTONS: Pixels = px(12.);
 const SIDE: Pixels = px(34.);
-/// The space around the buttons for pages.
-const AROUND_PAGES: Pixels = px(3.);
+/// The space around the buttons in a group.
+const AROUND_GROUP: Pixels = px(3.);
 const TAB_MAX_WIDTH: Pixels = px(210.);
 /// Enough for the picture and a few letters.
 const TAB_MIN_WIDTH: Pixels = px(110.);
@@ -46,30 +50,102 @@ pub(crate) fn top_bar(
     };
     let clear = transparent_black();
     let shows_load = store.settings.appearance.shows_computer_load() && widgets::is_wide(window);
+    #[cfg(target_os = "linux")]
+    let layout = cx
+        .button_layout()
+        .unwrap_or_else(WindowButtonLayout::linux_default);
+    #[cfg(not(target_os = "linux"))]
+    let layout = WindowButtonLayout {
+        left: [None; MAX_BUTTONS_PER_SIDE],
+        right: [None; MAX_BUTTONS_PER_SIDE],
+    };
+    let mut first = window_buttons(layout.left, window, cx);
+    let mut last = window_buttons(layout.right, window, cx);
+    // Their sides stay the same in every language.
+    if LayoutDirection::global(cx).is_rtl() {
+        mem::swap(&mut first, &mut last);
+    }
     TitleBar::new()
         .h(TOP_BAR)
         .pl(left)
         .pr(right)
         .bg(clear)
-        // These buttons are only on Linux, and don't ask the window by themselves.
-        .on_close_window(|_, window, cx| {
-            if Store::global(cx).read(cx).can_stay_in_menu_bar() {
-                ui::stay_in_menu_bar(cx);
-            } else {
-                window.remove_window();
-            }
-        })
+        .window_controls(!cfg!(target_os = "linux"))
         .child(
             // Many tabs would make the bar wider than the window if they were part of its size.
             widgets::row(cx)
                 .absolute()
                 .inset_0()
                 .gap(px(12.))
+                .children(first)
                 .child(tabs(store, scroll, cx))
                 .children(shows_load.then(|| load.clone()))
                 .child(pages(store, cx))
-                .child(div().flex_none().occlude().child(player(store, cx))),
+                .child(div().flex_none().occlude().child(player(store, cx)))
+                .children(last),
         )
+}
+
+/// The window's own buttons for one side, on Linux desktops that leave them to Forb.
+fn window_buttons(
+    buttons: [Option<WindowButton>; MAX_BUTTONS_PER_SIDE],
+    window: &Window,
+    cx: &App,
+) -> Option<Div> {
+    let is_ours = matches!(window.window_decorations(), Decorations::Client { .. });
+    if !is_ours {
+        return None;
+    }
+    let texts = texts(cx);
+    let can = window.window_controls();
+    let buttons = buttons.into_iter().flatten().filter_map(|it| {
+        let (id, icon, name) = match it {
+            WindowButton::Minimize if can.minimize => {
+                ("minimize", ControlIcon::WindowMinimize, texts.minimize)
+            }
+            WindowButton::Maximize if can.maximize && window.is_maximized() => {
+                ("zoom", ControlIcon::WindowRestore, texts.zoom)
+            }
+            WindowButton::Maximize if can.maximize => {
+                ("zoom", ControlIcon::WindowMaximize, texts.zoom)
+            }
+            WindowButton::Close => ("close", ControlIcon::WindowClose, texts.close),
+            _ => return None,
+        };
+        let button = widgets::icon_button(id, icon, name, SIDE - AROUND_GROUP * 2.)
+            .ghost()
+            .rounded(RADIUS - AROUND_GROUP)
+            .on_click(move |_, window, cx| match it {
+                WindowButton::Minimize => window.minimize_window(),
+                WindowButton::Maximize => window.zoom_window(),
+                WindowButton::Close => close(window, cx),
+            });
+        Some(button)
+    });
+    let buttons: Vec<_> = buttons.collect();
+    let is_there = !buttons.is_empty();
+    // Not a row, which would turn around in Arabic.
+    is_there.then(|| group(cx).flex().items_center().children(buttons))
+}
+
+/// Closes the window, or only hides it if Forb stays in the menu bar.
+fn close(window: &mut Window, cx: &mut App) {
+    if Store::global(cx).read(cx).can_stay_in_menu_bar() {
+        ui::stay_in_menu_bar(cx);
+    } else {
+        window.remove_window();
+    }
+}
+
+/// The box around buttons that belong together.
+fn group(cx: &App) -> Div {
+    div()
+        .flex_none()
+        .occlude()
+        .gap(px(2.))
+        .p(AROUND_GROUP)
+        .rounded(RADIUS)
+        .bg(look(cx).panel)
 }
 
 /// Scrolls to the tab of the current page.
@@ -246,20 +322,17 @@ fn pages(store: &Store, cx: &App) -> impl IntoElement + use<> {
             _ => texts.settings,
         };
         let is_current = store.page == page;
-        widgets::icon_button(name, icon, name, SIDE - AROUND_PAGES * 2.)
+        widgets::icon_button(name, icon, name, SIDE - AROUND_GROUP * 2.)
             .ghost()
-            .rounded(RADIUS - AROUND_PAGES)
+            .rounded(RADIUS - AROUND_GROUP)
             .selected(is_current)
             .when(is_current, |it| it.bg(look(cx).current))
             .on_click(ui::open(page))
     });
-    widgets::row(cx)
-        .flex_none()
-        .occlude()
-        .gap(px(2.))
-        .p(AROUND_PAGES)
-        .rounded(RADIUS)
-        .bg(look(cx).panel)
+    group(cx)
+        .flex()
+        .flex_row_dir(cx)
+        .items_center()
         .children(buttons)
 }
 
