@@ -86,7 +86,9 @@ impl SkinsPage {
         let arms = has_skin.then(|| widgets::choices("arms", arms, slim, choose, cx));
         let turns = self.figure.is_some() && self.spins(cx);
         let speed = turns.then(|| self.speed(cx));
+        // In a higher card, the buttons stay at the bottom.
         let middle = widgets::row(cx)
+            .mt_auto()
             .h(px(38.))
             .gap(px(12.))
             .children(arms)
@@ -596,7 +598,7 @@ impl Render for SkinsPage {
                     .flex_none()
                     .h_full()
                     .overflow_y_scroll()
-                    .child(stage),
+                    .child(stage.min_h_full()),
             )
             .child(scrolling("collection", collection).flex_1().min_w_0())
             .child(scrolling("capes", capes).flex_none().w(CAPES_WIDTH));

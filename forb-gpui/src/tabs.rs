@@ -21,6 +21,8 @@ use crate::{
 /// How high the space for the tabs is.
 pub(crate) const TOP_BAR: Pixels = px(58.);
 const SIDE: Pixels = px(34.);
+/// The space around the buttons for pages.
+const AROUND_PAGES: Pixels = px(3.);
 const TAB_MAX_WIDTH: Pixels = px(210.);
 /// Enough for the picture and a few letters.
 const TAB_MIN_WIDTH: Pixels = px(110.);
@@ -244,9 +246,9 @@ fn pages(store: &Store, cx: &App) -> impl IntoElement + use<> {
             _ => texts.settings,
         };
         let is_current = store.page == page;
-        widgets::icon_button(name, icon, name, SIDE)
+        widgets::icon_button(name, icon, name, SIDE - AROUND_PAGES * 2.)
             .ghost()
-            .rounded(RADIUS)
+            .rounded(RADIUS - AROUND_PAGES)
             .selected(is_current)
             .when(is_current, |it| it.bg(look(cx).current))
             .on_click(ui::open(page))
@@ -255,7 +257,7 @@ fn pages(store: &Store, cx: &App) -> impl IntoElement + use<> {
         .flex_none()
         .occlude()
         .gap(px(2.))
-        .px(px(4.))
+        .p(AROUND_PAGES)
         .rounded(RADIUS)
         .bg(look(cx).panel)
         .children(buttons)

@@ -299,8 +299,15 @@ impl Render for ProgressBar {
             .children(flowers)
             .child(
                 div()
-                    .w(px(48.))
-                    .flex_none()
+                    .min_w(px(48.))
+                    .map(|it| {
+                        // It takes what the flowers leave, so the button is at the edge.
+                        if has_flowers {
+                            it.flex_1()
+                        } else {
+                            it.flex_none()
+                        }
+                    })
                     .text_end(cx)
                     .children(percent.map(|it| widgets::heading(16., it).whitespace_nowrap())),
             )
