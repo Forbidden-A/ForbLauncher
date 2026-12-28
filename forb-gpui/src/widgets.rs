@@ -73,6 +73,22 @@ fn paint_steps(bounds: Bounds<Pixels>, step: Pixels, color: Hsla, window: &mut W
     row(step * 2., bottom - step, bottom);
 }
 
+/// The shape of `stepped` as shadows without blur, for components that only let their shadow
+/// be changed. The colour has to be opaque, since they overlap.
+pub(crate) fn stepped_shadows(color: Hsla, step: Pixels) -> Vec<BoxShadow> {
+    let part = |x: f32, y: f32, inset: f32| {
+        BoxShadow::new(step * x, step * y, color).spread_radius(-step * inset)
+    };
+    // Two that are moved apart are as wide or as high as the whole.
+    vec![
+        part(-2., 0., 2.),
+        part(2., 0., 2.),
+        part(0., -2., 2.),
+        part(0., 2., 2.),
+        part(0., 0., 1.),
+    ]
+}
+
 /// The card that most things are on.
 pub(crate) fn card(cx: &App) -> Div {
     stepped(look(cx).panel, STEP)
@@ -998,5 +1014,38 @@ mod test_widgets {
         let expected = ["خطأ", "في", "/a b/Forb data/x.kdl", "السطر", "4", "x"];
         assert_eq!(found.iter().map(|it| &it.0).collect::<Vec<_>>(), expected);
         assert_eq!(found[2].1, "،");
+    }
+}
+
+#[cfg(test)]
+mod test_steps {
+    use gpui_kit::{Bounds, black, point, px, size};
+
+    use super::stepped_shadows;
+
+    #[test]
+    fn shadows_have_the_shape_of_a_card() {
+        let (width, height) = (100, 60);
+        let bounds = Bounds::new(point(px(0.), px(0.)), size(px(100.), px(60.)));
+        let parts = stepped_shadows(black(), px(8.));
+        let parts = parts.iter();
+        let parts: Vec<_> = parts
+            .map(|it| (bounds + it.offset).dilate(it.spread_radius))
+            .collect();
+        for x in -5..width + 5 {
+            for y in -5..height + 5 {
+                // How far it is from the closest edges.
+                let (from_side, from_end) = (x.min(width - 1 - x), y.min(height - 1 - y));
+                let is_inside = match from_end {
+                    ..0 => false,
+                    0..8 => from_side >= 16,
+                    8..16 => from_side >= 8,
+                    _ => from_side >= 0,
+                };
+                let at = point(px(x as f32 + 0.5), px(y as f32 + 0.5));
+                let is_covered = parts.iter().any(|it| it.contains(&at));
+                assert_eq!(is_covered, is_inside, "{x}, {y}");
+            }
+        }
     }
 }

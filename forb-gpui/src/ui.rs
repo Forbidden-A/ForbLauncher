@@ -414,6 +414,18 @@ pub(crate) fn quit(cx: &mut App) {
     });
 }
 
+/// Gives a dialog the corners of Forb's cards instead of round ones.
+fn pixelated<D: Styled>(dialog: D, cx: &App) -> D {
+    dialog
+        .bg(transparent_black())
+        .border_0()
+        .rounded_none()
+        .shadow(widgets::stepped_shadows(cx.theme().popover, widgets::STEP))
+        // Further in than the corners.
+        .p(px(20.))
+        .gap(px(16.))
+}
+
 /// The look that every dialog has.
 pub(crate) fn framed(
     dialog: Dialog,
@@ -421,9 +433,8 @@ pub(crate) fn framed(
     width: Pixels,
     cx: &App,
 ) -> Dialog {
-    dialog
+    pixelated(dialog, cx)
         .centered()
-        .bg(cx.theme().popover)
         .text_start(cx)
         .w(width)
         .title(title.into())
@@ -461,10 +472,9 @@ pub(crate) fn confirm(
     let work = Rc::new(work);
     window.open_alert_dialog(cx, move |dialog, _, cx| {
         let work = work.clone();
-        dialog
+        pixelated(dialog, cx)
             .confirm()
             .centered()
-            .bg(cx.theme().popover)
             .text_start(cx)
             .title(title.clone())
             .map(|it| described(it, details.clone(), cx))
@@ -577,10 +587,9 @@ pub(crate) fn show_dialog_if(
             .gap(px(8.))
             .child(cancel)
             .child(ok);
-        dialog
+        pixelated(dialog, cx)
             .confirm()
             .centered()
-            .bg(cx.theme().popover)
             .text_start(cx)
             .width(px(460.))
             .title(title.clone())

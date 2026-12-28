@@ -22,6 +22,8 @@ def crates(system: str) -> dict[str, str]:
     """The licenses of all crates that end up in Forb, without what only runs at build time."""
     command = ["cargo", "tree", "--locked", "-p", "forb-gpui", "--target", system]
     command += ["--edges", "normal,no-proc-macro", "--prefix", "none", "--format", "{p}|{l}"]
+    # CI asks for colours everywhere, which would end up in the names of licenses.
+    command += ["--color", "never"]
     lines = subprocess.check_output(command, cwd=ROOT, text=True).splitlines()
     found = {}
     for line in lines:
