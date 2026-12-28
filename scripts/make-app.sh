@@ -10,7 +10,7 @@ app=target/Forb.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "${CARGO_TARGET_DIR:-target}/release/forb-gpui" "$app/Contents/MacOS/forb"
-sed "s/>VERSION</>$version</" forb-gpui/assets/Info.plist > "$app/Contents/Info.plist"
+sed "s/>VERSION</>$version</; s/>NUMBERS</>${version%%-*}</" forb-gpui/assets/Info.plist > "$app/Contents/Info.plist"
 cp -R forb-gpui/assets/*.lproj "$app/Contents/Resources/"
 
 for icon in Forb Modpack; do

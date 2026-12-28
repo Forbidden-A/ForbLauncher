@@ -30,7 +30,7 @@ $nsis = Get-Command makensis -ErrorAction SilentlyContinue
 $nsis = if ($nsis) { $nsis.Source } else { "${env:ProgramFiles(x86)}\NSIS\makensis.exe" }
 if (Test-Path $nsis) {
     $setup = "$PWD\target\Forb-$version-windows-x86_64-setup.exe"
-    Run $nsis /V2 "/DVERSION=$version" "/DPROGRAM=$PWD\$folder\forb.exe" "/DOUT=$setup" forb-gpui\assets\windows\Forb.nsi
+    Run $nsis /V2 "/DVERSION=$version" "/DNUMBERS=$($version.Split('-')[0])" "/DPROGRAM=$PWD\$folder\forb.exe" "/DOUT=$setup" forb-gpui\assets\windows\Forb.nsi
     Write-Output "Made $setup"
 } else {
     Write-Output "Without NSIS, there's no setup"

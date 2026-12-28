@@ -1,5 +1,5 @@
 ﻿; Installs Forb for one player, without asking for an admin.
-; scripts/make-windows.ps1 calls this with VERSION, PROGRAM and OUT.
+; scripts/make-windows.ps1 calls this with VERSION, NUMBERS, PROGRAM and OUT.
 
 Unicode true
 SetCompressor /SOLID lzma
@@ -16,7 +16,7 @@ Name "Forb"
 OutFile "${OUT}"
 InstallDir "$LOCALAPPDATA\Programs\Forb"
 InstallDirRegKey HKCU "${LISTED}" "InstallLocation"
-VIProductVersion "${VERSION}.0"
+VIProductVersion "${NUMBERS}.0"
 VIAddVersionKey "ProductName" "Forb"
 VIAddVersionKey "FileDescription" "Forb"
 VIAddVersionKey "FileVersion" "${VERSION}"
