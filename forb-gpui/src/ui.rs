@@ -22,6 +22,7 @@ use gpui_kit::{
 };
 
 use crate::{
+    full_text::full_text,
     store::{Page, Store},
     texts::texts,
     widgets,
@@ -615,9 +616,14 @@ pub(crate) fn choose_world(
     window.open_dialog(cx, move |dialog, _, cx| {
         let rows = worlds.iter().enumerate().map(|(index, world)| {
             let (work, folder) = (work.clone(), world.folder.clone());
+            let name = div()
+                .min_w_0()
+                .truncate()
+                .child(full_text(world.name.clone()));
             Button::new(("world", index))
                 .w_full()
-                .label(world.name.clone())
+                .accessibility_label(world.name.clone())
+                .child(name)
                 .on_click(move |_, window, cx| {
                     work(folder.clone(), cx);
                     window.close_dialog(cx);
