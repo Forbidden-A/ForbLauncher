@@ -175,8 +175,9 @@ impl Store {
             matches!(state, Some(Import::Waiting))
         };
         let Some(next) = self.importable.iter().find(waiting) else {
+            // The page has what went wrong with the others.
             let mut states = self.imports.values();
-            if states.len() > 0 && states.all(|it| matches!(it, Import::Done(_))) {
+            if states.any(|it| matches!(it, Import::Done(_))) {
                 self.notify_player("Forb", texts::texts(cx).import_done, cx);
             }
             return;
