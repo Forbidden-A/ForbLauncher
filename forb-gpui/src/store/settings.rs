@@ -45,7 +45,9 @@ impl Store {
     pub(crate) fn show_appearance(&mut self, cx: &mut Context<Self>) {
         let appearance = &self.settings.appearance;
         let language = appearance.language.unwrap_or_else(texts::system_language);
-        let theme = appearance.theme.as_ref().unwrap_or(&theme::DEFAULT_THEME);
+        let theme = theme::shown(appearance, cx);
+        let chosen = appearance.theme.as_ref().unwrap_or(&theme::DEFAULT_THEME);
+        let follows_system = *chosen == Theme::System;
         let own = match theme {
             Theme::Own(name) => self.forb.own_theme(name).ok(),
             _ => None,
@@ -54,7 +56,14 @@ impl Store {
         theme::set_text_size(appearance.text_size());
         let less_motion = appearance.less_motion;
         cx.set_reduce_motion(less_motion.unwrap_or_else(theme::system_wants_less_motion));
-        theme::show(theme, own.as_ref(), tint, appearance.font.as_deref(), cx);
+        theme::show(
+            theme,
+            own.as_ref(),
+            follows_system,
+            tint,
+            appearance.font.as_deref(),
+            cx,
+        );
         texts::set_language(language, cx);
         self.draw_changed_windows(cx);
         // The menus are drawn by the system.

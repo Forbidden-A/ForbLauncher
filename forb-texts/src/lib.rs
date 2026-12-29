@@ -204,6 +204,8 @@ pub struct Texts {
     pub theme_lavender: &'static str,
     pub theme_cherry: &'static str,
     pub theme_honey: &'static str,
+    pub light_theme: &'static str,
+    pub dark_theme: &'static str,
     pub as_the_system: &'static str,
     pub language: &'static str,
     pub tint: &'static str,

@@ -199,6 +199,8 @@ pub(crate) const GERMAN: Texts = Texts {
     theme_lavender: "Lavendel",
     theme_cherry: "Kirsche",
     theme_honey: "Honig",
+    light_theme: "Helles Design",
+    dark_theme: "Dunkles Design",
     as_the_system: "Wie System",
     language: "Sprache",
     tint: "Tönung",

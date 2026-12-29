@@ -91,6 +91,11 @@ impl Theme {
         let known = Self::ALL.into_iter().find(|it| it.name() == name);
         known.unwrap_or(Self::Own(name))
     }
+
+    /// The theme called `name` if `System` can show it, which it can't do with itself.
+    fn for_system(name: String) -> Option<Self> {
+        Some(Self::from_name(name)).filter(|it| *it != Self::System)
+    }
 }
 
 /// The picture behind everything in Forb's window.
@@ -134,6 +139,10 @@ impl Background {
 pub struct Appearance {
     /// `None` leaves it to Forb.
     pub theme: Option<Theme>,
+    /// The one of `Theme::System` while the system is light, where `None` is `Theme::Light`.
+    pub light_theme: Option<Theme>,
+    /// The one of `Theme::System` while the system is dark, where `None` is `Theme::Dark`.
+    pub dark_theme: Option<Theme>,
     /// `None` follows the system.
     pub language: Option<Language>,
     /// `None` is the newest screenshot.
@@ -169,6 +178,15 @@ pub struct Appearance {
 impl Appearance {
     /// How wide screenshots can be.
     pub const SCREENSHOT_SIZES: RangeInclusive<u32> = 140..=500;
+
+    /// The theme of `Theme::System` while the system is dark or light.
+    pub fn system_theme(&self, is_dark: bool) -> &Theme {
+        if is_dark {
+            self.dark_theme.as_ref().unwrap_or(&Theme::Dark)
+        } else {
+            self.light_theme.as_ref().unwrap_or(&Theme::Light)
+        }
+    }
 
     pub fn shows_playtime(&self) -> bool {
         self.playtime.unwrap_or(true)
@@ -208,6 +226,8 @@ impl Appearance {
         for node in section(node)? {
             match node.name().value() {
                 "theme" => self.theme = Some(Theme::from_name(text(node)?)),
+                "light-theme" => self.light_theme = Theme::for_system(text(node)?),
+                "dark-theme" => self.dark_theme = Theme::for_system(text(node)?),
                 "language" => {
                     self.language = Some(known(node, Language::from_code(&text(node)?))?);
                 }
@@ -247,6 +267,8 @@ impl Appearance {
             return;
         };
         section.text("theme", self.theme.as_ref().map(Theme::name));
+        section.text("light-theme", self.light_theme.as_ref().map(Theme::name));
+        section.text("dark-theme", self.dark_theme.as_ref().map(Theme::name));
         section.text("language", self.language.map(Language::code));
         section.text(
             "background",

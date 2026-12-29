@@ -3,7 +3,7 @@ use std::{
     sync::atomic::{AtomicU32, Ordering},
 };
 
-use forb_core::{Frame, OwnTheme, Theme};
+use forb_core::{Appearance, Frame, OwnTheme, Theme};
 use gpui_kit::{
     component::{self, ActiveTheme, ThemeMode},
     *,
@@ -349,7 +349,7 @@ pub(crate) fn init(cx: &mut App) {
     if let Err(error) = cx.text_system().add_fonts(fonts) {
         warn!("can't load the fonts of titles: {error}");
     }
-    show(&DEFAULT_THEME, None, None, None, cx);
+    show(&DEFAULT_THEME, None, true, None, None, cx);
 }
 
 /// The current theme's colours.
@@ -382,25 +382,42 @@ pub(crate) fn set_text_size(percent: u32) {
 /// The file of a new theme of the player.
 pub(crate) const TEMPLATE: &str = include_str!("../assets/theme.kdl");
 
+fn is_system_dark(cx: &App) -> bool {
+    matches!(
+        cx.window_appearance(),
+        WindowAppearance::Dark | WindowAppearance::VibrantDark
+    )
+}
+
+/// The theme whose colours show, which is never `Theme::System`.
+pub(crate) fn shown<'a>(appearance: &'a Appearance, cx: &App) -> &'a Theme {
+    match appearance.theme.as_ref().unwrap_or(&DEFAULT_THEME) {
+        Theme::System => appearance.system_theme(is_system_dark(cx)),
+        theme => theme,
+    }
+}
+
 /// Changes the colours of every window, with `tint` in percent or `None` for the theme's
 /// own.
 pub(crate) fn show(
     theme: &Theme,
     own: Option<&OwnTheme>,
+    follows_system: bool,
     tint: Option<u32>,
     font: Option<&str>,
     cx: &mut App,
 ) {
-    let system = match cx.window_appearance() {
-        WindowAppearance::Dark | WindowAppearance::VibrantDark => Look::dark(),
-        _ => Look::light(),
+    let system = if is_system_dark(cx) {
+        Look::dark()
+    } else {
+        Look::light()
     };
     // The file of an own theme can be gone or have a mistake.
     let mut look = Look::fixed(theme).or(own.map(Look::of)).unwrap_or(system);
     if let Some(tint) = tint {
         look.tint = tint as f32 / 100.;
     }
-    let forced = (*theme != Theme::System).then_some(look.dark);
+    let forced = (!follows_system).then_some(look.dark);
     if cx.try_global::<SystemTheme>().map(|it| it.0) != Some(forced) {
         cx.set_global(SystemTheme(forced));
         // The system draws menus and the window's buttons.
