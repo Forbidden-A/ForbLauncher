@@ -101,7 +101,17 @@ struct QuiltPart {
     version: Option<String>,
     metadata: Option<QuiltAbout>,
     #[serde(default)]
+    provides: Vec<QuiltProvided>,
+    #[serde(default)]
     depends: Vec<QuiltNeed>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum QuiltProvided {
+    Id(String),
+    Full { id: String },
+    Other(IgnoredAny),
 }
 
 #[derive(Deserialize)]
@@ -308,10 +318,15 @@ impl ModInfo {
             } => Some(id),
             QuiltNeed::Full { .. } | QuiltNeed::Other(_) => None,
         });
+        let provides = it.provides.into_iter().filter_map(|it| match it {
+            QuiltProvided::Id(id) | QuiltProvided::Full { id } => Some(id),
+            QuiltProvided::Other(_) => None,
+        });
         // "org.example:mod" is the mod "mod".
-        let needs = needs.map(|id| id.rsplit(':').next().unwrap_or(&id).to_owned());
+        let short = |id: String| id.rsplit(':').next().unwrap_or(&id).to_owned();
         Self {
-            needs: needs.collect(),
+            needs: needs.map(short).collect(),
+            provides: provides.map(short).collect(),
             name: Some(name.unwrap_or_else(|| it.id.clone())),
             id: Some(it.id),
             version: it.version.filter(|it| is_filled(it)),
@@ -452,6 +467,7 @@ fn ids_inside(archive: &mut ZipFile) -> Vec<String> {
         };
         for name in [
             "fabric.mod.json",
+            "quilt.mod.json",
             "META-INF/neoforge.mods.toml",
             "META-INF/mods.toml",
         ] {
@@ -461,10 +477,10 @@ fn ids_inside(archive: &mut ZipFile) -> Vec<String> {
                 read.is_ok()
             });
             if read {
-                let info = if name.ends_with(".json") {
-                    ModInfo::from_fabric(&text)
-                } else {
-                    ModInfo::from_toml(&text)
+                let info = match name {
+                    "fabric.mod.json" => ModInfo::from_fabric(&text),
+                    "quilt.mod.json" => ModInfo::from_quilt(&text),
+                    _ => ModInfo::from_toml(&text),
                 };
                 ids.extend(info.id);
                 ids.extend(info.provides);
@@ -486,12 +502,45 @@ fn is_filled(text: &str) -> bool {
 
 #[cfg(test)]
 mod test_mod_info {
-    use std::{fs::File, io::Write};
+    use std::{
+        fs::File,
+        io::{Cursor, Write},
+    };
 
     use zip::{ZipWriter, write::SimpleFileOptions};
 
     use super::ModInfo;
     use crate::LoaderKind;
+
+    #[test]
+    fn knows_what_quilt_mods_provide() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("outer.jar");
+        let jar = |files: &[(&str, &[u8])]| {
+            let mut jar = ZipWriter::new(Cursor::new(Vec::new()));
+            for (name, bytes) in files {
+                jar.start_file(*name, SimpleFileOptions::default()).unwrap();
+                jar.write_all(bytes).unwrap();
+            }
+            jar.finish().unwrap().into_inner()
+        };
+        let inner = jar(&[(
+            "quilt.mod.json",
+            br#"{"quilt_loader":{"id":"inner","provides":["org.example:old_inner",7]}}"#,
+        )]);
+        let outer = jar(&[
+            (
+                "quilt.mod.json",
+                br#"{"quilt_loader":{"id":"outer","provides":[{"id":"lib","version":"1.0.0"},"flamingo"]}}"#,
+            ),
+            ("META-INF/jars/inner.jar", &inner),
+        ]);
+        std::fs::write(&path, outer).unwrap();
+
+        let info = ModInfo::read(&path);
+        assert_eq!(info.id.as_deref(), Some("outer"));
+        assert_eq!(info.provides, ["lib", "flamingo", "inner", "old_inner"]);
+    }
 
     #[test]
     fn knows_the_needs_of_each_loader() {

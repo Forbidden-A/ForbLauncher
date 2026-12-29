@@ -33,6 +33,25 @@ fn asks_for_what_works() {
 }
 
 #[test]
+fn quilt_also_finds_the_mods_of_fabric() {
+    let search = |kind| {
+        query(&ProjectSearch {
+            platform: Platform::Modrinth,
+            kind,
+            text: String::new(),
+            version_id: None,
+            loader: Some(LoaderKind::Quilt),
+            categories: Vec::new(),
+            sort: crate::ProjectSort::Best,
+            skip: 0,
+        })
+    };
+    let both = "%5B%22categories%3Aquilt%22%2C%22categories%3Afabric%22%5D";
+    assert!(search(ProjectKind::Mod).contains(both));
+    assert!(search(ProjectKind::Modpack).contains("%5B%22categories%3Aquilt%22%5D"));
+}
+
+#[test]
 fn reads_a_search() {
     let text = include_str!("../../../tests/fixtures/platforms/modrinth_search.json");
     let answer: SearchAnswer = serde_json::from_str(text).unwrap();
