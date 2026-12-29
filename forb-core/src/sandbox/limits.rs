@@ -87,7 +87,7 @@ pub(super) fn home_folder() -> ForbResult<PathBuf> {
 }
 
 /// Where the links in `path` end, blocking.
-pub(super) fn real(path: &Path) -> io::Result<PathBuf> {
+pub(crate) fn real(path: &Path) -> io::Result<PathBuf> {
     let real = fs::canonicalize(path)?;
     // Windows writes this in front, which nobody else does.
     let short = real.to_str().and_then(|it| it.strip_prefix(r"\\?\"));
