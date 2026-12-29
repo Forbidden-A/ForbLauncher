@@ -232,6 +232,8 @@ fn full() -> Settings {
         },
         appearance: Appearance {
             theme: Some(Theme::Light),
+            light_theme: Some(Theme::Honey),
+            dark_theme: Some(Theme::Own("Red".into())),
             language: Some(Language::Arabic),
             background: Some(Background::Colors),
             background_tint: Some(80),
@@ -453,6 +455,18 @@ fn old_themes_count_as_the_systems() {
         let settings = parse(&text, Path::new("")).unwrap();
         assert_eq!(settings.appearance.theme, Some(Theme::System), "{name}");
     }
+}
+
+#[test]
+fn the_systems_theme_never_shows_itself() {
+    let text = "appearance { light-theme system; dark-theme ocean; }";
+    let appearance = parse(text, Path::new("")).unwrap().appearance;
+    assert_eq!(appearance.system_theme(false), &Theme::Light);
+    assert_eq!(appearance.system_theme(true), &Theme::Ocean);
+    assert_eq!(
+        Settings::default().appearance.system_theme(true),
+        &Theme::Dark
+    );
 }
 
 #[test]
