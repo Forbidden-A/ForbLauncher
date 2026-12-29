@@ -176,6 +176,7 @@ impl SettingsPage {
                     .ghost()
                     .xsmall()
                     .icon(IconName::Close)
+                    .tooltip(texts.remove)
                     .accessibility_label(texts.remove)
                     .on_click(cx.listener(move |_, _, window, cx| {
                         let (view, removed) = (cx.weak_entity(), name.clone());

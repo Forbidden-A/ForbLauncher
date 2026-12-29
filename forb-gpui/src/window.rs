@@ -279,6 +279,7 @@ impl MainWindow {
                         .ghost()
                         .xsmall()
                         .icon(IconName::Close)
+                        .tooltip(texts(cx).close)
                         .accessibility_label(texts(cx).close)
                         .on_click(on_store(|store, cx| {
                             store.problem = None;
@@ -354,6 +355,7 @@ impl MainWindow {
             .ghost()
             .xsmall()
             .icon(IconName::Close)
+            .tooltip(texts(cx).close)
             .accessibility_label(texts(cx).close)
             .on_click(on_store(|store, cx| {
                 store.says_that_its_a_copy = false;
@@ -409,6 +411,7 @@ impl MainWindow {
             .ghost()
             .xsmall()
             .icon(IconName::Close)
+            .tooltip(texts.close)
             .accessibility_label(texts.close)
             .on_click(on_store(|store, cx| {
                 store.forb_update_state = ForbUpdateState::Hidden;

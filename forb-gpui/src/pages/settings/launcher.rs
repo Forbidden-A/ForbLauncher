@@ -307,6 +307,7 @@ pub(super) fn folders(launcher: &LauncherSettings, cx: &App) -> Div {
                         .ghost()
                         .xsmall()
                         .icon(IconName::Close)
+                        .tooltip(texts.remove)
                         .accessibility_label(texts.remove)
                         .on_click(on_store(move |store, cx| {
                             store.change_settings(cx, |it| {

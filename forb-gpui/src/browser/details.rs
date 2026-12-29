@@ -319,6 +319,7 @@ impl Browser {
             .ghost()
             .small()
             .icon(IconName::Close)
+            .tooltip(texts.close)
             .accessibility_label(texts.close)
             .on_click(cx.listener(|this, _, _, cx| {
                 this.details = None;

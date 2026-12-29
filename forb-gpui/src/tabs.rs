@@ -291,6 +291,7 @@ fn tab(index: usize, page: &Page, store: &Store, cx: &App) -> impl IntoElement +
         .xsmall()
         .border_0()
         .icon(gpui_kit::component::IconName::Close)
+        .tooltip(texts.close_tab)
         .accessibility_label(texts.close_tab)
         .on_click(move |_, _, cx| close(cx));
     let button = div()

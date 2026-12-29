@@ -122,6 +122,7 @@ impl FilesPage {
                     .ghost()
                     .small()
                     .icon(gpui_kit::component::IconName::Close)
+                    .tooltip(texts.cancel)
                     .accessibility_label(texts.cancel)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.selected.clear();
