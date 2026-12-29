@@ -13,7 +13,7 @@ use crate::{
     full_text::full_text,
     store::{Page, Store},
     texts::texts,
-    theme::{look, text_size},
+    theme::{RADIUS, look, text_size},
     ui::{self, on_store},
     widgets,
 };
@@ -213,7 +213,7 @@ fn sign_in(step: &SignInStep, cx: &App) -> impl IntoElement {
                 div()
                     .px(px(18.))
                     .py(px(10.))
-                    .rounded(px(8.))
+                    .rounded(RADIUS)
                     .bg(look(cx).well)
                     .font_family(cx.theme().mono_font_family.clone())
                     .text_size(text_size(28.))

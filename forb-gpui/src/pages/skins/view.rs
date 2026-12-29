@@ -504,7 +504,7 @@ impl SkinsPage {
                 .when(is_wide, |it| it.w(CAPES_WIDTH - px(28.)))
                 .px(px(10.))
                 .gap(px(14.))
-                .rounded(px(8.))
+                .rounded(RADIUS)
                 .border_2()
                 .border_color(if is_shown {
                     look.accent

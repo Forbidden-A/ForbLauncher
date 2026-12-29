@@ -7,7 +7,12 @@ use gpui_kit::{
 };
 
 use crate::{
-    full_text::full_text, store::Store, texts::texts, theme::look, ui, website_text::website_text,
+    full_text::full_text,
+    store::Store,
+    texts::texts,
+    theme::{RADIUS, look},
+    ui,
+    website_text::website_text,
     widgets,
 };
 
@@ -102,13 +107,13 @@ impl NewsPage {
                     .flex_none()
                     .w(px(168.))
                     .h(px(95.))
-                    .rounded(px(8.))
+                    .rounded(RADIUS)
                     .overflow_hidden()
                     .bg(look(cx).card)
                     .children(news.picture.clone().map(|it| {
                         img(it)
                             .size_full()
-                            .rounded(px(8.))
+                            .rounded(RADIUS)
                             .object_fit(ObjectFit::Cover)
                     })),
             )
@@ -140,7 +145,7 @@ impl NewsPage {
                     .id(("release-notes", index))
                     .px(px(12.))
                     .py(px(8.))
-                    .rounded(px(8.))
+                    .rounded(RADIUS)
                     .cursor_pointer()
                     .map(|it| {
                         if is_open {

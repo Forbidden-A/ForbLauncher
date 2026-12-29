@@ -28,7 +28,7 @@ use crate::{
     settings_form::SettingsForm,
     store::Store,
     texts::texts,
-    theme::{self, Look, look},
+    theme::{self, Look, RADIUS, look},
     ui::{self, on_store},
     widgets,
 };
@@ -302,7 +302,7 @@ impl SettingsPage {
                 .w_full()
                 .h(px(44.))
                 .px(px(12.))
-                .rounded(px(8.))
+                .rounded(RADIUS)
                 .when(is_current, |it| {
                     it.bg(look.selected).font_weight(FontWeight::SEMIBOLD)
                 })

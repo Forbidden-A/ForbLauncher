@@ -21,7 +21,7 @@ use crate::{
     names::Names,
     store::{Install, ModUpdates, Page, Store},
     texts::{Texts, texts},
-    theme::look,
+    theme::{RADIUS, look},
     ui, viewer,
     website_text::website_text,
     widgets,
@@ -416,7 +416,7 @@ fn pictures(page: &ProjectPage, cx: &App) -> Option<impl IntoElement + use<>> {
                     .flex_none()
                     .h(px(120.))
                     .w(px(200.))
-                    .rounded(px(8.))
+                    .rounded(RADIUS)
                     .overflow_hidden()
                     .bg(look.card)
                     .cursor_pointer()
@@ -428,7 +428,7 @@ fn pictures(page: &ProjectPage, cx: &App) -> Option<impl IntoElement + use<>> {
                     .child(
                         img(picture.url.clone())
                             .size_full()
-                            .rounded(px(8.))
+                            .rounded(RADIUS)
                             .object_fit(ObjectFit::Cover),
                     )
             }))

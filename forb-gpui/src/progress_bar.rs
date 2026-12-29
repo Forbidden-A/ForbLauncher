@@ -193,7 +193,7 @@ impl ProgressBar {
             .flex()
             .flex_col()
             .gap(px(14.))
-            .rounded(px(10.))
+            .rounded(RADIUS)
             .bg(cx.theme().popover)
             .border_1()
             .border_color(cx.theme().border)

@@ -16,7 +16,12 @@ use gpui_kit::{
 use std::ops::Range;
 
 use crate::{
-    full_text::full_text, store::Store, texts::texts, theme::look, ui, website_text::website_text,
+    full_text::full_text,
+    store::Store,
+    texts::texts,
+    theme::{RADIUS, look},
+    ui,
+    website_text::website_text,
     widgets,
 };
 
@@ -263,7 +268,7 @@ impl Render for Versions {
                     .w_full()
                     .px(px(10.))
                     .py(px(5.))
-                    .rounded(px(6.))
+                    .rounded(RADIUS)
                     .cursor_pointer()
                     .when(current == Some(index), |it| it.bg(look(cx).selected))
                     .tab_index(0)
