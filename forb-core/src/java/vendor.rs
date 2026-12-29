@@ -19,6 +19,7 @@ use super::{
 };
 use crate::{
     Dir, Forb, ForbError, ForbResult, Hash, JavaVendor, MetadataKind,
+    archive::unzip,
     download::RemoteFile,
     if_there::IfThere,
     java::FutureJava,
@@ -106,6 +107,14 @@ fn finders_size(root: &Path) -> u64 {
     finders.map(|it| size_of(&it)).sum()
 }
 
+/// Unpacks a zip or a tar.gz into `to`, blocking.
+fn unpack(archive: &Path, to: &Path) -> ForbResult<()> {
+    if archive.extension().is_some_and(|it| it == "zip") {
+        return unzip(archive, to);
+    }
+    Ok(tar::Archive::new(GzDecoder::new(File::open(archive)?)).unpack(to)?)
+}
+
 fn note_size(size: u64, record: &Path) -> io::Result<()> {
     fs::write(record, size.to_string())
 }
@@ -132,9 +141,14 @@ impl MetadataItem for AzulItem {
             "x86_64" => "x64",
             arch => arch,
         };
+        // Most versions for Windows have no other.
+        let archive_type = match self.platform.os {
+            OsName::Windows => "zip",
+            _ => "tar.gz",
+        };
         let major_version = self.major_version;
         let origin = format!(
-            "{AZUL}?java_version={major_version}&os={os}&arch={arch}&archive_type=tar.gz\
+            "{AZUL}?java_version={major_version}&os={os}&arch={arch}&archive_type={archive_type}\
              &java_package_type=jre&javafx_bundled=false&crac_supported=false&latest=true\
              &release_status=ga&availability_types=ca&page=1&page_size=1\
              &include_fields=sha256_hash,size"
@@ -211,12 +225,15 @@ impl Forb {
         };
 
         let dir = &self.inner.dir;
-        let folder = name.strip_suffix(".tar.gz").unwrap_or(&name);
+        let folder = [".tar.gz", ".zip"]
+            .iter()
+            .find_map(|it| name.strip_suffix(it))
+            .unwrap_or(&name);
         let archived = Archived {
             major_version,
             root: dir.java_runtime(vendor.id(), folder)?,
             record: dir.java_check_record(vendor.id(), folder)?,
-            archive: dir.java_cache().join(format!("{folder}.tar.gz")),
+            archive: dir.java_cache().join(&name),
         };
         let file = RemoteFile {
             expected_hash: Some(Hash::sha256(sha256)),
@@ -247,7 +264,7 @@ impl Forb {
             if !is_whole(&root, &record, major_version) {
                 let staged = tempfile::tempdir_in(staging)?;
                 let unpacked = staged.path().join("java");
-                tar::Archive::new(GzDecoder::new(File::open(&archive)?)).unpack(&unpacked)?;
+                unpack(&archive, &unpacked)?;
                 check(&in_folder(&unpacked).ok_or_else(nothing)?, major_version)?;
 
                 let folder = root.parent().unwrap_or(&root);
@@ -272,9 +289,15 @@ impl Forb {
 
 #[cfg(test)]
 mod test_vendor {
-    use std::fs;
+    use std::{
+        fs::{self, File},
+        io::Write,
+    };
 
-    use super::{is_whole, note_size};
+    use flate2::{Compression, write::GzEncoder};
+    use zip::{ZipWriter, write::SimpleFileOptions};
+
+    use super::{in_folder, is_whole, note_size, unpack};
 
     #[test]
     fn notices_missing_files() {
@@ -300,10 +323,67 @@ mod test_vendor {
         assert!(!is_whole(&java, &record, 21));
     }
 
+    #[test]
+    fn unpacks_what_each_system_gets() {
+        let root = tempfile::tempdir().unwrap();
+        let program = if cfg!(windows) { "java.exe" } else { "java" };
+        let program = format!("java-21-jre/bin/{program}");
+
+        let zip = root.path().join("java-21.zip");
+        let mut writer = ZipWriter::new(File::create(&zip).unwrap());
+        writer
+            .start_file(&*program, SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(b"java").unwrap();
+        writer.finish().unwrap();
+
+        let tar = root.path().join("java-21.tar.gz");
+        let file = GzEncoder::new(File::create(&tar).unwrap(), Compression::default());
+        let mut builder = tar::Builder::new(file);
+        let mut header = tar::Header::new_gnu();
+        header.set_size(4);
+        header.set_mode(0o755);
+        builder
+            .append_data(&mut header, &program, b"java".as_slice())
+            .unwrap();
+        builder.into_inner().unwrap().finish().unwrap();
+
+        for (archive, to) in [(zip, "from-zip"), (tar, "from-tar")] {
+            let to = root.path().join(to);
+            unpack(&archive, &to).unwrap();
+            assert_eq!(in_folder(&to), Some(to.join(&program)));
+        }
+    }
+
+    #[test]
+    #[ignore = "needs the internet"]
+    fn finds_archives_for_windows() {
+        let (_root, forb) = forb();
+        let platform = Platform {
+            os: OsName::Windows,
+            arch: "x86_64",
+        };
+        for (major_version, vendor) in [
+            (8, JavaVendor::Azul),
+            (21, JavaVendor::Azul),
+            (25, JavaVendor::Azul),
+            (21, JavaVendor::Adoptium),
+        ] {
+            let found = forb.find_archived(major_version, vendor, platform);
+            let (_, files) = block_on(found).unwrap();
+            let name = files[0].dest.to_string_lossy().into_owned();
+            assert!(name.ends_with(".zip"), "{vendor:?} {major_version}: {name}");
+        }
+    }
+
     use crate::testing::forb;
     use futures::executor::block_on;
 
-    use crate::{JavaVendor, java::FutureJava, mojang::models::Platform};
+    use crate::{
+        JavaVendor,
+        java::FutureJava,
+        mojang::models::{OsName, Platform},
+    };
 
     #[test]
     #[ignore = "needs the internet"]
