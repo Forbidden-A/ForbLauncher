@@ -16,7 +16,16 @@ use crate::{ForbError, ForbResult, dir::inside, system};
 const SPARE_SPACE: u64 = 256 * 1024 * 1024;
 
 /// The endings of files that are compressed already.
-const PACKED: [&str; 7] = [".jar", ".zip", ".png", ".ogg", ".disabled", ".mca", ".dat"];
+const PACKED: [&str; 8] = [
+    ".jar",
+    ".zip",
+    ".png",
+    ".jpg",
+    ".ogg",
+    ".disabled",
+    ".mca",
+    ".dat",
+];
 
 /// How much fits next to `path`, which doesn't have to be there yet, blocking.
 fn free_space(path: &Path) -> Option<u64> {
@@ -110,8 +119,12 @@ impl Archive {
     }
 
     pub(crate) fn text(&mut self, name: &str, text: &str) -> ForbResult<()> {
-        self.start(name, text.len() as u64)?;
-        Ok(self.writer.write_all(text.as_bytes())?)
+        self.bytes(name, text.as_bytes())
+    }
+
+    pub(crate) fn bytes(&mut self, name: &str, bytes: &[u8]) -> ForbResult<()> {
+        self.start(name, bytes.len() as u64)?;
+        Ok(self.writer.write_all(bytes)?)
     }
 
     pub(crate) fn json(&mut self, name: &str, value: &Value) -> ForbResult<()> {

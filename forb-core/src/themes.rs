@@ -29,6 +29,10 @@ use crate::{
     write::write_safe,
 };
 
+pub use sharing::{ImportedTheme, is_theme_file};
+
+mod sharing;
+
 const THEME_VERSION: i128 = 1;
 /// How many colours of petals a theme has.
 const PETALS: usize = 5;

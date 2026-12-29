@@ -167,6 +167,7 @@ pub(crate) const GERMAN: Texts = Texts {
     part_content: "Mods und andere Dateien",
     error_nothing_fits: |it| format!("Keine kompatible Version von {it}"),
     error_pack: |it| format!("Ungültiges Modpack: {it}"),
+    error_theme: |it| format!("Ungültiges Design: {it}"),
 
     rename: "Umbenennen",
     duplicate: "Duplizieren",

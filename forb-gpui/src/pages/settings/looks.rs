@@ -21,7 +21,7 @@ use crate::{
     store::Store,
     texts::{self, texts},
     theme::{self, Look, RADIUS, at_least, look},
-    ui::{self, Wanted},
+    ui::{self, Wanted, on_store},
     widgets,
 };
 
@@ -48,22 +48,37 @@ impl SettingsPage {
         let texts = texts(cx);
         let appearance = &self.store.read(cx).settings.appearance;
         let chosen = appearance.theme.clone().unwrap_or(theme::DEFAULT_THEME);
-        let edit = match theme::shown(appearance, cx) {
-            Theme::Own(name) => self.store.read(cx).forb.theme_path(name).ok(),
+        let own = match theme::shown(appearance, cx) {
+            Theme::Own(name) => Some(name.clone()),
             _ => None,
         };
-        let edit = edit.map(|path| {
-            Button::new("edit-theme")
-                .ghost()
-                .small()
-                .label(texts.edit)
+        let button = |id: &'static str, label| Button::new(id).ghost().small().label(label);
+        let path = own
+            .as_ref()
+            .map(|it| self.store.read(cx).forb.theme_path(it));
+        let edit = path.and_then(Result::ok).map(|path| {
+            button("edit-theme", texts.edit)
                 .on_click(move |_, _, cx| ui::open_text(path.clone(), cx))
         });
+        let export = own.map(|name| {
+            button("export-theme", texts.export).on_click(on_store(move |store, cx| {
+                store.export_theme(name.clone(), cx);
+            }))
+        });
+        let import = button("import-theme", texts.import).on_click(on_store(|_, cx| {
+            ui::choose(Wanted::File, cx, |store: &mut Store, mut paths, cx| {
+                if let Some(path) = paths.pop() {
+                    store.import_theme(path, cx);
+                }
+            });
+        }));
         let title = widgets::row(cx)
             .h(px(28.))
             .gap(px(8.))
             .child(widgets::subtitle(texts.theme))
-            .children(edit);
+            .children(edit)
+            .children(export)
+            .child(import);
 
         let system = [false, true].map(|is_dark| {
             let theme = appearance.system_theme(is_dark);

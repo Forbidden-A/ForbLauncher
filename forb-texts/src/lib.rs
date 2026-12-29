@@ -174,6 +174,7 @@ pub struct Texts {
     pub error_nothing_fits: fn(&str) -> String,
     /// With the file and the reason.
     pub error_pack: fn(&str) -> String,
+    pub error_theme: fn(&str) -> String,
 
     pub rename: &'static str,
     pub duplicate: &'static str,

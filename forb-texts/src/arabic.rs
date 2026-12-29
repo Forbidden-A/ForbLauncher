@@ -171,6 +171,7 @@ pub(crate) const ARABIC: Texts = Texts {
     part_content: "المودات وملفات أخرى",
     error_nothing_fits: |it| format!("لا يوجد إصدار متوافق من {it}"),
     error_pack: |it| format!("مودباك غير صالح: {it}"),
+    error_theme: |it| format!("مظهر غير صالح: {it}"),
 
     rename: "إعادة تسمية",
     duplicate: "تكرار",

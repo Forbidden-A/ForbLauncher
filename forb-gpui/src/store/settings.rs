@@ -2,7 +2,10 @@
 
 use std::{future::Future, io::ErrorKind, path::PathBuf, time::Duration};
 
-use forb_core::{Forb, ForbError, ForbResult, GameSettings, InstanceId, OwnTheme, Settings, Theme};
+use forb_core::{
+    Background, Forb, ForbError, ForbResult, GameSettings, InstanceId, OwnTheme, Settings, Theme,
+    downloads_folder,
+};
 use gpui_kit::*;
 use tracing::warn;
 
@@ -143,6 +146,52 @@ impl Store {
                 }
             }
         })
+    }
+
+    /// Makes the theme in a file one of the player's own, and shows it with its background.
+    pub(crate) fn import_theme(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.act_and(
+            cx,
+            move |forb| async move { forb.import_theme(&path).await },
+            |this, imported, cx| {
+                this.theme_changes += 1;
+                this.change_settings(cx, |it| {
+                    it.appearance.theme = Some(Theme::Own(imported.name));
+                    if let Some(picture) = imported.background {
+                        it.appearance.background = Some(Background::Picture(picture));
+                    }
+                });
+                cx.notify();
+            },
+        );
+    }
+
+    /// Asks where a theme goes, and writes it there with the background that the player chose.
+    pub(crate) fn export_theme(&mut self, name: String, cx: &mut Context<Self>) {
+        let folder = downloads_folder().unwrap_or_default();
+        let to = cx.prompt_for_new_path(&folder, Some(&Forb::theme_file_name(&name)));
+        // A screenshot of a game isn't part of the theme.
+        let background = match &self.settings.appearance.background {
+            Some(Background::Picture(path)) => Some(path.clone()),
+            _ => None,
+        };
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(to))) = to.await else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| {
+                let written = to.clone();
+                this.act_and(
+                    cx,
+                    move |forb| async move { forb.export_theme(&name, background, &to).await },
+                    move |_, (), cx| {
+                        ui::say(texts::texts(cx).exported, cx);
+                        cx.reveal_path(&written);
+                    },
+                );
+            });
+        })
+        .detach();
     }
 
     /// Uses the changed settings right away, and saves them soon.

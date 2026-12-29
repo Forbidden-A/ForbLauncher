@@ -109,5 +109,5 @@ pub use sharing::{Preset, ShareConflict, SharedPart};
 pub use storage::{Storage, StoragePart};
 pub use system::{ComputerLoad, total_memory_mb};
 pub use task::{Task, TaskKind, TaskPart, TaskPartKind, TaskPhase, TasksSnapshot};
-pub use themes::{OwnTheme, ThemeWatch};
+pub use themes::{ImportedTheme, OwnTheme, ThemeWatch, is_theme_file};
 pub use versions::{GameVersion, GameVersions, IncludedVersions, VersionKind};

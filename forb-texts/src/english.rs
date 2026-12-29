@@ -170,6 +170,7 @@ pub(crate) const ENGLISH: Texts = Texts {
     part_content: "Mods and other files",
     error_nothing_fits: |it| format!("No compatible version of {it}"),
     error_pack: |it| format!("Invalid modpack: {it}"),
+    error_theme: |it| format!("Invalid theme: {it}"),
 
     rename: "Rename",
     duplicate: "Duplicate",

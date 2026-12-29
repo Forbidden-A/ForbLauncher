@@ -164,6 +164,8 @@ pub enum ForbError {
     NothingFits(String),
     #[error("can't use the modpack: {0}")]
     BrokenPack(String),
+    #[error("can't use the theme: {0}")]
+    BrokenTheme(String),
     #[error("Forb doesn't have the mod loader '{0}' yet")]
     UnsupportedLoader(String),
     #[error("unknown version: '{0}'")]

@@ -98,6 +98,7 @@ The sandbox doesn't cover the network or the Minecraft session, so only install 
   and dark theme.
 - Own themes can also change the frames, wood and grass of windows, and show each change as soon as
   their file is saved.
+- Sharing own themes as one file with their background.
 - Own background, font and text size, and less motion.
 - English, German and Arabic, with a mirrored layout for Arabic.
 - Tabs that can be reopened, and shortcuts for most things around them.

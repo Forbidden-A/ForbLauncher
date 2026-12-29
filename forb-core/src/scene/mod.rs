@@ -286,7 +286,7 @@ fn changed_at(path: &Path) -> Option<SystemTime> {
 }
 
 /// Blocking.
-fn read(path: &Path) -> Option<DynamicImage> {
+pub(crate) fn read(path: &Path) -> Option<DynamicImage> {
     let picture = ImageReader::open(path)
         .and_then(|it| it.with_guessed_format())
         .map_err(image::ImageError::from)
