@@ -109,18 +109,7 @@ impl MainWindow {
         });
 
         // With an icon in the menu bar, Forb stays only there.
-        window.on_window_should_close(cx, |_, cx| {
-            let stays = Store::global(cx).read(cx).can_stay_in_menu_bar();
-            if stays {
-                ui::stay_in_menu_bar(cx);
-                return false;
-            }
-            let has_servers = Store::global(cx).read(cx).has_servers();
-            if has_servers {
-                ui::quit(cx);
-            }
-            !has_servers
-        });
+        window.on_window_should_close(cx, |_, cx| ui::may_close(cx));
 
         Self {
             load: cx.new(|_| LoadChip::default()),
@@ -377,7 +366,7 @@ impl MainWindow {
                     .primary()
                     .small()
                     .label(texts.restart)
-                    .on_click(|_, _, cx| cx.restart());
+                    .on_click(|_, _, cx| ui::restart(cx));
                 (texts.forb_updated.to_owned(), restart)
             }
             state => {

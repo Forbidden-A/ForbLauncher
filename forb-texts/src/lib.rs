@@ -28,6 +28,8 @@ pub struct Texts {
     pub quit_server: &'static str,
     pub quit_server_details: &'static str,
     pub stop_and_quit: &'static str,
+    pub restart_server: &'static str,
+    pub stop_and_restart: &'static str,
     pub quit: &'static str,
     pub close: &'static str,
     pub cancel: &'static str,

@@ -128,11 +128,9 @@ fn window_buttons(
     is_there.then(|| group(cx).flex().items_center().children(buttons))
 }
 
-/// Closes the window, or only hides it if Forb stays in the menu bar.
+/// Closes the window like the system's own button.
 fn close(window: &mut Window, cx: &mut App) {
-    if Store::global(cx).read(cx).can_stay_in_menu_bar() {
-        ui::stay_in_menu_bar(cx);
-    } else {
+    if ui::may_close(cx) {
         window.remove_window();
     }
 }

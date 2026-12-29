@@ -15,6 +15,8 @@ pub(crate) const GERMAN: Texts = Texts {
     quit_server: "Server stoppen und beenden?",
     quit_server_details: "Alle, die dort spielen, werden getrennt. Forb speichert vorher die Welt.",
     stop_and_quit: "Stoppen und beenden",
+    restart_server: "Server stoppen und neu starten?",
+    stop_and_restart: "Stoppen und neu starten",
     quit: "Forb beenden",
     close: "Schließen",
     cancel: "Abbrechen",

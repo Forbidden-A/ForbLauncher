@@ -283,8 +283,8 @@ impl Store {
         !self.servers.is_empty()
     }
 
-    /// Stops every server, then quits once they saved their worlds, or after a while.
-    pub(crate) fn stop_servers_and_quit(&mut self, cx: &mut Context<Self>) {
+    /// Stops every server, running `then` once they saved their worlds, or after a while.
+    pub(crate) fn stop_servers_and(&mut self, then: fn(&mut App), cx: &mut Context<Self>) {
         let servers: Vec<_> = self.servers.keys().cloned().collect();
         for id in servers {
             self.stop_server(&id, cx);
@@ -298,7 +298,7 @@ impl Store {
             {
                 cx.background_executor().timer(STOP_CHECK).await;
             }
-            cx.update(|cx| cx.quit());
+            cx.update(then);
         })
         .detach();
     }

@@ -9,7 +9,7 @@ use super::{Instance, STAGED_NAME, config, staged_folder};
 use crate::{
     Channel, CopyParts, Follows, Forb, ForbError, Game, GameVersion, GameVersions, InstanceId,
     InstancesSnapshot, LibrarySort, Loader, LoaderKind, PlayOptions, SettingsProblem, VersionKind,
-    testing::forb,
+    game::GameFolder, testing::forb,
 };
 
 /// Like `create_instance`, without the downloads.
@@ -116,6 +116,24 @@ fn deletes_only_the_one() {
         block_on(forb.delete_instance(&first.id)),
         Err(ForbError::UnknownInstance(_))
     ));
+}
+
+#[test]
+fn running_servers_keep_their_instance() {
+    let (_root, forb) = forb();
+    let first = add(&forb, "First");
+    let server = GameFolder::new(path(&forb, "first").join("server"));
+    server.prepare_server().unwrap();
+    let lock = server.lock().unwrap();
+    assert!(matches!(
+        block_on(forb.delete_instance(&first.id)),
+        Err(ForbError::InstanceInUse(name)) if name == "first"
+    ));
+    assert!(path(&forb, "first").exists());
+
+    drop(lock);
+    block_on(forb.delete_instance(&first.id)).unwrap();
+    assert!(!path(&forb, "first").exists());
 }
 
 #[test]

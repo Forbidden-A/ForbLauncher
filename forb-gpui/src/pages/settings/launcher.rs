@@ -142,7 +142,7 @@ impl SettingsPage {
             let restart = Button::new("restart-now")
                 .small()
                 .label(texts.restart)
-                .on_click(|_, _, cx| cx.restart());
+                .on_click(|_, _, cx| ui::restart(cx));
             widgets::setting(texts.after_restart, None, restart, cx)
         });
         let wrong = self.wrong_network;

@@ -236,7 +236,7 @@ impl Forb {
 
     async fn server_folder(&self, id: &InstanceId) -> ForbResult<GameFolder> {
         let instance = self.find_instance(id).await?;
-        Ok(GameFolder::new(instance.path.join("server")))
+        Ok(GameFolder::new(instance.server_folder()))
     }
 
     /// Every server that's starting or running.
