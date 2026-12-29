@@ -66,6 +66,10 @@ impl NetworkError {
                 | ErrorKind::ConnectionAborted
                 | ErrorKind::BrokenPipe
                 | ErrorKind::UnexpectedEof => Self::ConnectionReset { origin },
+                ErrorKind::ConnectionRefused
+                | ErrorKind::HostUnreachable
+                | ErrorKind::NetworkUnreachable
+                | ErrorKind::NetworkDown => Self::ConnectionFailed { origin },
                 ErrorKind::TimedOut => Self::Timeout {
                     origin,
                     timeout: TimeoutKind::Read,
@@ -74,5 +78,42 @@ impl NetworkError {
             },
             other => Self::Other(other.to_string()),
         }
+    }
+}
+
+#[cfg(test)]
+mod test_error {
+    use std::{
+        io::{Error, ErrorKind},
+        net::TcpListener,
+    };
+
+    use super::NetworkError;
+
+    #[test]
+    fn without_a_network_the_connection_failed() {
+        for kind in [
+            ErrorKind::ConnectionRefused,
+            ErrorKind::HostUnreachable,
+            ErrorKind::NetworkUnreachable,
+            ErrorKind::NetworkDown,
+        ] {
+            let error = NetworkError::from_ureq(Error::from(kind).into(), "a".into());
+            let has_failed = matches!(error, NetworkError::ConnectionFailed { .. });
+            assert!(has_failed, "{kind:?}: {error:?}");
+        }
+    }
+
+    #[test]
+    fn refused_connections_failed() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        drop(listener);
+        let error = ureq::get(&origin).call().unwrap_err();
+        let error = NetworkError::from_ureq(error, origin);
+        assert!(
+            matches!(error, NetworkError::ConnectionFailed { .. }),
+            "{error:?}"
+        );
     }
 }
