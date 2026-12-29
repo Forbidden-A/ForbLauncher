@@ -1,6 +1,6 @@
 //! Imports, one after the other since each one can download a lot.
 
-use std::path::PathBuf;
+use std::{mem, path::PathBuf};
 
 use forb_core::{
     Forb, ForbError, ImportableInstance, InstanceId, OtherLauncher, PackAbout, ProjectKind,
@@ -176,8 +176,7 @@ impl Store {
         };
         let Some(next) = self.importable.iter().find(waiting) else {
             // The page has what went wrong with the others.
-            let mut states = self.imports.values();
-            if states.any(|it| matches!(it, Import::Done(_))) {
+            if mem::take(&mut self.has_imported) {
                 self.notify_player("Forb", texts::texts(cx).import_done, cx);
             }
             return;
@@ -192,7 +191,10 @@ impl Store {
             let key = key.clone();
             move |this, result, cx| {
                 let state = match result {
-                    Ok(instance) => Import::Done(instance.id),
+                    Ok(instance) => {
+                        this.has_imported = true;
+                        Import::Done(instance.id)
+                    }
                     Err(error) => Import::Failed(error),
                 };
                 // The task that's replaced here is the one running this.
