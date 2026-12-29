@@ -89,13 +89,22 @@ impl SettingsPage {
             cx,
             move |menu, _, _| {
                 let (view, name) = (view.clone(), name.clone());
-                menu.item(ui::item(texts.move_to_trash, move |_, cx| {
-                    let name = name.clone();
-                    let _ = view.update(cx, |this: &mut Self, cx| {
-                        let forb = this.store.read(cx).forb.clone();
-                        this.change_list(async move { forb.delete_preset(&name).await }, cx);
-                    });
-                }))
+                menu.item(
+                    ui::item(texts.move_to_trash, move |window, cx| {
+                        let (view, names) = (view.clone(), [name.clone()]);
+                        let name = name.clone();
+                        let work = move |_: &mut Window, cx: &mut App| {
+                            let name = name.clone();
+                            let _ = view.update(cx, |this: &mut Self, cx| {
+                                let forb = this.store.read(cx).forb.clone();
+                                let work = async move { forb.delete_preset(&name).await };
+                                this.change_list(work, cx);
+                            });
+                        };
+                        ui::ask_to_trash(&names, work, window, cx);
+                    })
+                    .danger(),
+                )
             },
         );
         div()
@@ -141,9 +150,16 @@ impl SettingsPage {
         let remove = Button::new("remove-defaults")
             .small()
             .label(texts.remove)
-            .on_click(cx.listener(|this, _, _, cx| {
-                let forb = this.store.read(cx).forb.clone();
-                this.change_list(async move { forb.remove_defaults().await }, cx);
+            .on_click(cx.listener(|_, _, window, cx| {
+                let view = cx.weak_entity();
+                let names = [texts.own_defaults.to_owned()];
+                let work = move |_: &mut Window, cx: &mut App| {
+                    let _ = view.update(cx, |this: &mut Self, cx| {
+                        let forb = this.store.read(cx).forb.clone();
+                        this.change_list(async move { forb.remove_defaults().await }, cx);
+                    });
+                };
+                ui::ask_to_trash(&names, work, window, cx);
             }));
         let buttons = widgets::row(cx).gap(px(4.)).child(open).child(remove);
         Some(widgets::setting(texts.own_defaults_on, None, buttons, cx))
@@ -161,9 +177,16 @@ impl SettingsPage {
                     .xsmall()
                     .icon(IconName::Close)
                     .accessibility_label(texts.remove)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        let (forb, name) = (this.store.read(cx).forb.clone(), name.clone());
-                        this.change_list(async move { forb.delete_kit(&name).await }, cx);
+                    .on_click(cx.listener(move |_, _, window, cx| {
+                        let (view, removed) = (cx.weak_entity(), name.clone());
+                        let work = move |_: &mut Window, cx: &mut App| {
+                            let name = removed.clone();
+                            let _ = view.update(cx, |this: &mut Self, cx| {
+                                let forb = this.store.read(cx).forb.clone();
+                                this.change_list(async move { forb.delete_kit(&name).await }, cx);
+                            });
+                        };
+                        ui::ask_to_remove(&name, work, window, cx);
                     }));
                 let projects = kit.projects().join(", ");
                 let projects =

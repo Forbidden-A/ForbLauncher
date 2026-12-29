@@ -625,13 +625,20 @@ impl ScreenshotsPage {
         let delete = Button::new("delete-screenshots")
             .small()
             .label(texts.move_to_trash)
-            .on_click(cx.listener(|this, _, _, cx| {
-                let paths = this.chosen.drain().collect();
-                this.store.update(cx, |store, cx| {
-                    store.act_on_files(cx, move |forb| async move {
-                        forb.delete_screenshots(paths).await
+            .on_click(cx.listener(|this, _, window, cx| {
+                let names: Vec<_> = this.chosen.iter().map(|it| name_of(it)).collect();
+                let view = cx.weak_entity();
+                let work = move |_: &mut Window, cx: &mut App| {
+                    let _ = view.update(cx, |this: &mut Self, cx| {
+                        let paths = this.chosen.drain().collect();
+                        this.store.update(cx, |store, cx| {
+                            store.act_on_files(cx, move |forb| async move {
+                                forb.delete_screenshots(paths).await
+                            });
+                        });
                     });
-                });
+                };
+                ui::ask_to_trash(&names, work, window, cx);
             }));
         Some(
             widgets::row(cx)
@@ -730,11 +737,18 @@ fn screenshot_menu(
         }))
         .separator()
         .item(
-            ui::store_item(texts.move_to_trash, move |store, cx| {
-                let paths = vec![deleted.clone()];
-                store.act_on_files(cx, move |forb| async move {
-                    forb.delete_screenshots(paths).await
-                });
+            ui::item(texts.move_to_trash, move |window, cx| {
+                let name = name_of(&deleted);
+                let deleted = deleted.clone();
+                let work = move |_: &mut Window, cx: &mut App| {
+                    let paths = vec![deleted.clone()];
+                    Store::global(cx).update(cx, |store, cx| {
+                        store.act_on_files(cx, move |forb| async move {
+                            forb.delete_screenshots(paths).await
+                        });
+                    });
+                };
+                ui::ask_to_trash(&[name], work, window, cx);
             })
             .danger(),
         )

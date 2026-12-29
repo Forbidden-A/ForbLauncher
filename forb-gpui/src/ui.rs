@@ -497,6 +497,43 @@ pub(crate) fn confirm(
     });
 }
 
+/// Asks before the files called `names` go to the Trash.
+pub(crate) fn ask_to_trash(
+    names: &[String],
+    work: impl Fn(&mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let texts = texts(cx);
+    let question = match names {
+        [name] => (texts.delete_question)(name),
+        _ => (texts.delete_files_question)(names.len()),
+    };
+    let details = texts.delete_file_details;
+    confirm(
+        question,
+        details,
+        texts.move_to_trash,
+        true,
+        work,
+        window,
+        cx,
+    );
+}
+
+/// Asks before something called `name` is gone for good.
+pub(crate) fn ask_to_remove(
+    name: &str,
+    work: impl Fn(&mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let texts = texts(cx);
+    let question = (texts.remove_one_question)(name);
+    let details = texts.remove_one_details;
+    confirm(question, details, texts.remove, true, work, window, cx);
+}
+
 /// Puts `text` below the title of a dialog.
 fn described(dialog: AlertDialog, text: SharedString, cx: &App) -> AlertDialog {
     if LayoutDirection::global(cx).is_rtl() {

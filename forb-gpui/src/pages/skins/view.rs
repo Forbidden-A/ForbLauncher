@@ -385,10 +385,18 @@ impl SkinsPage {
                         this.ask_to_rename(skin, window, cx);
                     });
                 }))
-                .item(ui::item(texts.move_to_trash, move |_, cx| {
-                    let skin = skin.clone();
-                    let _ = view.update(cx, |this: &mut Self, cx| this.delete(skin, cx));
-                }))
+                .item(
+                    ui::item(texts.move_to_trash, move |window, cx| {
+                        let (view, skin) = (view.clone(), skin.clone());
+                        let names = [skin.name.clone()];
+                        let work = move |_: &mut Window, cx: &mut App| {
+                            let skin = skin.clone();
+                            let _ = view.update(cx, |this: &mut Self, cx| this.delete(skin, cx));
+                        };
+                        ui::ask_to_trash(&names, work, window, cx);
+                    })
+                    .danger(),
+                )
             },
         );
         let name = widgets::row(cx)

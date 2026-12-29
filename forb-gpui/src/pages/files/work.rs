@@ -31,7 +31,7 @@ impl FilesPage {
         self.read_after(command, cx);
     }
 
-    /// Removes files, after a question if mods that stay need them.
+    /// Moves files to the Trash after a question.
     pub(super) fn ask_to_remove(
         &self,
         paths: Vec<String>,
@@ -43,8 +43,16 @@ impl FilesPage {
         };
         let view = cx.weak_entity();
         let removed = paths.clone();
+        let mods = content.mods.iter().map(|it| (it.path(), &it.name));
+        let packs = content.resource_packs.iter().chain(&content.shaders);
+        let files = mods.chain(packs.map(|it| (it.path.clone(), &it.name)));
+        let names: Vec<_> = files
+            .filter(|(path, _)| removed.contains(path))
+            .map(|(_, name)| name.clone())
+            .collect();
         mod_about::ask_to_remove(
             content,
+            &names,
             |it| removed.contains(&it.path()),
             move |cx| {
                 let (view, paths) = (view.clone(), paths.clone());

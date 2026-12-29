@@ -305,5 +305,6 @@ impl WorldFiles {
                 cx,
             );
         })
+        .danger()
     }
 }

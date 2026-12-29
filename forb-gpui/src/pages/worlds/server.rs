@@ -137,15 +137,23 @@ impl PlacesPage {
                     })
                     .disabled(index == 0),
                 )
-                .item(ui::item(texts.remove, move |_, cx| {
-                    let _ = removed.update(cx, |this, cx| {
-                        if let Some(place) = place_of(&this.servers, index, &gone) {
-                            let mut servers = this.placed_servers();
-                            servers.remove(place);
-                            this.save_servers(servers, cx);
-                        }
-                    });
-                }))
+                .item(
+                    ui::item(texts.remove, move |window, cx| {
+                        let (removed, name) = (removed.clone(), gone.name.clone());
+                        let gone = gone.clone();
+                        let work = move |_: &mut Window, cx: &mut App| {
+                            let _ = removed.update(cx, |this, cx| {
+                                if let Some(place) = place_of(&this.servers, index, &gone) {
+                                    let mut servers = this.placed_servers();
+                                    servers.remove(place);
+                                    this.save_servers(servers, cx);
+                                }
+                            });
+                        };
+                        ui::ask_to_remove(&name, work, window, cx);
+                    })
+                    .danger(),
+                )
             },
         )
     }
