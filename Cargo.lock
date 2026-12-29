@@ -1794,6 +1794,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "oo7",
  "quick-xml 0.42.0",
+ "rayon",
  "rusqlite",
  "rustix",
  "security-framework",

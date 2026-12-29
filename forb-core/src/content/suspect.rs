@@ -8,6 +8,7 @@ use std::{
     path::Path,
 };
 
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use zip::ZipArchive;
 
@@ -42,7 +43,7 @@ struct Suspect {
 impl Suspects {
     /// Opens every mod in the folder `mods` that's switched on, blocking.
     pub(crate) fn read(mods: &Path) -> ForbResult<Self> {
-        let jars = jars(mods)?.into_iter().filter(|it| it.on);
+        let jars = jars(mods)?.into_par_iter().filter(|it| it.on);
         let suspects = jars.filter_map(|jar| {
             let archive = read_zip(File::open(&jar.path).ok()?).ok()?;
             let info = ModInfo::read(&jar.path);
@@ -100,16 +101,21 @@ impl Suspects {
 
 /// The mod in the folder `mods` that has a class which names all of `names`, blocking.
 pub(crate) fn mod_naming(mods: &Path, names: &[String]) -> ForbResult<Option<NamedMod>> {
-    for jar in jars(mods)?.into_iter().filter(|it| it.on) {
-        if has_class_naming(BufReader::new(File::open(&jar.path)?), names) {
+    let jars = jars(mods)?.into_par_iter().filter(|it| it.on);
+    let found = jars.find_map_first(|jar| {
+        let file = match File::open(&jar.path) {
+            Ok(file) => file,
+            Err(error) => return Some(Err(error.into())),
+        };
+        has_class_naming(BufReader::new(file), names).then(|| {
             let name = shown_name(&jar, &ModInfo::read(&jar.path));
-            return Ok(Some(NamedMod {
+            Ok(NamedMod {
                 file: jar.file,
                 name,
-            }));
-        }
-    }
-    Ok(None)
+            })
+        })
+    });
+    found.transpose()
 }
 
 /// Also looks into jars inside of the jar, skipping broken ones.

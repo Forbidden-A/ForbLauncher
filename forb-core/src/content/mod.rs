@@ -5,6 +5,8 @@ use std::{
     time::SystemTime,
 };
 
+use rayon::prelude::*;
+
 use crate::{
     Forb, ForbResult, InstalledProject, Instance, InstanceId,
     platform::{AddedPack, KnownContent, known_content},
@@ -223,12 +225,12 @@ fn read_mods(
     cache: &ModCache,
     instance: &Instance,
 ) -> ForbResult<Vec<(Jar, ModInfo)>> {
-    let mut read = Vec::new();
-    for jar in jars(folder)? {
+    let jars = jars(folder)?.into_par_iter();
+    let read = jars.map(|jar| {
         let info = cache.info(&jar)?.on_loader(instance.loader_kind());
-        read.push((jar, info));
-    }
-    Ok(read)
+        Ok((jar, info))
+    });
+    read.collect()
 }
 
 /// Blocks.
