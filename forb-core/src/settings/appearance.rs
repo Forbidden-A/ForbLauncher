@@ -104,6 +104,12 @@ impl Theme {
         Self::ALL.into_iter().find(|it| it.name() == name)
     }
 
+    /// Whether own themes can be based on the theme called `name`, which can be gone.
+    pub(crate) fn is_base(name: &str) -> bool {
+        let is_there = Self::built_in(name).is_some_and(|it| it != Self::System);
+        is_there || Self::GONE.contains(&name)
+    }
+
     /// Whether the player's own theme `name` takes the place of this one, as it can be older.
     pub fn gives_way_to(&self, name: &str) -> bool {
         let is_first = matches!(

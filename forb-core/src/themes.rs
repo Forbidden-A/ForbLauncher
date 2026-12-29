@@ -116,7 +116,10 @@ fn read(document: &KdlDocument) -> Found<OwnTheme> {
     for node in once_each(document)? {
         match name(node).as_str() {
             "version" => {}
-            "based-on" => theme.based_on = Some(text(node)?),
+            "based-on" => {
+                let base = Some(text(node)?).filter(|it| Theme::is_base(it));
+                theme.based_on = Some(known(node, base)?);
+            }
             "petals" => theme.petals = read_colors::<PETALS>(node)?.into(),
             "tint" => theme.tint = Some(number(node, 0..=100)?),
             "frames" => {
@@ -276,6 +279,8 @@ mod test_themes {
             ("d", "tint 101"),
             ("e", "frames { purple \"#ff0000\"; }"),
             ("f", "sill \"#ff0000\""),
+            ("g", "based-on tokio-night"),
+            ("h", "based-on system"),
         ] {
             block_on(forb.make_theme(name, format!("version 1\n{line}\n"))).unwrap();
             assert!(forb.own_theme(name).is_err(), "{line}");
@@ -307,6 +312,17 @@ mod test_themes {
         wait_for("Other");
         fs::remove_file(path).unwrap();
         wait_for("New");
+    }
+
+    #[test]
+    fn themes_can_be_based_on_old_ones() {
+        let (_root, forb) = forb();
+        for name in ["clover", "dusk", "tokyo-night"] {
+            let text = format!("version 1\nbased-on {name}\n");
+            block_on(forb.make_theme(&format!("My {name}"), text)).unwrap();
+            let theme = forb.own_theme(&format!("My {name}")).unwrap();
+            assert_eq!(theme.based_on.as_deref(), Some(name));
+        }
     }
 
     #[test]
