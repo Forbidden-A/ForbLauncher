@@ -117,12 +117,11 @@ fn row(index: usize, instance: &Instance, longest: Duration, cx: &App) -> impl I
     let texts = texts(cx);
     let part = instance.time_played.as_secs_f32() / longest.as_secs_f32().max(1.);
     let page = Page::Instance(instance.id.clone());
-    widgets::row(cx)
-        .id(("playtime", index))
+    let row = widgets::row(cx).id(("playtime", index));
+    widgets::pressable(row, instance.name.clone(), cx)
         .gap(px(14.))
         .px(px(8.))
         .py(px(8.))
-        .rounded(px(10.))
         .cursor_pointer()
         .hover(|it| it.bg(look(cx).card))
         .on_click(ui::open(page))

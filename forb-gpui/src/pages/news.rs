@@ -81,10 +81,9 @@ impl NewsPage {
 
     fn article(index: usize, news: &News, cx: &App) -> impl IntoElement + use<> {
         let link = news.link.clone();
-        div()
-            .id(("article", index))
+        let article = div().id(("article", index));
+        widgets::pressable(article, news.title.clone(), cx)
             .p(px(12.))
-            .rounded(px(12.))
             .cursor_pointer()
             .hover(|it| it.bg(look(cx).card))
             .on_click(move |_, _, cx| cx.open_url(&link))

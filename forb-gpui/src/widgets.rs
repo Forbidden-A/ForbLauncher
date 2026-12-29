@@ -593,6 +593,22 @@ pub(crate) fn strip(color: Hsla, cx: &App) -> Div {
         .py(px(10.))
 }
 
+/// Lets the keyboard reach and press a `part` that can be clicked.
+pub(crate) fn pressable(
+    part: Stateful<Div>,
+    name: impl Into<SharedString>,
+    cx: &App,
+) -> Stateful<Div> {
+    let ring = look(cx).green;
+    part.tab_index(0)
+        .role(Role::Button)
+        .aria_label(name)
+        .rounded(RADIUS)
+        .border_1()
+        .border_color(transparent_black())
+        .focus_visible(move |it| it.border_color(ring))
+}
+
 /// How high a row of a list is.
 const ROW: Pixels = px(56.);
 

@@ -147,12 +147,11 @@ impl SettingsPage {
         let instances = storage.instances.iter().enumerate();
         let instances = instances.filter_map(|(index, (id, size))| {
             let instance = store.instances.get(id)?;
-            let line = widgets::row(cx)
-                .id(("stored-instance", index))
+            let line = widgets::row(cx).id(("stored-instance", index));
+            let line = widgets::pressable(line, instance.name.clone(), cx)
                 .gap(px(12.))
                 .py(px(7.))
                 .px(px(8.))
-                .rounded(px(8.))
                 .cursor_pointer()
                 .hover(|it| it.bg(look(cx).card))
                 .on_click(ui::open(Page::Instance(id.clone())))

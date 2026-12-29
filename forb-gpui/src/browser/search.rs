@@ -398,8 +398,8 @@ impl Browser {
             .filter(|it| !it.is_empty());
         let clicked = project.clone();
 
-        let line = widgets::row(cx)
-            .id(("project", index))
+        let line = widgets::row(cx).id(("project", index));
+        let line = widgets::pressable(line, project.name.clone(), cx)
             .gap(px(14.))
             .py(px(10.))
             .cursor_pointer()
