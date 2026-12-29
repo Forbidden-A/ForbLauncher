@@ -3,7 +3,10 @@ mod lists;
 mod looks;
 mod storage;
 
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{BTreeSet, HashMap},
+    sync::Arc,
+};
 
 use forb_core::{
     Daylight, GameSettings, Kit, NetworkSettings, Preset, Settings, Storage, StoragePart,
@@ -88,6 +91,8 @@ pub(crate) struct SettingsPage {
     needs_restart: bool,
     /// The player's own themes with their colours.
     own_themes: Vec<(String, Look)>,
+    /// Which themes are hidden, where `true` means the dark ones.
+    closed_themes: BTreeSet<bool>,
     /// Small windows for the themes, by the frame and the light.
     pictures: HashMap<Daylight, Arc<RenderImage>>,
     presets: Vec<Preset>,
@@ -209,6 +214,7 @@ impl SettingsPage {
             wrong_network: WrongNetwork::default(),
             needs_restart: false,
             own_themes: Vec::new(),
+            closed_themes: BTreeSet::new(),
             pictures: HashMap::new(),
             presets: Vec::new(),
             kits: Vec::new(),

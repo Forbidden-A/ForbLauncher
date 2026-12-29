@@ -69,20 +69,27 @@ impl SettingsPage {
             let theme = appearance.system_theme(is_dark);
             self.look_of(theme).unwrap_or(look(cx))
         });
-        let themes = self.every_theme().into_iter().enumerate();
-        let themes = themes.map(|(index, theme)| {
+        let every = self.every_theme();
+        let count = every.len();
+        let (mut others, mut light, mut dark) = (Vec::new(), Vec::new(), Vec::new());
+        for (index, theme) in every.into_iter().enumerate() {
             let name = name_of(&theme, cx);
-            let picture = match self.look_of(&theme) {
-                Some(look) => self.preview(&look, &look),
+            let look = self.look_of(&theme);
+            let picture = match &look {
+                Some(look) => self.preview(look, look),
                 None => self.preview(&system[0], &system[1]),
             };
             let is_chosen = theme == chosen;
             let choose = cx.listener(move |this, _: &ClickEvent, window, cx| {
                 this.choose_theme(theme.clone(), window, cx);
             });
-            theme_button(index, name, picture, is_chosen, cx).on_click(choose)
-        });
-        let themes: Vec<_> = themes.collect();
+            let button = theme_button(index, name, picture, is_chosen, cx).on_click(choose);
+            match look {
+                Some(look) if look.dark => dark.push(button),
+                Some(_) => light.push(button),
+                None => others.push(button),
+            }
+        }
         let look = look(cx);
         let plus = Icon::new(IconName::Plus).with_size(px(22.));
         let plus = div()
@@ -93,7 +100,7 @@ impl SettingsPage {
             .rounded(CORNER)
             .bg(look.card)
             .child(plus);
-        let new = theme_button(themes.len(), texts.new_theme.into(), plus, false, cx).on_click(
+        let new = theme_button(count, texts.new_theme.into(), plus, false, cx).on_click(
             cx.listener(|_, _, window, cx| {
                 let view = cx.weak_entity();
                 ui::ask_text(
@@ -110,23 +117,53 @@ impl SettingsPage {
             }),
         );
         let follows_system = chosen == Theme::System;
-        let content = div().child(title.mb(px(10.))).child(
-            widgets::row(cx)
-                .flex_wrap()
-                .mx(-RING)
-                .gap(px(16.) - RING * 2.)
-                .children(themes)
-                .child(new),
-        );
-        let content = content.when(follows_system, |it| {
-            it.child(
-                div()
-                    .pt(px(10.))
-                    .child(self.system_theme(false, cx))
-                    .child(self.system_theme(true, cx)),
-            )
+        let system = follows_system.then(|| {
+            div()
+                .pt(px(10.))
+                .child(self.system_theme(false, cx))
+                .child(self.system_theme(true, cx))
         });
+        let content = div()
+            .child(title.mb(px(10.)))
+            .child(tiles(others, cx).child(new))
+            .children(system)
+            .child(self.theme_group(false, light, cx))
+            .child(self.theme_group(true, dark, cx));
         self.sections.mark(texts.theme, content)
+    }
+
+    /// The light or dark themes, where a click on the title hides or shows them.
+    fn theme_group(
+        &self,
+        is_dark: bool,
+        themes: Vec<Stateful<Div>>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let texts = texts(cx);
+        let (id, name) = if is_dark {
+            ("dark-themes", texts.theme_dark)
+        } else {
+            ("light-themes", texts.theme_light)
+        };
+        let is_closed = self.closed_themes.contains(&is_dark);
+        let title = widgets::row(cx)
+            .id(id)
+            .h(at_least(px(32.)))
+            .gap(px(8.))
+            .cursor_pointer()
+            .child(widgets::group_arrow(is_closed, cx).with_size(px(16.)))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(name))
+            .child(div().flex_1().h(px(1.)).bg(look(cx).hairline))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if !this.closed_themes.remove(&is_dark) {
+                    this.closed_themes.insert(is_dark);
+                }
+                cx.notify();
+            }));
+        div()
+            .mt(px(10.))
+            .child(widgets::pressable(title, name, cx).aria_expanded(!is_closed))
+            .when(!is_closed, |it| it.child(tiles(themes, cx).mt(px(6.))))
     }
 
     /// The themes of Forb and the player's own ones.
@@ -470,6 +507,15 @@ fn name_of(theme: &Theme, cx: &App) -> SharedString {
         Theme::Honey => texts.theme_honey.into(),
         Theme::Own(name) => SharedString::from(name),
     }
+}
+
+/// The pictures of `themes` in rows.
+fn tiles(themes: Vec<Stateful<Div>>, cx: &App) -> Div {
+    widgets::row(cx)
+        .flex_wrap()
+        .mx(-RING)
+        .gap(px(16.) - RING * 2.)
+        .children(themes)
 }
 
 fn theme_button(

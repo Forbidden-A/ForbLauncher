@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use forb_core::{InstanceContent, Mod};
 use gpui_kit::{
     assets::IconName,
-    base::{LayoutDirection, LogicalStyledExt},
+    base::LogicalStyledExt,
     component::{
         ActiveTheme, Icon, Sizable,
         button::Button,
@@ -56,11 +56,6 @@ impl FilesPage {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let is_closed = self.view.closed.contains(name);
-        let icon = match (is_closed, LayoutDirection::global(cx).is_rtl()) {
-            (false, _) => IconName::ChevronDown,
-            (true, false) => IconName::ChevronRight,
-            (true, true) => IconName::ChevronLeft,
-        };
         let shown = name.clone().unwrap_or_else(|| texts(cx).other_mods.into());
         let clicked = name.clone();
         let menu = name.clone().map(|it| self.group_menu(index, it, cx));
@@ -77,7 +72,7 @@ impl FilesPage {
                 cx.notify();
             }))
             .child(
-                Icon::new(icon)
+                widgets::group_arrow(is_closed, cx)
                     .xsmall()
                     .text_color(cx.theme().muted_foreground),
             )

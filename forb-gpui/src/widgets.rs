@@ -626,6 +626,15 @@ pub(crate) fn pressable(
         .focus_visible(move |it| it.border_color(ring))
 }
 
+/// The arrow next to the title of a group, which points down while the group is open.
+pub(crate) fn group_arrow(is_closed: bool, cx: &App) -> Icon {
+    Icon::new(match (is_closed, LayoutDirection::global(cx).is_rtl()) {
+        (false, _) => IconName::ChevronDown,
+        (true, false) => IconName::ChevronRight,
+        (true, true) => IconName::ChevronLeft,
+    })
+}
+
 /// How high a row of a list is.
 const ROW: Pixels = px(56.);
 
