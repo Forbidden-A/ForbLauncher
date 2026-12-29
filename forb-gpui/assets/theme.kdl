@@ -1,7 +1,10 @@
 version 1
 
 // The colours that you don't set are the ones of this theme: "light", "dark",
-// "ocean", "lavender", "cherry" or "honey".
+// "ocean", "lavender", "cherry", "honey", "alucard", "catppuccin-latte",
+// "catppuccin-frappe", "catppuccin-macchiato", "catppuccin-mocha", "dracula",
+// "everforest-dark", "everforest-light", "gruvbox-dark", "gruvbox-light", "nord",
+// "rose-pine", "rose-pine-dawn" or "tokyo-night".
 based-on "dark"
 
 // The colour over the picture behind everything. Settings say how strong it is.

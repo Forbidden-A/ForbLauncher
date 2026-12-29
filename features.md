@@ -93,8 +93,9 @@ The sandbox doesn't cover the network or the Minecraft session, so only install 
 
 - Every instance is a window with its newest screenshot or an own picture, a frame and flowers that grow with playtime.
 - Panels below it that can be swapped and enlarged.
-- Light, Dark, Ocean, Lavender, Cherry, Honey, own ones from a file, and following the system with a
-  chosen light and dark theme.
+- Light, Dark, Ocean, Lavender, Cherry, Honey, Alucard, Catppuccin, Dracula, Everforest, Gruvbox,
+  Nord, Rosé Pine, Tokyo Night, own ones from a file, and following the system with a chosen light
+  and dark theme.
 - Own background, font and text size, and less motion.
 - English, German and Arabic, with a mirrored layout for Arabic.
 - Tabs that can be reopened, and shortcuts for most things around them.

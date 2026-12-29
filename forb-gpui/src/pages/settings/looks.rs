@@ -198,6 +198,7 @@ impl SettingsPage {
         let view = cx.weak_entity();
         let menu = widgets::dropdown(id, name_of(&chosen, cx), MENU, cx);
         let menu = menu.dropdown_menu(move |menu, _, cx| {
+            let menu = menu.max_h(MENU_HEIGHT).scrollable(true);
             themes.iter().fold(menu, |menu, theme| {
                 let (view, is_chosen) = (view.clone(), *theme == chosen);
                 let name = name_of(theme, cx);
@@ -391,7 +392,7 @@ impl SettingsPage {
             let fonts = fonts.filter(|it| !it.starts_with('.'));
             let first = ui::item(usual, set(None)).checked(chosen.is_none());
             fonts.fold(
-                menu.max_h(px(360.)).scrollable(true).item(first),
+                menu.max_h(MENU_HEIGHT).scrollable(true).item(first),
                 |menu, font| {
                     let is_chosen = chosen.as_ref() == Some(&font);
                     let item = ui::item(font.clone(), set(Some(font)));
@@ -491,6 +492,8 @@ const CORNER: Pixels = RADIUS;
 const RING: Pixels = px(3.);
 /// How wide menus and fields are.
 pub(super) const MENU: Pixels = px(190.);
+/// How high a long menu gets before it scrolls.
+const MENU_HEIGHT: Pixels = px(360.);
 
 /// The frame of the window in the picture of a theme.
 const FRAME: Frame = Frame::Mint;
@@ -505,6 +508,20 @@ fn name_of(theme: &Theme, cx: &App) -> SharedString {
         Theme::Lavender => texts.theme_lavender.into(),
         Theme::Cherry => texts.theme_cherry.into(),
         Theme::Honey => texts.theme_honey.into(),
+        Theme::Alucard => texts.theme_alucard.into(),
+        Theme::CatppuccinLatte => texts.theme_catppuccin_latte.into(),
+        Theme::CatppuccinFrappe => texts.theme_catppuccin_frappe.into(),
+        Theme::CatppuccinMacchiato => texts.theme_catppuccin_macchiato.into(),
+        Theme::CatppuccinMocha => texts.theme_catppuccin_mocha.into(),
+        Theme::Dracula => texts.theme_dracula.into(),
+        Theme::EverforestDark => texts.theme_everforest_dark.into(),
+        Theme::EverforestLight => texts.theme_everforest_light.into(),
+        Theme::GruvboxDark => texts.theme_gruvbox_dark.into(),
+        Theme::GruvboxLight => texts.theme_gruvbox_light.into(),
+        Theme::Nord => texts.theme_nord.into(),
+        Theme::RosePine => texts.theme_rose_pine.into(),
+        Theme::RosePineDawn => texts.theme_rose_pine_dawn.into(),
+        Theme::TokyoNight => texts.theme_tokyo_night.into(),
         Theme::Own(name) => SharedString::from(name),
     }
 }

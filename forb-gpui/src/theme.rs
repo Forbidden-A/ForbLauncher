@@ -10,6 +10,8 @@ use gpui_kit::{
 };
 use tracing::warn;
 
+use crate::palettes::{self, Palette};
+
 pub(crate) const DEFAULT_THEME: Theme = Theme::System;
 
 /// The font of a page's title, which only has Latin letters.
@@ -31,7 +33,7 @@ const TOAST_MARGIN: Pixels = px(72.);
 /// The text size that the window library counts from.
 const COMPONENT_SIZE: f32 = 16.;
 /// How many colours stand for days, mods and players without a picture.
-const PETALS: usize = 5;
+pub(crate) const PETALS: usize = 5;
 
 /// How much of a theme's colour is in its frames, so that they can still be told apart.
 const FRAME_TINT: f32 = 0.5;
@@ -276,6 +278,40 @@ impl Look {
         }
     }
 
+    fn from_palette(palette: &Palette) -> Self {
+        let color = |it: u32| Hsla::from(rgb(it));
+        let clear = |it: u32, alpha: u32| Hsla::from(rgba(it << 8 | alpha));
+        let text = color(palette.text);
+        let selected = if palette.is_dark { 0x40 } else { 0x29 };
+        Self {
+            dark: palette.is_dark,
+            window: color(palette.window),
+            tint: 0.8,
+            text,
+            quiet_text: color(palette.quiet_text),
+            title: text,
+            accent: color(palette.accent),
+            accent_hover: color(palette.accent_hover),
+            accent_edge: color(palette.accent_edge),
+            on_accent: color(palette.on_accent),
+            menu: color(palette.menu),
+            panel: color(palette.panel),
+            card: color(palette.card),
+            hovered: color(palette.hovered),
+            current: color(palette.current),
+            selected: clear(palette.head_border, selected),
+            hairline: clear(palette.text, 0x1f),
+            well: rgba(palette.well).into(),
+            green: color(palette.green),
+            off: rgba(palette.off).into(),
+            warning: color(palette.warning),
+            coral: color(palette.coral),
+            petals: palette.petals.map(color),
+            head_border: Some(color(palette.head_border)),
+            is_tinted: true,
+        }
+    }
+
     const PETALS: [u32; PETALS] = [0x3b7540, 0x7a5fd0, 0xc9443a, 0x3b6db3, 0x9a5f1c];
 
     /// The colours of a theme that comes with Forb and doesn't follow the system.
@@ -287,20 +323,32 @@ impl Look {
             Theme::Lavender => Some(Self::lavender()),
             Theme::Cherry => Some(Self::cherry()),
             Theme::Honey => Some(Self::honey()),
+            Theme::Alucard => Some(Self::from_palette(&palettes::ALUCARD)),
+            Theme::CatppuccinLatte => Some(Self::from_palette(&palettes::CATPPUCCIN_LATTE)),
+            Theme::CatppuccinFrappe => Some(Self::from_palette(&palettes::CATPPUCCIN_FRAPPE)),
+            Theme::CatppuccinMacchiato => Some(Self::from_palette(&palettes::CATPPUCCIN_MACCHIATO)),
+            Theme::CatppuccinMocha => Some(Self::from_palette(&palettes::CATPPUCCIN_MOCHA)),
+            Theme::Dracula => Some(Self::from_palette(&palettes::DRACULA)),
+            Theme::EverforestDark => Some(Self::from_palette(&palettes::EVERFOREST_DARK)),
+            Theme::EverforestLight => Some(Self::from_palette(&palettes::EVERFOREST_LIGHT)),
+            Theme::GruvboxDark => Some(Self::from_palette(&palettes::GRUVBOX_DARK)),
+            Theme::GruvboxLight => Some(Self::from_palette(&palettes::GRUVBOX_LIGHT)),
+            Theme::Nord => Some(Self::from_palette(&palettes::NORD)),
+            Theme::RosePine => Some(Self::from_palette(&palettes::ROSE_PINE)),
+            Theme::RosePineDawn => Some(Self::from_palette(&palettes::ROSE_PINE_DAWN)),
+            Theme::TokyoNight => Some(Self::from_palette(&palettes::TOKYO_NIGHT)),
             Theme::System | Theme::Own(_) => None,
         }
     }
 
     /// The colours of a theme of the player.
     pub(crate) fn of(own: &OwnTheme) -> Self {
-        match own.based_on.as_deref() {
-            Some("light" | "dove" | "clover") => Self::light().with(own),
-            Some("ocean") => Self::ocean().with(own),
-            Some("lavender") => Self::lavender().with(own),
-            Some("cherry") => Self::cherry().with(own),
-            Some("honey") => Self::honey().with(own),
-            _ => Self::dark().with(own),
-        }
+        let base = match own.based_on.as_deref() {
+            Some("dove" | "clover") => Some(Self::light()),
+            Some(name) => Theme::built_in(name).and_then(|it| Self::fixed(&it)),
+            None => None,
+        };
+        base.unwrap_or_else(Self::dark).with(own)
     }
 
     /// Changes everything that the player's own theme sets.
@@ -520,4 +568,42 @@ pub(crate) fn system_wants_less_motion() -> bool {
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn system_wants_less_motion() -> bool {
     false
+}
+
+#[cfg(test)]
+mod test_theme {
+    use forb_core::{OwnTheme, Theme};
+
+    use super::Look;
+
+    #[test]
+    fn every_theme_has_colors_that_fit_its_group() {
+        for theme in Theme::ALL {
+            let Some(look) = Look::fixed(&theme) else {
+                assert_eq!(theme, Theme::System);
+                continue;
+            };
+            assert_eq!(look.panel.l < 0.5, look.dark, "{theme:?}");
+            assert_eq!(look.text.l > 0.5, look.dark, "{theme:?}");
+        }
+    }
+
+    #[test]
+    fn own_themes_start_from_any_other() {
+        let based_on = |name: &str| {
+            Look::of(&OwnTheme {
+                based_on: Some(name.into()),
+                ..OwnTheme::default()
+            })
+        };
+        for (name, theme) in [
+            ("honey", Theme::Honey),
+            ("rose-pine-dawn", Theme::RosePineDawn),
+            ("dove", Theme::Light),
+            ("dusk", Theme::Dark),
+            ("system", Theme::Dark),
+        ] {
+            assert!(Some(based_on(name)) == Look::fixed(&theme), "{name}");
+        }
+    }
 }

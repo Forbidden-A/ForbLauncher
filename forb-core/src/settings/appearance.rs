@@ -46,13 +46,27 @@ pub enum Theme {
     Lavender,
     Cherry,
     Honey,
+    Alucard,
+    CatppuccinLatte,
+    CatppuccinFrappe,
+    CatppuccinMacchiato,
+    CatppuccinMocha,
+    Dracula,
+    EverforestDark,
+    EverforestLight,
+    GruvboxDark,
+    GruvboxLight,
+    Nord,
+    RosePine,
+    RosePineDawn,
+    TokyoNight,
     /// The name of a file in the `themes` folder, without ".kdl".
     Own(String),
 }
 
 impl Theme {
     /// Every theme that comes with Forb.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 21] = [
         Self::Light,
         Self::Dark,
         Self::System,
@@ -60,6 +74,20 @@ impl Theme {
         Self::Lavender,
         Self::Cherry,
         Self::Honey,
+        Self::Alucard,
+        Self::CatppuccinLatte,
+        Self::CatppuccinFrappe,
+        Self::CatppuccinMacchiato,
+        Self::CatppuccinMocha,
+        Self::Dracula,
+        Self::EverforestDark,
+        Self::EverforestLight,
+        Self::GruvboxDark,
+        Self::GruvboxLight,
+        Self::Nord,
+        Self::RosePine,
+        Self::RosePineDawn,
+        Self::TokyoNight,
     ];
 
     /// The names of themes that Forb doesn't have anymore, which count as `System`.
@@ -71,6 +99,11 @@ impl Theme {
         names.into_iter().any(|it| it.eq_ignore_ascii_case(name))
     }
 
+    /// The theme that comes with Forb and is called `name` in files, e.g., "dark".
+    pub fn built_in(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|it| it.name() == name)
+    }
+
     pub(super) fn name(&self) -> &str {
         match self {
             Self::Light => "light",
@@ -80,6 +113,20 @@ impl Theme {
             Self::Lavender => "lavender",
             Self::Cherry => "cherry",
             Self::Honey => "honey",
+            Self::Alucard => "alucard",
+            Self::CatppuccinLatte => "catppuccin-latte",
+            Self::CatppuccinFrappe => "catppuccin-frappe",
+            Self::CatppuccinMacchiato => "catppuccin-macchiato",
+            Self::CatppuccinMocha => "catppuccin-mocha",
+            Self::Dracula => "dracula",
+            Self::EverforestDark => "everforest-dark",
+            Self::EverforestLight => "everforest-light",
+            Self::GruvboxDark => "gruvbox-dark",
+            Self::GruvboxLight => "gruvbox-light",
+            Self::Nord => "nord",
+            Self::RosePine => "rose-pine",
+            Self::RosePineDawn => "rose-pine-dawn",
+            Self::TokyoNight => "tokyo-night",
             Self::Own(name) => name,
         }
     }
@@ -88,8 +135,7 @@ impl Theme {
         if Self::GONE.contains(&name.as_str()) {
             return Self::System;
         }
-        let known = Self::ALL.into_iter().find(|it| it.name() == name);
-        known.unwrap_or(Self::Own(name))
+        Self::built_in(&name).unwrap_or(Self::Own(name))
     }
 
     /// The theme called `name` if `System` can show it, which it can't do with itself.

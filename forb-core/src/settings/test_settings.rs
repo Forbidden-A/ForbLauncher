@@ -313,6 +313,31 @@ fn reads_what_it_saved() {
 }
 
 #[test]
+fn every_theme_can_be_saved_and_read() {
+    for theme in Theme::ALL {
+        let mut settings = Settings::default();
+        settings.appearance.theme = Some(theme.clone());
+        if theme != Theme::System {
+            settings.appearance.light_theme = Some(theme.clone());
+            settings.appearance.dark_theme = Some(theme);
+        }
+        let text = changed("", &settings).unwrap();
+        assert_eq!(parse(&text, Path::new("")).unwrap(), settings, "{text}");
+    }
+}
+
+#[test]
+fn own_themes_keep_their_names() {
+    let text = "appearance { theme \"Nord\"; dark-theme \"Catppuccin Frappé\"; \
+                light-theme rose-pine-dawn; }";
+    let appearance = parse(text, Path::new("")).unwrap().appearance;
+    assert_eq!(appearance.theme, Some(Theme::Own("Nord".into())));
+    let dark = Theme::Own("Catppuccin Frappé".into());
+    assert_eq!(appearance.dark_theme, Some(dark));
+    assert_eq!(appearance.light_theme, Some(Theme::RosePineDawn));
+}
+
+#[test]
 fn saving_keeps_comments() {
     let text = "// Hello.\njava {\n    // Memory.\n    memory-mb 4096 // Enough.\n}\n";
     let mut settings = parse(text, Path::new("")).unwrap();
