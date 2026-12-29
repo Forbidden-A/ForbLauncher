@@ -366,7 +366,7 @@ impl MainWindow {
                     .primary()
                     .small()
                     .label(texts.restart)
-                    .on_click(|_, _, cx| cx.restart());
+                    .on_click(|_, _, cx| ui::restart(cx));
                 (texts.forb_updated.to_owned(), restart)
             }
             state => {

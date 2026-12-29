@@ -15,6 +15,8 @@ pub(crate) const ENGLISH: Texts = Texts {
     quit_server: "Stop the server and quit?",
     quit_server_details: "Everyone who plays there gets disconnected. Forb saves the world first.",
     stop_and_quit: "Stop and quit",
+    restart_server: "Stop the server and restart?",
+    stop_and_restart: "Stop and restart",
     quit: "Quit Forb",
     close: "Close",
     cancel: "Cancel",

@@ -409,22 +409,37 @@ pub(crate) fn may_close(cx: &mut App) -> bool {
 
 /// Quits, after asking if that would throw somebody out of a server.
 pub(crate) fn quit(cx: &mut App) {
+    let texts = texts(cx);
+    leave(texts.quit_server, texts.stop_and_quit, |cx| cx.quit(), cx);
+}
+
+/// Starts Forb again, after asking if that would throw somebody out of a server.
+pub(crate) fn restart(cx: &mut App) {
+    let texts = texts(cx);
+    let (title, yes) = (texts.restart_server, texts.stop_and_restart);
+    leave(title, yes, |cx| cx.restart(), cx);
+}
+
+/// Runs `then`, which ends Forb, after asking if that would throw somebody out of a server.
+fn leave(title: &'static str, yes: &'static str, then: fn(&mut App), cx: &mut App) {
     // The window or the store can be in use until then.
-    cx.defer(|cx| {
+    cx.defer(move |cx| {
         let window = cx.windows().into_iter().next();
         let has_servers = Store::try_global(cx).is_some_and(|it| it.read(cx).has_servers());
         let Some(window) = window.filter(|_| has_servers) else {
-            return cx.quit();
+            return then(cx);
         };
         come_to_front(cx);
         let _ = window.update(cx, |_, window, cx| {
-            let texts = texts(cx);
             confirm(
-                texts.quit_server,
-                texts.quit_server_details,
-                texts.stop_and_quit,
+                title,
+                texts(cx).quit_server_details,
+                yes,
                 true,
-                |_, cx| Store::global(cx).update(cx, Store::stop_servers_and_quit),
+                move |_, cx| {
+                    let store = Store::global(cx);
+                    store.update(cx, |store, cx| store.stop_servers_and(then, cx));
+                },
                 window,
                 cx,
             );

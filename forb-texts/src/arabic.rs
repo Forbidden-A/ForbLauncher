@@ -15,6 +15,8 @@ pub(crate) const ARABIC: Texts = Texts {
     quit_server: "إيقاف الخادم والإنهاء؟",
     quit_server_details: "سينقطع اتصال كل من يلعب هناك. يحفظ Forb العالم أولًا.",
     stop_and_quit: "إيقاف وإنهاء",
+    restart_server: "إيقاف الخادم وإعادة التشغيل؟",
+    stop_and_restart: "إيقاف وإعادة التشغيل",
     quit: "إنهاء Forb",
     close: "إغلاق",
     cancel: "إلغاء",
