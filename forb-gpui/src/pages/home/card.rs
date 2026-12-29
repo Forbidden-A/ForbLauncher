@@ -1,5 +1,7 @@
 //! An instance as a window with a flower box, or as a row.
 
+use std::time::Duration;
+
 use forb_core::{Day, Instance, PlayState};
 use gpui_kit::{
     base::LogicalStyledExt,
@@ -50,7 +52,8 @@ pub(super) fn card(
     let failed = store.failed(&instance.id);
     let facts = match failed {
         Some(ended) => vec![how_it_failed(ended, texts(cx)).to_owned()],
-        None => widgets::played(instance, state, cx),
+        // There's no space for minutes next to the button.
+        None => widgets::played(instance, whole_hours(instance.time_played), state, cx),
     };
     let last = last_played(instance, cx);
     let text = div()
@@ -70,6 +73,7 @@ pub(super) fn card(
         )
         .child(
             widgets::facts(facts, cx)
+                .gap(px(3.))
                 .text_color(frame.quiet)
                 .when(failed.is_some(), |it| {
                     it.font_weight(FontWeight::SEMIBOLD)
@@ -97,7 +101,7 @@ pub(super) fn card(
         .h(at_least(BOTTOM))
         .ps(px(20.), cx)
         .pe(px(16.), cx)
-        .gap(px(8.))
+        .gap(px(3.))
         .child(text)
         .child(play(index, instance, state, Some(chunk), cx));
     let flowers = div()
@@ -152,7 +156,7 @@ pub(super) fn row(
     let failed = store.failed(&instance.id);
     let facts = match failed {
         Some(ended) => vec![how_it_failed(ended, texts(cx)).to_owned()],
-        None => widgets::played(instance, state, cx),
+        None => widgets::played(instance, instance.time_played, state, cx),
     };
     let last = last_played(instance, cx);
     let facts = widgets::facts(facts, cx)
@@ -199,6 +203,15 @@ pub(super) fn row(
 fn last_played(instance: &Instance, cx: &App) -> Option<SharedString> {
     let day = Day::full_date(instance.last_played?);
     Some((texts(cx).last_played)(day).into())
+}
+
+/// `time` without its minutes, if it's at least an hour.
+fn whole_hours(time: Duration) -> Duration {
+    const HOUR: u64 = 60 * 60;
+    match time.as_secs() {
+        ..HOUR => time,
+        seconds => Duration::from_secs(seconds / HOUR * HOUR),
+    }
 }
 
 /// The button that plays or stops, flat without a `chunk`.
