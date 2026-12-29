@@ -322,7 +322,7 @@ pub(crate) const ENGLISH: Texts = Texts {
     mod_wrong_minecraft: "Incompatible Minecraft version",
     mod_missing: |id| format!("Missing or disabled dependency: {id}"),
     mod_needs_loader: "Needs a mod loader",
-    mod_off: |name| format!("Needs {name}, which is switched off. Click to switch it on."),
+    mod_off: |name| format!("Needs {name}, which is disabled. Click to enable it."),
     mod_other_version: |name| format!("Needs another version of {name}"),
     mod_breaks: |name| format!("Doesn't work with {name}"),
     add_loader: "Add a mod loader",
@@ -669,7 +669,7 @@ pub(crate) const ENGLISH: Texts = Texts {
     read_report: "View report",
     error_signature: |reason| format!("Invalid signature: {reason}"),
     error_no_options: "No saved options. Launch the instance once first.",
-    error_empty_kit: "No mods from Modrinth",
+    error_empty_kit: "Nothing from Modrinth or CurseForge",
     error_kit_doesnt_fit: |names| format!("Not installed (incompatible): {names}"),
     save_battery: "Reduce graphics on battery",
     discord: "Show in Discord",
@@ -874,7 +874,7 @@ pub(crate) const ENGLISH: Texts = Texts {
     },
     pack_unpacked: |size| format!("{size} in the file itself"),
     mods_are_off: |count| {
-        format!("Optional or disabled mods: {count}. Switch them on in the Mods panel.")
+        format!("Optional or disabled mods: {count}. Enable them in the Mods panel.")
     },
     modpack_file: "Modpack file",
     include: "Also show",

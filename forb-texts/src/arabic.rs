@@ -679,7 +679,7 @@ pub(crate) const ARABIC: Texts = Texts {
     read_report: "عرض التقرير",
     error_signature: |reason| format!("توقيع غير صالح: {reason}"),
     error_no_options: "لا توجد خيارات محفوظة. شغّل النسخة مرة أولًا.",
-    error_empty_kit: "لا توجد مودات من Modrinth",
+    error_empty_kit: "لا شيء من Modrinth أو CurseForge",
     error_kit_doesnt_fit: |names| format!("لم يتم تثبيتها (غير متوافقة): {names}"),
     save_battery: "تقليل الرسوميات عند استخدام البطارية",
     discord: "العرض في ديسكورد",
