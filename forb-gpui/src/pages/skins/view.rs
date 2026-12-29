@@ -463,7 +463,10 @@ impl SkinsPage {
                     .child(widgets::quiet(texts.skins_sign_in, cx))
                     .child(widgets::row(cx).child(sign_in));
             }
-            (_, Some(Err(error))) => return part.child(widgets::quiet(texts.error(error), cx)),
+            (_, Some(Err(error))) => {
+                let again = cx.listener(|this, _: &ClickEvent, _, cx| this.load(cx));
+                return part.child(widgets::failed(texts.error(error), again, cx));
+            }
             (_, None) => return part.child(Spinner::new()),
             (_, Some(Ok(looks))) => looks,
         };

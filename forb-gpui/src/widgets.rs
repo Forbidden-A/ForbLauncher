@@ -325,6 +325,23 @@ pub(crate) fn quiet(text: impl Into<SharedString>, cx: &App) -> Div {
     paragraph(text, cx).text_color(cx.theme().muted_foreground)
 }
 
+/// What went wrong while something loaded, with a button to load it again.
+pub(crate) fn failed(
+    problem: impl Into<SharedString>,
+    again: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    cx: &App,
+) -> Div {
+    let again = Button::new("load-again")
+        .label(texts(cx).try_again)
+        .on_click(again);
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(12.))
+        .child(quiet(problem, cx))
+        .child(row(cx).child(again))
+}
+
 /// The box around a message on a page.
 pub(crate) fn notice(color: Hsla) -> Div {
     stepped(color, NOTICE_STEP)
