@@ -265,6 +265,7 @@ impl SettingsPage {
                 texts.safety,
                 texts.notifications,
                 texts.internet,
+                texts.advanced,
             ],
             Part::Games => self.form.read(cx).section_names(cx),
             Part::Presets => vec![texts.presets, texts.starter_kits, texts.own_defaults],
