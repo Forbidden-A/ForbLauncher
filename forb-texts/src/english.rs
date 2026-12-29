@@ -200,6 +200,8 @@ pub(crate) const ENGLISH: Texts = Texts {
     theme_lavender: "Lavender",
     theme_cherry: "Cherry",
     theme_honey: "Honey",
+    light_theme: "Light theme",
+    dark_theme: "Dark theme",
     as_the_system: "Match system",
     language: "Language",
     tint: "Tint",

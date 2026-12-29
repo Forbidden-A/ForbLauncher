@@ -201,6 +201,8 @@ pub(crate) const ARABIC: Texts = Texts {
     theme_lavender: "خزامى",
     theme_cherry: "كرز",
     theme_honey: "عسل",
+    light_theme: "المظهر الفاتح",
+    dark_theme: "المظهر الداكن",
     as_the_system: "حسب النظام",
     language: "اللغة",
     tint: "تلوين الخلفية",
