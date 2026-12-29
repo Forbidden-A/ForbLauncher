@@ -10,7 +10,10 @@ use serde_json::Value;
 use zip::ZipArchive;
 
 use super::range::{in_fabric_range, in_maven_range};
-use crate::LoaderKind;
+use crate::{
+    LoaderKind,
+    archive::{ZipFile, read_zip},
+};
 
 /// Descriptions that are bigger aren't read.
 const MAX_BYTES: u64 = 1024 * 1024;
@@ -425,7 +428,7 @@ impl TomlNeed {
 }
 
 /// The IDs of the mods that are packed into a jar.
-fn ids_inside(archive: &mut ZipArchive<File>) -> Vec<String> {
+fn ids_inside(archive: &mut ZipFile) -> Vec<String> {
     let names: Vec<_> = archive
         .file_names()
         .flatten()
@@ -472,8 +475,8 @@ fn ids_inside(archive: &mut ZipArchive<File>) -> Vec<String> {
     ids
 }
 
-fn open(jar: &Path) -> Option<ZipArchive<File>> {
-    ZipArchive::new(File::open(jar).ok()?).ok()
+fn open(jar: &Path) -> Option<ZipFile> {
+    read_zip(File::open(jar).ok()?).ok()
 }
 
 /// Some mods ship with placeholders, e.g., "${file.jarVersion}".

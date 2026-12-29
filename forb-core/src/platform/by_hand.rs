@@ -8,10 +8,9 @@ use std::{
 };
 
 use directories::UserDirs;
-use zip::ZipArchive;
 
 use super::{curseforge::class_name, encoded};
-use crate::{Forb, ForbError, ForbResult, ProjectKind, content::FileKind};
+use crate::{Forb, ForbError, ForbResult, ProjectKind, archive::read_zip, content::FileKind};
 
 const CURSEFORGE: &str = "https://www.curseforge.com/minecraft/search";
 
@@ -57,7 +56,7 @@ fn finished(path: &Path) -> Option<FileKind> {
         return None;
     }
     // The list of files is at the end of a zip.
-    ZipArchive::new(File::open(path).ok()?).ok()?;
+    read_zip(File::open(path).ok()?).ok()?;
     FileKind::of(path)
 }
 

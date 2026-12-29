@@ -2,7 +2,7 @@
 
 use std::{
     fs::{self, File},
-    io::{self, Read, Seek, Write},
+    io::{self, BufReader, Read, Seek, Write},
     path::{Path, PathBuf},
 };
 
@@ -24,6 +24,15 @@ fn free_space(path: &Path) -> Option<u64> {
     system::free_space(there).ok().flatten()
 }
 
+/// A zip on the disk.
+pub(crate) type ZipFile = ZipArchive<BufReader<File>>;
+
+/// Reads the list of files in `zip`, blocking.
+pub(crate) fn read_zip(zip: File) -> Result<ZipFile, ZipError> {
+    // Otherwise the system is asked for every few bytes.
+    ZipArchive::new(BufReader::new(zip))
+}
+
 /// Unpacks a zip into `to`, blocking.
 pub(crate) fn unzip(zip: &Path, to: &Path) -> ForbResult<()> {
     unzip_some(zip, to, |name| Some(name))
@@ -36,7 +45,7 @@ pub(crate) fn unzip_some(
     place: impl Fn(&str) -> Option<&str>,
 ) -> ForbResult<()> {
     let broken = |error: ZipError| ForbError::BrokenPack(error.to_string());
-    let mut archive = ZipArchive::new(File::open(zip)?).map_err(broken)?;
+    let mut archive = read_zip(File::open(zip)?).map_err(broken)?;
     let mut size = 0_u64;
     for index in 0..archive.len() {
         let file = archive.by_index_raw(index).map_err(broken)?;

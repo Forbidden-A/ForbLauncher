@@ -13,10 +13,10 @@ use std::{
 use async_process::{Command, Stdio};
 use serde::{Deserialize, de::DeserializeOwned};
 use tracing::{debug, info};
-use zip::ZipArchive;
 
 use crate::{
     Dir, Forb, ForbError, ForbResult, MetadataKind,
+    archive::{ZipFile, read_zip},
     dir::{ensure_is_relative, inside, text},
     download::{RemoteFile, sha1_of},
     java,
@@ -509,22 +509,18 @@ fn filled(argument: &str, values: &HashMap<String, String>) -> String {
     filled + rest
 }
 
-pub(super) fn open(jar: &Path, loader: &Loader) -> ForbResult<ZipArchive<File>> {
+pub(super) fn open(jar: &Path, loader: &Loader) -> ForbResult<ZipFile> {
     let file = fs::File::open(jar)?;
-    ZipArchive::new(file).map_err(|error| broken(loader, error.to_string()))
+    read_zip(file).map_err(|error| broken(loader, error.to_string()))
 }
 
-fn entry<'a>(
-    archive: &'a mut ZipArchive<File>,
-    name: &str,
-    loader: &Loader,
-) -> ForbResult<impl Read + 'a> {
+fn entry<'a>(archive: &'a mut ZipFile, name: &str, loader: &Loader) -> ForbResult<impl Read + 'a> {
     let entry = archive.by_name(name);
     entry.map_err(|error| broken(loader, format!("'{name}': {error}")))
 }
 
 pub(super) fn json<T: DeserializeOwned>(
-    archive: &mut ZipArchive<File>,
+    archive: &mut ZipFile,
     name: &str,
     loader: &Loader,
 ) -> ForbResult<T> {

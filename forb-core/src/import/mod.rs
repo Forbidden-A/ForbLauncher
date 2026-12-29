@@ -6,7 +6,7 @@ use std::{
 };
 
 use tracing::{info, warn};
-use zip::{ZipArchive, result::ZipError};
+use zip::result::ZipError;
 
 mod ini;
 mod others;
@@ -18,7 +18,7 @@ use prism::{Details, Prism};
 
 use crate::{
     Forb, ForbError, ForbResult, GameSettings, Instance, InstanceId, Loader, LoaderKind, StartIn,
-    archive::unzip,
+    archive::{ZipFile, read_zip, unzip},
     game::copy_with_links_except,
     instance::{Played, name},
     platform::{NewFiles, remember_mods},
@@ -26,7 +26,7 @@ use crate::{
 
 /// The name of the instance of Prism Launcher in `archive`, where `None` means that there's
 /// none, blocking.
-pub(crate) fn shared_name(archive: &mut ZipArchive<File>) -> ForbResult<Option<Option<String>>> {
+pub(crate) fn shared_name(archive: &mut ZipFile) -> ForbResult<Option<Option<String>>> {
     let broken = |it: ZipError| ForbError::BrokenPack(it.to_string());
     let Some(config) = config_in(archive) else {
         return Ok(None);
@@ -37,7 +37,7 @@ pub(crate) fn shared_name(archive: &mut ZipArchive<File>) -> ForbResult<Option<O
 
 /// Where the settings of an instance of Prism Launcher are in `archive`, or `None` if it's a
 /// modpack, which can bring such a file for the game's folder.
-fn config_in(archive: &ZipArchive<File>) -> Option<String> {
+fn config_in(archive: &ZipFile) -> Option<String> {
     let mut names = archive.file_names().flatten();
     if names.any(|it| it == "modrinth.index.json" || it == "manifest.json") {
         return None;
@@ -326,7 +326,7 @@ fn shared_instance(
     if file.is_dir() {
         return Err(ForbError::UnknownFile(file.display().to_string()));
     }
-    let opened = ZipArchive::new(File::open(file)?);
+    let opened = read_zip(File::open(file)?);
     let archive = opened.map_err(|it| ForbError::BrokenPack(it.to_string()))?;
     let Some(config) = config_in(&archive) else {
         return Ok(None);

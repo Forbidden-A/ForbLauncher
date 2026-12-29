@@ -10,12 +10,12 @@ use std::{
 use serde::Deserialize;
 use serde_json::Value;
 use tracing::info;
-use zip::ZipArchive;
 
 use super::{ModCache, ModInfo, entries, jars, off_path, on_path, switch, worlds};
 use crate::{
-    Forb, ForbError, ForbResult, InstanceId, ProjectKind, dir::ensure_is_relative,
-    download::sha1_of, game::copy_with_links, platform::copy_safe, trash::move_to_trash,
+    Forb, ForbError, ForbResult, InstanceId, ProjectKind, archive::read_zip,
+    dir::ensure_is_relative, download::sha1_of, game::copy_with_links, platform::copy_safe,
+    trash::move_to_trash,
 };
 
 /// Bigger descriptions and pictures aren't read.
@@ -118,7 +118,7 @@ impl FileKind {
         if name.ends_with(".jar") || name.ends_with(".jar.disabled") {
             return Some(Self::Mod);
         }
-        let archive = ZipArchive::new(File::open(path).ok()?).ok()?;
+        let archive = read_zip(File::open(path).ok()?).ok()?;
         let names: Vec<_> = archive
             .file_names()
             .flatten()
@@ -192,7 +192,7 @@ fn inside(path: &Path, name: &str) -> Option<Vec<u8>> {
         let file = File::open(path.join(name)).ok()?;
         file.take(MAX_BYTES).read_to_end(&mut bytes).ok()?;
     } else {
-        let mut archive = ZipArchive::new(File::open(path).ok()?).ok()?;
+        let mut archive = read_zip(File::open(path).ok()?).ok()?;
         let file = archive.by_name(name).ok()?;
         file.take(MAX_BYTES).read_to_end(&mut bytes).ok()?;
     }
