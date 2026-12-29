@@ -6,7 +6,10 @@ use std::{
     time::SystemTime,
 };
 
-use image::{DynamicImage, ImageReader, RgbImage, RgbaImage, imageops::FilterType};
+use image::{
+    DynamicImage, ImageReader, RgbImage, RgbaImage,
+    imageops::{self, FilterType},
+};
 use sha1::{Digest, Sha1};
 use tracing::{debug, warn};
 
@@ -26,7 +29,7 @@ mod flowers;
 mod glass;
 
 /// Changes whenever the same screenshot should be drawn in another way.
-const DRAWING_VERSION: u32 = 1;
+const DRAWING_VERSION: u32 = 2;
 /// How many pixels of a picture are next to each other in one of the window.
 const SCALE: u32 = 2;
 /// How wide the background is, which only keeps its colours.
@@ -187,7 +190,10 @@ fn newest_picture(paths: &[PathBuf], width: u32) -> RgbImage {
     let picture = paths.iter().find_map(|path| read(path));
     picture.map_or_else(
         || landscape(NEW_SEED, Frame::Green, false),
-        |it| it.thumbnail(width, u32::MAX).into_rgb8(),
+        |it| {
+            let picture = it.thumbnail(width, u32::MAX);
+            solid(picture, || landscape(NEW_SEED, Frame::Green, false)).into_rgb8()
+        },
     )
 }
 
@@ -222,6 +228,7 @@ fn window(
     let seed = seed(&instance.id);
     let source = match picture {
         Some(picture) => {
+            let picture = solid(picture, || landscape(seed, instance.frame, false));
             let mut source = fitting(&picture, shape);
             if light == Daylight::Night {
                 colors::darken(&mut source);
@@ -317,6 +324,24 @@ fn save(picture: &RgbaImage, cache: &Path, name: &str, kind: &str) -> io::Result
     Ok(())
 }
 
+/// `picture` with `behind` where it's see-through.
+fn solid(picture: DynamicImage, behind: impl FnOnce() -> RgbImage) -> DynamicImage {
+    if !picture.color().has_alpha() {
+        return picture;
+    }
+    let picture = picture.into_rgba8();
+    if picture.pixels().all(|it| it.0[3] == u8::MAX) {
+        return picture.into();
+    }
+    let (width, height) = picture.dimensions();
+    let behind = DynamicImage::ImageRgb8(behind());
+    let mut whole = behind
+        .resize_to_fill(width, height, FilterType::Triangle)
+        .into_rgba8();
+    imageops::overlay(&mut whole, &picture, 0, 0);
+    whole.into()
+}
+
 /// The middle of `picture` with the window's shape, never bigger than it was.
 fn fitting(picture: &DynamicImage, shape: WindowShape) -> RgbImage {
     let (width, height) = shape.size();
@@ -346,9 +371,9 @@ mod test_scene {
     use std::fs;
 
     use futures::executor::block_on;
-    use image::{Rgb, RgbImage};
+    use image::{DynamicImage, Rgb, RgbImage, Rgba, RgbaImage};
 
-    use super::{Daylight, WindowShape};
+    use super::{Daylight, WindowShape, solid};
     use crate::{
         Frame,
         testing::{add, forb},
@@ -389,6 +414,24 @@ mod test_scene {
         picture.save(&newer).unwrap();
         assert_ne!(draw(Daylight::Day).drawing, first.drawing);
         assert_eq!(fs::read_dir(&cache).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn clear_parts_show_what_is_behind() {
+        let behind = || RgbImage::from_pixel(20, 10, Rgb([0, 200, 0]));
+        let mut picture = RgbaImage::from_pixel(8, 8, Rgba([200, 0, 0, 255]));
+        picture.put_pixel(0, 0, Rgba([0, 0, 0, 0]));
+        picture.put_pixel(1, 0, Rgba([200, 0, 0, 128]));
+        let shown = solid(picture.into(), behind).into_rgb8();
+        assert_eq!(shown.dimensions(), (8, 8));
+        assert_eq!(shown.get_pixel(0, 0).0, [0, 200, 0]);
+        let mixed = shown.get_pixel(1, 0).0;
+        assert!(mixed[0].abs_diff(100) < 3 && mixed[1].abs_diff(100) < 3);
+        assert_eq!(shown.get_pixel(4, 4).0, [200, 0, 0]);
+
+        let whole = DynamicImage::ImageRgb8(behind());
+        let same = solid(whole.clone(), || unreachable!("nothing is see-through"));
+        assert_eq!(same, whole);
     }
 
     #[test]
