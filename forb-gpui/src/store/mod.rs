@@ -23,8 +23,8 @@ use std::{
 use forb_core::{
     AccountId, AccountsSnapshot, BlockedDownload, Forb, ForbError, ForbResult, ForbUpdate,
     GameLink, GameSettings, GameVersions, GamesSnapshot, ImportableInstance, InstalledProject,
-    InstanceId, InstancesSnapshot, LastTab, LastWindow, LoaderKind, LoaderVersion, Settings,
-    TasksSnapshot, runs_as_copy,
+    InstanceId, InstancesSnapshot, LastTab, LastWindow, LoaderKind, LoaderVersion, OwnTheme,
+    Settings, TasksSnapshot, runs_as_copy,
 };
 use gpui_kit::*;
 use tracing::error;
@@ -101,6 +101,12 @@ pub(crate) struct Store {
     announced: HashSet<u64>,
     /// Counts changes of files in instances, for pages that show them.
     pub(crate) file_changes: u64,
+    /// Counts changes of the player's own themes.
+    pub(crate) theme_changes: u64,
+    /// The own theme that was shown last, which stays while its file has a mistake.
+    last_own_theme: Option<(String, OwnTheme)>,
+    /// The own theme whose mistake the player was told about, and the mistake.
+    theme_mistake: Option<(String, String)>,
     /// `file_changes` when each running game was seen first.
     changes_before: HashMap<InstanceId, u64>,
     /// Whether the window was hidden for a game.
@@ -141,6 +147,7 @@ pub(crate) struct Store {
     /// The notes that are saved soon, where new ones take the place of those before.
     notes: HashMap<InstanceId, (String, Task<()>)>,
     _watch: Task<()>,
+    _theme_watch: Task<()>,
     _reminder: Task<()>,
     _quit: Subscription,
 }
@@ -188,6 +195,9 @@ impl Store {
                 seen_games: HashSet::new(),
                 announced: HashSet::new(),
                 file_changes: 0,
+                theme_changes: 0,
+                last_own_theme: None,
+                theme_mistake: None,
                 changes_before: HashMap::new(),
                 wants_hidden: false,
                 is_in_front: true,
@@ -209,6 +219,7 @@ impl Store {
                 saves: HashMap::new(),
                 notes: HashMap::new(),
                 _watch: Self::watch(forb.clone(), cx),
+                _theme_watch: Self::watch_themes(forb.clone(), cx),
                 _reminder: Self::remind(cx),
                 _quit: cx.on_app_quit(Self::before_quitting),
                 forb,

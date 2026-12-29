@@ -178,8 +178,13 @@ impl SettingsPage {
         let Theme::Own(name) = theme else {
             return Look::fixed(theme);
         };
+        self.own_look(name)
+    }
+
+    /// The colours of one of the player's own themes.
+    pub(super) fn own_look(&self, name: &str) -> Option<Look> {
         let mut own = self.own_themes.iter();
-        own.find(|it| it.0 == *name).map(|it| it.1)
+        own.find(|it| it.0 == name).map(|it| it.1)
     }
 
     /// Chooses the theme while the system is dark or light.
@@ -226,7 +231,7 @@ impl SettingsPage {
         self.change_theme(|it| it.theme = Some(theme), window, cx);
     }
 
-    /// Changes the theme, and shows its tint if the player has no own one.
+    /// Changes the theme, and shows its tint.
     fn change_theme(
         &mut self,
         change: impl FnOnce(&mut Appearance),
@@ -234,6 +239,11 @@ impl SettingsPage {
         cx: &mut Context<Self>,
     ) {
         change_settings(cx, |it| change(&mut it.appearance));
+        self.show_tint(window, cx);
+    }
+
+    /// Moves the slider to the theme's tint if the player has no own one.
+    pub(super) fn show_tint(&self, window: &mut Window, cx: &mut Context<Self>) {
         let appearance = &self.store.read(cx).settings.appearance;
         if appearance.background_tint.is_none() {
             let tint = theme::look(cx).tint * 100.;

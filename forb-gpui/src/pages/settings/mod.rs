@@ -105,6 +105,8 @@ pub(crate) struct SettingsPage {
     is_moving: bool,
     /// `Store::file_changes` when the lists were read last.
     file_changes: u64,
+    /// The same with `Store::theme_changes`.
+    theme_changes: u64,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -183,6 +185,12 @@ impl SettingsPage {
                 this.network_changed(event, cx);
             }),
             cx.observe_in(store, window, |this, store, window, cx| {
+                let theme_changes = store.read(cx).theme_changes;
+                if this.theme_changes != theme_changes {
+                    this.theme_changes = theme_changes;
+                    this.read_lists(cx);
+                    this.show_tint(window, cx);
+                }
                 let changes = store.read(cx).file_changes;
                 if this.file_changes != changes {
                     this.file_changes = changes;
@@ -223,6 +231,7 @@ impl SettingsPage {
             freeing: None,
             is_moving: false,
             file_changes: store.read(cx).file_changes,
+            theme_changes: store.read(cx).theme_changes,
             _subscriptions: subscriptions,
         };
         page.read_lists(cx);

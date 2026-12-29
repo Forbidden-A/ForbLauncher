@@ -1130,3 +1130,29 @@ mod test_steps {
         }
     }
 }
+
+#[cfg(test)]
+mod test_frame_text {
+    use forb_core::{Frame, Theme};
+    use gpui_kit::{Hsla, black, rgb, white};
+
+    use super::{LIT_FRAME, readable};
+    use crate::theme::Look;
+
+    #[test]
+    fn frames_keep_the_text_of_built_in_themes() {
+        for theme in Theme::ALL {
+            let Some(look) = Look::fixed(&theme) else {
+                continue;
+            };
+            for frame in Frame::ALL {
+                let text = readable(look.text, look.frame(frame));
+                assert_eq!(text, look.text, "{theme:?}, {frame:?}");
+            }
+        }
+        let color = |it: u32| Hsla::from(rgb(it));
+        assert_eq!(readable(color(0x2b1004), color(LIT_FRAME)), color(0x2b1004));
+        assert_eq!(readable(color(0xf0f0f0), color(0xf2d9a8)), black());
+        assert_eq!(readable(color(0x202020), color(0x102030)), white());
+    }
+}

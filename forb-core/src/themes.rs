@@ -1,8 +1,20 @@
 //! Themes that the player made, each one a file in the `themes` folder.
 
-use std::{collections::BTreeMap, fs, path::PathBuf};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs, io,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
+use async_io::Timer;
+use futures::{
+    FutureExt, StreamExt,
+    channel::mpsc::{self, UnboundedReceiver},
+    future,
+};
 use kdl::{KdlDocument, KdlNode};
+use notify::{Config, Event, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher};
 use tracing::info;
 
 use crate::{
@@ -118,7 +130,65 @@ fn read(document: &KdlDocument) -> Found<OwnTheme> {
     Ok(theme)
 }
 
+/// How long to wait for more changes, as many editors write a file in several steps.
+const WATCH_DELAY: Duration = Duration::from_millis(100);
+
+/// Notices changes in the folder with the player's own themes until it's dropped.
+pub struct ThemeWatch {
+    names: UnboundedReceiver<String>,
+    _watcher: RecommendedWatcher,
+}
+
+impl ThemeWatch {
+    fn start(folder: &Path) -> notify::Result<Self> {
+        let (sender, names) = mpsc::unbounded();
+        let tell = move |event: notify::Result<Event>| {
+            for path in event.into_iter().flat_map(|it| it.paths) {
+                let name = path
+                    .file_name()
+                    .and_then(|it| it.to_str()?.strip_suffix(".kdl"));
+                // Hidden ones are from editors and other systems.
+                if let Some(name) = name.filter(|it| !it.starts_with('.')) {
+                    let _ = sender.unbounded_send(name.to_owned());
+                }
+            }
+        };
+        // Reading a file would count as a change with the others.
+        let config = Config::default().with_event_kinds(EventKindMask::CORE);
+        let mut watcher = RecommendedWatcher::new(tell, config)?;
+        watcher.watch(folder, RecursiveMode::NonRecursive)?;
+        Ok(Self {
+            names,
+            _watcher: watcher,
+        })
+    }
+
+    /// Waits for the next change, and returns the names of the themes that were added,
+    /// changed or removed.
+    pub async fn changed(&mut self) -> BTreeSet<String> {
+        let Some(first) = self.names.next().await else {
+            return future::pending().await;
+        };
+        Timer::after(WATCH_DELAY).await;
+        let mut names = BTreeSet::from([first]);
+        while let Some(Some(name)) = self.names.next().now_or_never() {
+            names.insert(name);
+        }
+        names
+    }
+}
+
 impl Forb {
+    /// Watches the folder with the player's own themes, and makes it if it's missing.
+    pub async fn watch_themes(&self) -> ForbResult<ThemeWatch> {
+        let folder = self.inner.dir.themes();
+        blocking::unblock(move || {
+            fs::create_dir_all(&folder)?;
+            Ok(ThemeWatch::start(&folder).map_err(io::Error::other)?)
+        })
+        .await
+    }
+
     /// The file of one of the player's own themes.
     pub fn theme_path(&self, name: &str) -> ForbResult<PathBuf> {
         let dir = &self.inner.dir;
@@ -168,7 +238,14 @@ impl Forb {
 
 #[cfg(test)]
 mod test_themes {
-    use futures::executor::block_on;
+    use std::{fs, time::Duration};
+
+    use async_io::Timer;
+    use futures::{
+        executor::block_on,
+        future::{Either, select},
+        pin_mut,
+    };
 
     use super::{COLORS, PETALS, color};
     use crate::{ForbError, Frame, testing::forb};
@@ -205,6 +282,27 @@ mod test_themes {
         }
         let outside = forb.theme_path("../../settings");
         assert!(matches!(outside, Err(ForbError::UnsafePath(_))));
+    }
+
+    #[test]
+    fn notices_new_changed_and_removed_themes() {
+        let (_root, forb) = forb();
+        let mut watch = block_on(forb.watch_themes()).unwrap();
+        let mut wait_for = |name: &str| {
+            let changed = async { while !watch.changed().await.contains(name) {} };
+            let too_late = Timer::after(Duration::from_secs(20));
+            pin_mut!(changed);
+            let first = block_on(select(changed, too_late));
+            assert!(matches!(first, Either::Left(_)), "{name}");
+        };
+        let path = block_on(forb.make_theme("New", "version 1\n".into())).unwrap();
+        wait_for("New");
+        fs::write(&path, "version 1\ntint 5\n").unwrap();
+        wait_for("New");
+        fs::write(path.with_file_name("Other.kdl"), "version 1\n").unwrap();
+        wait_for("Other");
+        fs::remove_file(path).unwrap();
+        wait_for("New");
     }
 
     #[test]
