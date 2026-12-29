@@ -252,7 +252,7 @@ mod test_themes {
     };
 
     use super::{COLORS, PETALS, color};
-    use crate::{ForbError, Frame, testing::forb};
+    use crate::{ForbError, Frame, Theme, testing::forb};
 
     #[test]
     fn makes_and_reads_themes() {
@@ -307,6 +307,25 @@ mod test_themes {
         wait_for("Other");
         fs::remove_file(path).unwrap();
         wait_for("New");
+    }
+
+    #[test]
+    fn older_themes_of_the_player_keep_their_place() {
+        let (_root, forb) = forb();
+        let settings = "appearance { theme nord; light-theme dracula; dark-theme ocean; }";
+        fs::write(forb.inner.dir.settings(), settings).unwrap();
+        let chosen = || block_on(forb.settings()).unwrap().appearance;
+        assert_eq!(chosen().theme, Some(Theme::Nord));
+
+        fs::create_dir_all(forb.inner.dir.themes()).unwrap();
+        for name in ["nord", "Dracula", "ocean"] {
+            fs::write(forb.theme_path(name).unwrap(), "version 1\n").unwrap();
+        }
+        let chosen = chosen();
+        assert_eq!(chosen.theme, Some(Theme::Own("nord".into())));
+        // This one has another name, and Forb's Ocean was always there.
+        assert_eq!(chosen.light_theme, Some(Theme::Dracula));
+        assert_eq!(chosen.dark_theme, Some(Theme::Ocean));
     }
 
     #[test]

@@ -183,9 +183,12 @@ impl SettingsPage {
 
     /// The themes of Forb and the player's own ones.
     fn every_theme(&self) -> Vec<Theme> {
-        let own = self.own_themes.iter();
-        let own = own.map(|(name, _)| Theme::Own(name.clone()));
-        Theme::ALL.into_iter().chain(own).collect()
+        let names = self.own_themes.iter().map(|it| &it.0);
+        let is_free = |it: &Theme| !names.clone().any(|name| it.gives_way_to(name));
+        let forbs = Theme::ALL.into_iter().filter(is_free);
+        forbs
+            .chain(names.clone().cloned().map(Theme::Own))
+            .collect()
     }
 
     /// The colours of a theme, or `None` for the system's and a file that's gone.

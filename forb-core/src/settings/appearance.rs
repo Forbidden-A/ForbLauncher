@@ -104,6 +104,21 @@ impl Theme {
         Self::ALL.into_iter().find(|it| it.name() == name)
     }
 
+    /// Whether the player's own theme `name` takes the place of this one, as it can be older.
+    pub fn gives_way_to(&self, name: &str) -> bool {
+        let is_first = matches!(
+            self,
+            Self::Light
+                | Self::Dark
+                | Self::System
+                | Self::Ocean
+                | Self::Lavender
+                | Self::Cherry
+                | Self::Honey
+        );
+        !is_first && self.name() == name
+    }
+
     pub(super) fn name(&self) -> &str {
         match self {
             Self::Light => "light",
@@ -222,6 +237,16 @@ pub struct Appearance {
 }
 
 impl Appearance {
+    /// Uses the player's `own` themes instead of those of Forb that give way to them.
+    pub(super) fn prefer_own_themes(&mut self, own: &[String]) {
+        let chosen = [&mut self.theme, &mut self.light_theme, &mut self.dark_theme];
+        for theme in chosen.into_iter().flatten() {
+            if let Some(name) = own.iter().find(|it| theme.gives_way_to(it)) {
+                *theme = Theme::Own(name.clone());
+            }
+        }
+    }
+
     /// How wide screenshots can be.
     pub const SCREENSHOT_SIZES: RangeInclusive<u32> = 140..=500;
 
