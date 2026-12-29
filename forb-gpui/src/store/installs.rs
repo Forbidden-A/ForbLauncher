@@ -140,9 +140,21 @@ impl Store {
         paths: Vec<PathBuf>,
         cx: &mut Context<Self>,
     ) {
+        self.add_files_and(id, paths, |_, _| {}, cx);
+    }
+
+    /// Adds files, then tells `then` whether all of that worked.
+    pub(crate) fn add_files_and(
+        &mut self,
+        id: &InstanceId,
+        paths: Vec<PathBuf>,
+        then: impl FnOnce(bool, &mut App) + 'static,
+        cx: &mut Context<Self>,
+    ) {
         let id = id.clone();
         let work = move |forb: Forb| async move { Ok(forb.add_files(&id, paths).await) };
-        self.act_and(cx, work, |this, (packs, added, result), cx| {
+        self.act_and(cx, work, move |this, (packs, added, result), cx| {
+            then(result.is_ok(), cx);
             this.files_changed(cx);
             this.say_what_was_added(&added, cx);
             this.show_problem(result.err());
