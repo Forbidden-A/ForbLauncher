@@ -857,10 +857,14 @@ pub(crate) fn worth_time(time: Duration) -> Option<Duration> {
 }
 
 /// "Yesterday" or "Playing now", and how long in all.
-pub(crate) fn played(instance: &Instance, state: PlayState, cx: &App) -> Vec<String> {
+pub(crate) fn played(
+    instance: &Instance,
+    total: Duration,
+    state: PlayState,
+    cx: &App,
+) -> Vec<String> {
     let texts = texts(cx);
     let shows = &Store::global(cx).read(cx).settings.appearance;
-    let total = instance.time_played;
     let total = worth_time(total).filter(|_| shows.shows_playtime());
     let last = match (state, instance.last_played) {
         (PlayState::Running, _) => texts.playing_now.into(),
