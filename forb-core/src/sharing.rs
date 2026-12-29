@@ -2,7 +2,7 @@
 
 use std::{
     collections::HashMap,
-    fs,
+    fs, io,
     path::{Path, PathBuf},
 };
 
@@ -14,7 +14,7 @@ use crate::{
     dir::inside,
     game::copy_with_links,
     if_there::IfThere,
-    instance::name::{self, free_name},
+    instance::name,
     options::OPTIONS,
     settings::writer::quoted,
     trash::move_to_trash,
@@ -191,6 +191,20 @@ fn named_after(file: &Path, owner: &str) -> String {
     }
 }
 
+/// Like `named_after`, with a number if `folder` has a file with that name, blocking.
+fn free_name_after(folder: &Path, file: &Path, owner: &str) -> io::Result<String> {
+    let mut name = named_after(file, owner);
+    let mut number = 2;
+    while fs::symlink_metadata(folder.join(&name))
+        .if_there()?
+        .is_some()
+    {
+        name = named_after(file, &format!("{owner} {number}"));
+        number += 1;
+    }
+    Ok(name)
+}
+
 /// Makes a folder of an instance a link to the preset's, moving over what's in there,
 /// blocking.
 fn link_folder(minecraft: &Path, shared: &Path, folder: &str, owner: &str) -> ForbResult<()> {
@@ -213,7 +227,7 @@ fn link_folder(minecraft: &Path, shared: &Path, folder: &str, owner: &str) -> Fo
                 let mut dest = shared.join(&name);
                 if dest.exists() {
                     // Both stay.
-                    dest = shared.join(free_name(&shared, &named_after(&path, owner))?);
+                    dest = shared.join(free_name_after(&shared, &path, owner)?);
                 }
                 if fs::rename(&path, &dest).is_err() {
                     // Another disk.
@@ -542,6 +556,35 @@ mod test_sharing {
         assert_eq!(read(&two.join("resourcepacks/a.zip")), "First");
         let first = block_on(forb.find_instance(&first.id)).unwrap();
         assert_eq!(first.preset, None);
+    }
+
+    #[test]
+    fn taken_names_keep_their_ending() {
+        let root = tempfile::tempdir().unwrap();
+        let (own, shared) = (root.path().join("own"), root.path().join("shared"));
+        fs::create_dir_all(own.join("saves/v1.2 world")).unwrap();
+        fs::create_dir_all(&shared).unwrap();
+        fs::write(own.join("a.zip"), "").unwrap();
+        for (file, expected) in [
+            (
+                "a.zip",
+                ["a (Mine).zip", "a (Mine 2).zip", "a (Mine 3).zip"],
+            ),
+            (
+                "saves/v1.2 world",
+                [
+                    "v1.2 world (Mine)",
+                    "v1.2 world (Mine 2)",
+                    "v1.2 world (Mine 3)",
+                ],
+            ),
+        ] {
+            for name in expected {
+                let free = super::free_name_after(&shared, &own.join(file), "Mine").unwrap();
+                assert_eq!(free, name);
+                fs::write(shared.join(free), "").unwrap();
+            }
+        }
     }
 
     /// Presets are in Forb's own folder, which players can't allow themselves.
