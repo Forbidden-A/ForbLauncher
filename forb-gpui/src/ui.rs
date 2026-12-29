@@ -393,6 +393,20 @@ pub(crate) fn save_kit<T: Send + 'static, F>(
     .detach();
 }
 
+/// Whether the window may close, which hides it if Forb stays in the menu bar, and asks if
+/// that would throw somebody out of a server.
+pub(crate) fn may_close(cx: &mut App) -> bool {
+    if Store::global(cx).read(cx).can_stay_in_menu_bar() {
+        stay_in_menu_bar(cx);
+        return false;
+    }
+    let has_servers = Store::global(cx).read(cx).has_servers();
+    if has_servers {
+        quit(cx);
+    }
+    !has_servers
+}
+
 /// Quits, after asking if that would throw somebody out of a server.
 pub(crate) fn quit(cx: &mut App) {
     // The window or the store can be in use until then.
