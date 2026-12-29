@@ -95,7 +95,7 @@ pub use platform::{
 pub use sandbox::run_as_helper;
 pub use sandbox::{Blocked, can_sandbox};
 pub use scene::{
-    Block, Daylight, WindowPicture, WindowShape, flower_box, one_flower, progress_box,
+    Block, BoxColors, Daylight, WindowPicture, WindowShape, flower_box, one_flower, progress_box,
 };
 pub use self_update::ForbUpdate;
 pub use server::{RunningServer, ServerSetup, ServerStart, can_host, own_address};

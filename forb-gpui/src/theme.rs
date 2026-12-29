@@ -3,7 +3,7 @@ use std::{
     sync::atomic::{AtomicU32, Ordering},
 };
 
-use forb_core::{Appearance, Frame, OwnTheme, Theme};
+use forb_core::{Appearance, BoxColors, Frame, OwnTheme, Theme};
 use gpui_kit::{
     component::{self, ActiveTheme, ThemeMode},
     *,
@@ -85,6 +85,12 @@ pub(crate) struct Look {
     /// Whether frames and the picture behind everything lean towards this theme's colours,
     /// which are others than Forb's own.
     pub(crate) is_tinted: bool,
+    /// The colours of frames that this theme changes, in the order of `Frame::ALL`.
+    frames: [Option<Hsla>; Frame::ALL.len()],
+    /// The frame of a running instance, where `None` is Forb's own.
+    pub(crate) running_frame: Option<Hsla>,
+    /// The wood and grass below windows.
+    pub(crate) flower_box: BoxColors,
 }
 
 impl Global for Look {}
@@ -118,6 +124,9 @@ impl Look {
             petals: Self::PETALS.map(|it| rgb(it).into()),
             head_border: None,
             is_tinted: false,
+            frames: [None; _],
+            running_frame: None,
+            flower_box: BoxColors::default(),
         }
     }
 
@@ -148,6 +157,9 @@ impl Look {
             petals: Self::PETALS.map(|it| rgb(it).into()),
             head_border: None,
             is_tinted: false,
+            frames: [None; _],
+            running_frame: None,
+            flower_box: BoxColors::default(),
         }
     }
 
@@ -156,8 +168,17 @@ impl Look {
         self.head_border.unwrap_or(self.green)
     }
 
+    /// The colour that this theme gives a frame, if it changes it.
+    pub(crate) fn own_frame(&self, frame: Frame) -> Option<Hsla> {
+        let index = Frame::ALL.iter().position(|it| *it == frame)?;
+        self.frames[index]
+    }
+
     /// The colour of an instance's frame in this theme.
     pub(crate) fn frame(&self, frame: Frame) -> Hsla {
+        if let Some(own) = self.own_frame(frame) {
+            return own;
+        }
         let color = Hsla::from(rgb(frame.color(self.dark)));
         if self.is_tinted {
             color.blend(self.current.opacity(FRAME_TINT))
@@ -309,6 +330,7 @@ impl Look {
             petals: palette.petals.map(color),
             head_border: Some(color(palette.head_border)),
             is_tinted: true,
+            ..Self::dark()
         }
     }
 
@@ -376,17 +398,34 @@ impl Look {
                 "warning" => &mut self.warning,
                 "coral" => &mut self.coral,
                 "head-border" => self.head_border.insert(color),
+                "title" => &mut self.title,
+                "running-frame" => self.running_frame.insert(color),
                 // Old themes can have colours that nothing uses anymore.
                 _ => continue,
             };
             *changed = color;
         }
         self.is_tinted |= own.colors.contains_key("current");
-        if own.colors.contains_key("text") {
+        if own.colors.contains_key("text") && !own.colors.contains_key("title") {
             self.title = self.text;
         }
         for (petal, color) in self.petals.iter_mut().zip(&own.petals) {
             *petal = rgba(*color).into();
+        }
+        for (frame, color) in Frame::ALL.iter().zip(&mut self.frames) {
+            let own = own.frames.iter().find(|it| it.0 == *frame);
+            *color = own.map(|it| rgba(it.1).into()).or(*color);
+        }
+        if let Some(tint) = own.tint {
+            self.tint = tint as f32 / 100.;
+        }
+        // These are drawn without the last two digits.
+        if let Some(sill) = own.sill {
+            self.flower_box.sill = sill.map(|it| it >> 8);
+        }
+        if let Some(grass) = own.grass {
+            self.flower_box.grass = grass.map(|it| it >> 8);
+            self.flower_box.sprout = self.flower_box.grass[1];
         }
         self
     }
@@ -572,7 +611,8 @@ pub(crate) fn system_wants_less_motion() -> bool {
 
 #[cfg(test)]
 mod test_theme {
-    use forb_core::{OwnTheme, Theme};
+    use forb_core::{Frame, OwnTheme, Theme};
+    use gpui_kit::{Hsla, rgb};
 
     use super::Look;
 
@@ -605,5 +645,26 @@ mod test_theme {
         ] {
             assert!(Some(based_on(name)) == Look::fixed(&theme), "{name}");
         }
+    }
+
+    #[test]
+    fn own_themes_change_only_what_they_set() {
+        let own = OwnTheme {
+            based_on: Some("ocean".into()),
+            colors: [("text".into(), 0x112233ff), ("title".into(), 0x445566ff)].into(),
+            tint: Some(30),
+            frames: vec![(Frame::Mint, 0x778899ff)],
+            sill: Some([0x010203ff, 0x040506ff]),
+            ..OwnTheme::default()
+        };
+        let (look, ocean) = (Look::of(&own), Look::ocean());
+        let color = |it: u32| Hsla::from(rgb(it));
+        assert_eq!((look.text, look.title), (color(0x112233), color(0x445566)));
+        assert_eq!(look.tint, 0.3);
+        assert_eq!(look.frame(Frame::Mint), color(0x778899));
+        assert_eq!(look.frame(Frame::Pink), ocean.frame(Frame::Pink));
+        assert_eq!(look.flower_box.sill, [0x010203, 0x040506]);
+        assert_eq!(look.flower_box.grass, ocean.flower_box.grass);
+        assert_eq!(look.panel, ocean.panel);
     }
 }

@@ -21,7 +21,7 @@ use blur::blurred;
 use colors::landscape;
 use glass::glass;
 
-pub use flowers::{Block, flower_box, one_flower, progress_box};
+pub use flowers::{Block, BoxColors, flower_box, one_flower, progress_box};
 
 mod blur;
 mod colors;

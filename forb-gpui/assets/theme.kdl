@@ -7,7 +7,8 @@ version 1
 // "rose-pine", "rose-pine-dawn" or "tokyo-night".
 based-on "dark"
 
-// The colour over the picture behind everything. Settings say how strong it is.
+// The colour over the picture behind everything. The tint says how strong it is, in
+// percent, unless the settings do.
 window "#0D1A20"
 text "#F1F5E8"
 quiet-text "#B2C4B8"
@@ -32,4 +33,23 @@ on-accent "#2B1004"
 // warning "#F6C445"
 // coral "#FF9F8E"
 // head-border "#5FA862"
+// title "#FFFFFF"
+// tint 66
 // petals "#E9669B" "#F6C445" "#7A5FD0" "#E8743B" "#5B9FE0"
+
+// The windows of instances: their frames, which players choose by these names, the frame
+// while a game runs, the wood below with its upper edge, and the grass, whose second colour
+// is for leaves and the third for stems.
+// frames {
+//     pink "#5E515D"
+//     green "#495D4E"
+//     violet "#4E5369"
+//     yellow "#5E5A47"
+//     blue "#495C69"
+//     mint "#435D5E"
+//     lime "#53604C"
+//     peach "#5E534B"
+// }
+// running-frame "#D98F4A"
+// sill "#8A4A2C" "#A85C38"
+// grass "#4A8A4C" "#5C9A54" "#3F7A45"

@@ -6,13 +6,13 @@ use kdl::{KdlDocument, KdlNode};
 use tracing::info;
 
 use crate::{
-    Forb, ForbError, ForbResult, Theme,
+    Forb, ForbError, ForbResult, Frame, Theme,
     dir::inside,
     if_there::IfThere,
     instance::name,
     settings::{
         SettingsProblem,
-        reader::{self, Found, known, name, once_each, text, texts, wrong},
+        reader::{self, Found, known, name, number, once_each, section, text, texts, wrong},
     },
     write::write_safe,
 };
@@ -22,7 +22,7 @@ const THEME_VERSION: i128 = 1;
 const PETALS: usize = 5;
 
 /// Every colour that a theme can change, with the ones from before that count for nothing.
-const COLORS: [&str; 22] = [
+const COLORS: [&str; 24] = [
     "window",
     "text",
     "quiet-text",
@@ -45,6 +45,8 @@ const COLORS: [&str; 22] = [
     "leaf",
     "horizon",
     "head-border",
+    "title",
+    "running-frame",
 ];
 
 /// The colours of a theme that the player made.
@@ -56,6 +58,13 @@ pub struct OwnTheme {
     pub colors: BTreeMap<String, u32>,
     /// The colours of the petals, or none.
     pub petals: Vec<u32>,
+    /// How much of the background the theme hides, in percent.
+    pub tint: Option<u32>,
+    /// The frames that have another colour, as 0xRRGGBBAA.
+    pub frames: Vec<(Frame, u32)>,
+    /// The wood below a window and its upper edge.
+    pub sill: Option<[u32; 2]>,
+    pub grass: Option<[u32; 3]>,
 }
 
 /// Reads "#RRGGBB" or "#RRGGBBAA".
@@ -73,19 +82,33 @@ fn read_color(node: &KdlNode) -> Found<u32> {
     known(node, color(&text(node)?))
 }
 
+/// The values of `node`, which has to have `COUNT` colours.
+fn read_colors<const COUNT: usize>(node: &KdlNode) -> Found<[u32; COUNT]> {
+    let colors: Option<Vec<_>> = texts(node)?.iter().map(|it| color(it)).collect();
+    known(node, colors.and_then(|it| it.try_into().ok()))
+}
+
+fn read_frame(node: &KdlNode) -> Found<(Frame, u32)> {
+    let Some(frame) = Frame::from_name(node.name().value()) else {
+        return wrong(node, SettingsProblem::Unknown);
+    };
+    Ok((frame, read_color(node)?))
+}
+
 fn read(document: &KdlDocument) -> Found<OwnTheme> {
     let mut theme = OwnTheme::default();
     for node in once_each(document)? {
         match name(node).as_str() {
             "version" => {}
             "based-on" => theme.based_on = Some(text(node)?),
-            "petals" => {
-                let petals: Option<Vec<_>> = texts(node)?.iter().map(|it| color(it)).collect();
-                match petals {
-                    Some(petals) if petals.len() == PETALS => theme.petals = petals,
-                    _ => return wrong(node, SettingsProblem::WrongValue),
-                }
+            "petals" => theme.petals = read_colors::<PETALS>(node)?.into(),
+            "tint" => theme.tint = Some(number(node, 0..=100)?),
+            "frames" => {
+                let frames = section(node)?.iter().map(read_frame);
+                theme.frames = frames.collect::<Found<_>>()?;
             }
+            "sill" => theme.sill = Some(read_colors(node)?),
+            "grass" => theme.grass = Some(read_colors(node)?),
             known if COLORS.contains(&known) => {
                 theme.colors.insert(known.into(), read_color(node)?);
             }
@@ -147,8 +170,8 @@ impl Forb {
 mod test_themes {
     use futures::executor::block_on;
 
-    use super::color;
-    use crate::{ForbError, testing::forb};
+    use super::{COLORS, PETALS, color};
+    use crate::{ForbError, Frame, testing::forb};
 
     #[test]
     fn makes_and_reads_themes() {
@@ -169,6 +192,9 @@ mod test_themes {
             ("a", "accnt \"#ff0000\""),
             ("b", "accent red"),
             ("c", "petals \"#ff0000\""),
+            ("d", "tint 101"),
+            ("e", "frames { purple \"#ff0000\"; }"),
+            ("f", "sill \"#ff0000\""),
         ] {
             block_on(forb.make_theme(name, format!("version 1\n{line}\n"))).unwrap();
             assert!(forb.own_theme(name).is_err(), "{line}");
@@ -179,6 +205,31 @@ mod test_themes {
         }
         let outside = forb.theme_path("../../settings");
         assert!(matches!(outside, Err(ForbError::UnsafePath(_))));
+    }
+
+    #[test]
+    fn everything_in_a_new_theme_can_be_switched_on() {
+        let template = include_str!("../../forb-gpui/assets/theme.kdl");
+        // Everything else in a comment is a sentence.
+        let is_off = |line: &str| {
+            let mut words = line.split_whitespace().skip(1);
+            let name = words.next().unwrap_or_default();
+            let value = words.next().unwrap_or_default();
+            let is_value = value.starts_with("\"#") || value == "{" || value.parse::<u32>().is_ok();
+            line.starts_with("//") && (is_value || name == "}")
+        };
+        let lines = template
+            .lines()
+            .map(|it| if is_off(it) { &it[3..] } else { it });
+        let text = lines.collect::<Vec<_>>().join("\n");
+        let (_root, forb) = forb();
+        block_on(forb.make_theme("All", text)).unwrap();
+        let theme = forb.own_theme("All").unwrap();
+        // The two that count for nothing aren't in there.
+        assert_eq!(theme.colors.len(), COLORS.len() - 2);
+        assert_eq!(theme.frames.len(), Frame::ALL.len());
+        assert_eq!(theme.petals.len(), PETALS);
+        assert!(theme.tint.is_some() && theme.sill.is_some() && theme.grass.is_some());
     }
 
     #[test]

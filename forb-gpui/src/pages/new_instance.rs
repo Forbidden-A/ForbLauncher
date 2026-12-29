@@ -693,7 +693,8 @@ impl NewInstancePage {
             });
             let is_chosen = it == self.flower;
             // Six parts are the side, and the flower leans to the left.
-            let drawn = widgets::blocks(one_flower(it, 4.)).size(px(24.)).ml(px(4.));
+            let drawn = one_flower(it, 4., &look(cx).flower_box);
+            let drawn = widgets::blocks(drawn).size(px(24.)).ml(px(4.));
             swatch(
                 ("flower", it as usize),
                 texts.flower_color(it),

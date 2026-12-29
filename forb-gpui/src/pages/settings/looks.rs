@@ -259,13 +259,14 @@ impl SettingsPage {
             Daylight::Day
         };
         let picture = self.pictures.get(&light).cloned();
+        let frame = left.own_frame(FRAME);
         let window = div()
             .absolute()
             .top(px(14.))
             .left(px(14.))
             .w(px(60.))
             .h(px(82.))
-            .bg(rgb(FRAME.color(left.dark)))
+            .bg(frame.unwrap_or(rgb(FRAME.color(left.dark)).into()))
             .children(picture.map(|it| {
                 img(it)
                     .absolute()
@@ -281,7 +282,7 @@ impl SettingsPage {
                     .left(px(2.))
                     .w(px(56.))
                     .h(px(7.))
-                    .bg(rgb(0x8a4a2c)),
+                    .bg(rgb(left.flower_box.sill[0])),
             );
         let line = |color, width| div().h(px(5.)).w(px(width)).rounded(px(2.5)).bg(color);
         let card = widgets::stepped(right.panel, px(3.))

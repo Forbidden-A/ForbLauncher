@@ -124,7 +124,8 @@ pub(crate) fn flowers_of(
 ) -> Canvas<()> {
     let appearance = &Store::global(cx).read(cx).settings.appearance;
     let count = appearance.shows_flowers().then_some(count);
-    blocks(flower_box((width, height), count, flower, id))
+    let colors = look(cx).flower_box;
+    blocks(flower_box((width, height), count, flower, id, &colors))
         .w(px(width))
         .h(px(height))
 }
@@ -526,11 +527,12 @@ impl FrameLook {
     pub(crate) fn of(instance: &Instance, state: PlayState, cx: &App) -> Self {
         let color = |it: u32| Hsla::from(rgb(it));
         if matches!(state, PlayState::Running | PlayState::Quitting) {
-            let (text, look) = (color(0x2b1004), look(cx));
+            let look = look(cx);
+            let frame = look.running_frame.unwrap_or(color(LIT_FRAME));
             return Self {
-                color: color(LIT_FRAME),
-                text,
-                quiet: color(0x3b1a08),
+                color: frame,
+                text: readable(color(0x2b1004), frame),
+                quiet: readable(color(0x3b1a08), frame),
                 button: Chunk {
                     face: look.panel,
                     hovered: look.card,
@@ -548,24 +550,25 @@ impl FrameLook {
         let color = |it: u32| Hsla::from(rgb(it));
         let look = look(cx);
         let frame = look.frame(frame);
+        let text = readable(look.text, frame);
         if look.dark {
             return Self {
                 color: frame,
-                text: look.text,
-                quiet: look.text.opacity(0.8),
+                text,
+                quiet: text.opacity(0.8),
                 button: Chunk {
                     face: frame.blend(white().opacity(0.16)),
                     hovered: frame.blend(white().opacity(0.24)),
                     edge: frame.blend(black().opacity(0.25)),
-                    text: look.text,
+                    text,
                 },
                 is_lit: false,
             };
         }
         Self {
             color: frame,
-            text: look.text,
-            quiet: look.text.opacity(0.88),
+            text,
+            quiet: text.opacity(0.88),
             button: Chunk {
                 face: look.panel,
                 hovered: white(),
@@ -577,14 +580,32 @@ impl FrameLook {
     }
 }
 
+/// `text`, or black or white if it's too close to the colour behind it, which an own theme
+/// can choose.
+fn readable(text: Hsla, behind: Hsla) -> Hsla {
+    let light = |it: Hsla| {
+        let it = it.to_rgb();
+        it.r * 0.299 + it.g * 0.587 + it.b * 0.114
+    };
+    let behind = light(behind);
+    if (light(text) - behind).abs() > 0.3 {
+        text
+    } else if behind > 0.5 {
+        black()
+    } else {
+        white()
+    }
+}
+
 /// The frame of a running instance.
-pub(crate) const LIT_FRAME: u32 = 0xd98f4a;
+const LIT_FRAME: u32 = 0xd98f4a;
 
 /// The light around a running instance, behind its card, where `blur` is how soft it is.
 pub(crate) fn glow(blur: Pixels, cx: &App) -> Div {
     let strength = if look(cx).dark { 0.6 } else { 0.45 };
+    let light = look(cx).running_frame.unwrap_or(rgb(0xffa046).into());
     let shadow = BoxShadow {
-        color: Hsla::from(rgb(0xffa046)).opacity(strength),
+        color: light.opacity(strength),
         offset: point(px(0.), px(0.)),
         // The light reaches farther than this, and pages cut off what they have no space for.
         blur_radius: blur,
