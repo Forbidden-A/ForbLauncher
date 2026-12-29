@@ -1,9 +1,13 @@
 use std::{fs::File, io, path::Path};
 
-use zip::{ZipArchive, result::ZipError};
+use zip::result::ZipError;
 
 use super::ContentFile;
-use crate::{Forb, ForbError, ForbResult, Loader, archive::unzip_some, import};
+use crate::{
+    Forb, ForbError, ForbResult, Loader,
+    archive::{ZipFile, read_zip, unzip_some},
+    import,
+};
 
 mod manifest;
 mod mrpack;
@@ -29,7 +33,7 @@ impl PackAbout {
         if path.is_dir() {
             return Err(ForbError::UnknownFile(path.display().to_string()));
         }
-        let mut archive = ZipArchive::new(File::open(path)?).map_err(broken)?;
+        let mut archive = read_zip(File::open(path)?).map_err(broken)?;
         let mut unpacked = 0_u64;
         for index in 0..archive.len() {
             let file = archive.by_index_raw(index).map_err(broken)?;
@@ -88,7 +92,7 @@ pub(super) struct PackContents {
 impl PackContents {
     /// Reads a `.mrpack` from Modrinth or a `.zip` from CurseForge, blocking.
     pub(super) fn read(path: &Path) -> ForbResult<Self> {
-        let mut archive = ZipArchive::new(File::open(path)?).map_err(broken)?;
+        let mut archive = read_zip(File::open(path)?).map_err(broken)?;
         let mut contents = if let Some(index) = text(&mut archive, "modrinth.index.json")? {
             mrpack::read(&index)?
         } else if let Some(manifest) = text(&mut archive, "manifest.json")? {
@@ -106,7 +110,7 @@ fn broken(reason: impl ToString) -> ForbError {
     ForbError::BrokenPack(reason.to_string())
 }
 
-fn text(archive: &mut ZipArchive<File>, name: &str) -> ForbResult<Option<String>> {
+fn text(archive: &mut ZipFile, name: &str) -> ForbResult<Option<String>> {
     match archive.by_name(name) {
         Ok(mut file) => Ok(Some(io::read_to_string(&mut file)?)),
         Err(ZipError::FileNotFound) => Ok(None),

@@ -4,7 +4,7 @@ use std::{
     borrow::Cow,
     collections::HashSet,
     fs::File,
-    io::{Cursor, Read, Seek},
+    io::{BufReader, Cursor, Read, Seek},
     path::Path,
 };
 
@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use zip::ZipArchive;
 
 use super::{ModInfo, jars, shown_name};
-use crate::ForbResult;
+use crate::{ForbResult, archive::read_zip};
 
 /// A mod in an instance.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,7 +44,7 @@ impl Suspects {
     pub(crate) fn read(mods: &Path) -> ForbResult<Self> {
         let jars = jars(mods)?.into_iter().filter(|it| it.on);
         let suspects = jars.filter_map(|jar| {
-            let archive = ZipArchive::new(File::open(&jar.path).ok()?).ok()?;
+            let archive = read_zip(File::open(&jar.path).ok()?).ok()?;
             let info = ModInfo::read(&jar.path);
             let name = shown_name(&jar, &info);
             Some(Suspect {
@@ -101,7 +101,7 @@ impl Suspects {
 /// The mod in the folder `mods` that has a class which names all of `names`, blocking.
 pub(crate) fn mod_naming(mods: &Path, names: &[String]) -> ForbResult<Option<NamedMod>> {
     for jar in jars(mods)?.into_iter().filter(|it| it.on) {
-        if has_class_naming(File::open(&jar.path)?, names) {
+        if has_class_naming(BufReader::new(File::open(&jar.path)?), names) {
             let name = shown_name(&jar, &ModInfo::read(&jar.path));
             return Ok(Some(NamedMod {
                 file: jar.file,
