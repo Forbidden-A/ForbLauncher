@@ -114,6 +114,9 @@ impl FilesPage {
                     .child(switch)
             })
             .collect();
+        if rows.is_empty() {
+            return nothing(texts.nothing_found, cx);
+        }
         filled().child(
             div()
                 .id("packs")
