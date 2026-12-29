@@ -95,6 +95,11 @@ impl Instance {
         self.game_folder().minecraft()
     }
 
+    /// Where the files of its server are.
+    pub(crate) fn server_folder(&self) -> PathBuf {
+        self.path.join("server")
+    }
+
     /// Where the worlds and screenshots of a game are that `account` plays next to the
     /// instance's own one.
     pub fn folder_beside(&self, account: &AccountId) -> PathBuf {
@@ -377,15 +382,24 @@ impl Forb {
         self.add_instance(staged, text, id, name).await
     }
 
-    /// Moves an instance to the Trash, worlds included, failing while a game runs in it.
+    /// Moves an instance to the Trash, worlds included, failing while a game or server runs in
+    /// it.
     pub async fn delete_instance(&self, id: &InstanceId) -> ForbResult<()> {
         let _folders = self.inner.instances.folders.lock().await;
         let instance = find(self.read_instances().await?, id)?;
 
         let folder = instance.game_folder();
         let path = instance.path.clone();
+        let server = GameFolder::new(instance.server_folder());
         let id = id.clone();
         let trashed = blocking::unblock(move || {
+            if server.root().is_dir() {
+                // Its lock would name the server's folder.
+                server.while_no_game(|| Ok(())).map_err(|it| match it {
+                    ForbError::InstanceInUse(_) => folder.in_use(),
+                    other => other,
+                })?;
+            }
             let beside = folder.beside()?;
             let trashed = if cfg!(windows) {
                 // The lock is a file in there, and Windows only moves folders without open ones.

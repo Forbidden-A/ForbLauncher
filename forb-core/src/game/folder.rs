@@ -393,7 +393,7 @@ impl GameFolder {
         result
     }
 
-    fn in_use(&self) -> ForbError {
+    pub(crate) fn in_use(&self) -> ForbError {
         let name = self.root.file_name().unwrap_or_default();
         ForbError::InstanceInUse(name.to_string_lossy().into_owned())
     }
