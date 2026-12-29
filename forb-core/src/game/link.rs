@@ -1,8 +1,10 @@
 use std::{
-    fs, mem,
+    mem,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
+
+use crate::sandbox::real;
 
 /// A game that wants more than one in this time doesn't do it for the player.
 const PAUSE: Duration = Duration::from_secs(1);
@@ -59,9 +61,21 @@ pub(super) fn wanted(message: &str, minecraft: &Path) -> Option<GameLink> {
     }
     let path = link.strip_prefix("file:")?;
     let path = path.strip_prefix("//").unwrap_or(path);
-    let path = fs::canonicalize(decoded(path)?).ok()?;
-    let is_its_own = path.starts_with(fs::canonicalize(minecraft).ok()?);
+    let path = decoded(path)?;
+    let path = without_slash(&path)
+        .filter(|_| cfg!(windows))
+        .unwrap_or(&path);
+    let path = real(Path::new(path)).ok()?;
+    let is_its_own = path.starts_with(real(minecraft).ok()?);
     is_its_own.then_some(GameLink::File(path))
+}
+
+/// "C:/a" for "/C:/a", as links have a slash in front of the drive.
+fn without_slash(path: &str) -> Option<&str> {
+    let path = path.strip_prefix('/')?;
+    let mut start = path.chars();
+    let has_drive = start.next()?.is_ascii_alphabetic() && start.next() == Some(':');
+    has_drive.then_some(path)
 }
 
 /// `text` with "%20" as a space, and so on.
@@ -76,14 +90,15 @@ fn decoded(text: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod test_link {
     use std::{
         fs,
         time::{Duration, Instant},
     };
 
-    use super::{GameLink, GameLinks, wanted};
+    use super::{GameLink, GameLinks, wanted, without_slash};
+    use crate::sandbox::real;
 
     #[test]
     fn finds_websites() {
@@ -112,14 +127,24 @@ mod test_link {
     }
 
     #[test]
+    fn finds_the_drive_of_a_link() {
+        assert_eq!(without_slash("/C:/a b"), Some("C:/a b"));
+        for path in ["/home/a", "C:/a", "/", "//server/a"] {
+            assert_eq!(without_slash(path), None, "{path}");
+        }
+    }
+
+    #[test]
     fn only_shows_files_of_the_game() {
         let root = tempfile::tempdir().unwrap();
-        let root = fs::canonicalize(root.path()).unwrap();
+        let root = real(root.path()).unwrap();
         let minecraft = root.join("minecraft");
         fs::create_dir_all(minecraft.join("resource packs")).unwrap();
         fs::write(root.join("secret"), "").unwrap();
         let wanted = |path: &str| {
-            let message = format!("Failed to open uri file://{}/{path}: x", root.display());
+            let root = root.to_string_lossy().replace('\\', "/");
+            let root = root.trim_start_matches('/');
+            let message = format!("Failed to open uri file:///{root}/{path}: x");
             wanted(&message, &minecraft)
         };
         let folder = minecraft.join("resource packs");

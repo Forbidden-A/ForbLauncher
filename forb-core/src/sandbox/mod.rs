@@ -12,7 +12,8 @@ use crate::{
     Dir, Forb, ForbResult, GameSettings, InstanceId, counted::counted, game::GameFolder,
     if_there::IfThere, java, write::create_link,
 };
-use limits::{home_folder, is_never_allowed, is_off_limits, real};
+pub(crate) use limits::real;
+use limits::{home_folder, is_never_allowed, is_off_limits};
 use profile::Profile;
 use system::{Confinement, own_folders};
 
