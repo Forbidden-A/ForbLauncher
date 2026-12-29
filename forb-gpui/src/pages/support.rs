@@ -14,22 +14,31 @@ use crate::{store::Store, texts::texts, theme::look, ui, widgets};
 
 /// Where to support the creators of what the player plays with.
 pub(crate) struct SupportPage {
+    store: Entity<Store>,
     found: Option<ForbResult<Arc<[SupportLinks]>>>,
     _loading: Task<()>,
 }
 
 impl SupportPage {
     pub(crate) fn new(store: &Entity<Store>, cx: &mut Context<Self>) -> Self {
-        let forb = store.read(cx).forb.clone();
-        let loading = ui::run(
+        let mut page = Self {
+            store: store.clone(),
+            found: None,
+            _loading: Task::ready(()),
+        };
+        page.load(cx);
+        page
+    }
+
+    fn load(&mut self, cx: &mut Context<Self>) {
+        self.found = None;
+        let forb = self.store.read(cx).forb.clone();
+        self._loading = ui::run(
             cx,
             async move { forb.support_links().await },
             |this, found, _| this.found = Some(found.map(Into::into)),
         );
-        Self {
-            found: None,
-            _loading: loading,
-        }
+        cx.notify();
     }
 }
 
@@ -39,7 +48,10 @@ impl Render for SupportPage {
         let quiet = |text: String| widgets::quiet(text, cx).into_any_element();
         let body = match &self.found {
             None => Spinner::new().into_any_element(),
-            Some(Err(error)) => quiet(texts.error(error)),
+            Some(Err(error)) => {
+                let again = cx.listener(|this, _: &ClickEvent, _, cx| this.load(cx));
+                widgets::failed(texts.error(error), again, cx).into_any_element()
+            }
             Some(Ok(found)) if found.is_empty() => quiet(texts.support_none.into()),
             Some(Ok(found)) => {
                 let rows = found

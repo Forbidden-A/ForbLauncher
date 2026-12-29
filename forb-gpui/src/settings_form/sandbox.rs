@@ -49,6 +49,7 @@ impl SettingsForm {
                     .ghost()
                     .small()
                     .icon(IconName::Close)
+                    .tooltip(texts.remove)
                     .accessibility_label(texts.remove)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         *field(&mut this.settings.libraries) = None;

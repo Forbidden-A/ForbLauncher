@@ -7,7 +7,12 @@ use gpui_kit::{
 };
 
 use crate::{
-    full_text::full_text, store::Store, texts::texts, theme::look, ui, website_text::website_text,
+    full_text::full_text,
+    store::Store,
+    texts::texts,
+    theme::{RADIUS, look},
+    ui,
+    website_text::website_text,
     widgets,
 };
 
@@ -32,7 +37,23 @@ pub(crate) struct NewsPage {
 
 impl NewsPage {
     pub(crate) fn new(store: &Entity<Store>, cx: &mut Context<Self>) -> Self {
-        let forb = store.read(cx).forb.clone();
+        let mut page = Self {
+            store: store.clone(),
+            part: Part::News,
+            news: None,
+            notes: None,
+            only_releases: true,
+            open: None,
+            text: None,
+            _reading: Task::ready(()),
+        };
+        page.load(cx);
+        page
+    }
+
+    fn load(&mut self, cx: &mut Context<Self>) {
+        (self.news, self.notes) = (None, None);
+        let forb = self.store.read(cx).forb.clone();
         let found = async move {
             let news = forb.news().await;
             (news, forb.release_notes().await)
@@ -42,16 +63,7 @@ impl NewsPage {
             this.read_newest(cx);
         })
         .detach();
-        Self {
-            store: store.clone(),
-            part: Part::News,
-            news: None,
-            notes: None,
-            only_releases: true,
-            open: None,
-            text: None,
-            _reading: Task::ready(()),
-        }
+        cx.notify();
     }
 
     fn read(&mut self, notes: ReleaseNotes, cx: &mut Context<Self>) {
@@ -81,10 +93,9 @@ impl NewsPage {
 
     fn article(index: usize, news: &News, cx: &App) -> impl IntoElement + use<> {
         let link = news.link.clone();
-        div()
-            .id(("article", index))
+        let article = div().id(("article", index));
+        widgets::pressable(article, news.title.clone(), cx)
             .p(px(12.))
-            .rounded(px(12.))
             .cursor_pointer()
             .hover(|it| it.bg(look(cx).card))
             .on_click(move |_, _, cx| cx.open_url(&link))
@@ -96,13 +107,13 @@ impl NewsPage {
                     .flex_none()
                     .w(px(168.))
                     .h(px(95.))
-                    .rounded(px(8.))
+                    .rounded(RADIUS)
                     .overflow_hidden()
                     .bg(look(cx).card)
                     .children(news.picture.clone().map(|it| {
                         img(it)
                             .size_full()
-                            .rounded(px(8.))
+                            .rounded(RADIUS)
                             .object_fit(ObjectFit::Cover)
                     })),
             )
@@ -134,7 +145,7 @@ impl NewsPage {
                     .id(("release-notes", index))
                     .px(px(12.))
                     .py(px(8.))
-                    .rounded(px(8.))
+                    .rounded(RADIUS)
                     .cursor_pointer()
                     .map(|it| {
                         if is_open {
@@ -162,8 +173,12 @@ impl NewsPage {
                 .child(widgets::heading(20., notes.title.clone()))
                 .child(website_text(format!("notes-{}", notes.version_id), text))
                 .into_any_element(),
-            (Some(_), Some(Err(error))) => {
-                widgets::paragraph(texts(cx).error(error), cx).into_any_element()
+            (Some(notes), Some(Err(error))) => {
+                let notes = notes.clone();
+                let again = cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.read(notes.clone(), cx);
+                });
+                widgets::failed(texts(cx).error(error), again, cx).into_any_element()
             }
         };
         div()
@@ -218,13 +233,13 @@ impl Render for NewsPage {
                     cx.notify();
                 }))
         });
-        let failed = |error, cx: &App| widgets::quiet(texts.error(error), cx);
         let body = match (self.part, &self.news, &self.notes) {
             (Part::News, None, _) | (Part::Versions, _, None) => {
                 div().child(Spinner::new()).into_any_element()
             }
             (Part::News, Some(Err(error)), _) | (Part::Versions, _, Some(Err(error))) => {
-                failed(error, cx).into_any_element()
+                let again = cx.listener(|this, _: &ClickEvent, _, cx| this.load(cx));
+                widgets::failed(texts.error(error), again, cx).into_any_element()
             }
             (Part::News, Some(Ok(news)), _) => {
                 let articles = news

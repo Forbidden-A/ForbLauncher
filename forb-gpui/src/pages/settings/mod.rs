@@ -28,7 +28,7 @@ use crate::{
     settings_form::SettingsForm,
     store::Store,
     texts::texts,
-    theme::{self, Look, look},
+    theme::{self, Look, RADIUS, look},
     ui::{self, on_store},
     widgets,
 };
@@ -243,6 +243,22 @@ impl SettingsPage {
 }
 
 impl SettingsPage {
+    /// Shows the hints in the fields in the current language.
+    pub(crate) fn change_language(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let texts = texts(cx);
+        let hints = [
+            (&self.proxy, texts.proxy_none),
+            (&self.downloads, texts.downloads_automatic),
+        ];
+        for (field, hint) in hints {
+            field.update(cx, |it, cx| it.set_placeholder(hint, window, cx));
+        }
+        let game = self.store.read(cx).settings.game.clone();
+        let form = Self::form(game, &self.sections, window, cx);
+        (self.form, self.form_changed) = form;
+        cx.notify();
+    }
+
     fn show_part(&mut self, part: Part, cx: &mut Context<Self>) {
         self.part = part;
         self.sections.go_to_top();
@@ -265,6 +281,7 @@ impl SettingsPage {
                 texts.safety,
                 texts.notifications,
                 texts.internet,
+                texts.advanced,
             ],
             Part::Games => self.form.read(cx).section_names(cx),
             Part::Presets => vec![texts.presets, texts.starter_kits, texts.own_defaults],
@@ -285,7 +302,7 @@ impl SettingsPage {
                 .w_full()
                 .h(px(44.))
                 .px(px(12.))
-                .rounded(px(8.))
+                .rounded(RADIUS)
                 .when(is_current, |it| {
                     it.bg(look.selected).font_weight(FontWeight::SEMIBOLD)
                 })

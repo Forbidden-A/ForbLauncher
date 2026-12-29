@@ -325,6 +325,23 @@ pub(crate) fn quiet(text: impl Into<SharedString>, cx: &App) -> Div {
     paragraph(text, cx).text_color(cx.theme().muted_foreground)
 }
 
+/// What went wrong while something loaded, with a button to load it again.
+pub(crate) fn failed(
+    problem: impl Into<SharedString>,
+    again: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    cx: &App,
+) -> Div {
+    let again = Button::new("load-again")
+        .label(texts(cx).try_again)
+        .on_click(again);
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(12.))
+        .child(quiet(problem, cx))
+        .child(row(cx).child(again))
+}
+
 /// The box around a message on a page.
 pub(crate) fn notice(color: Hsla) -> Div {
     stepped(color, NOTICE_STEP)
@@ -591,6 +608,22 @@ pub(crate) fn strip(color: Hsla, cx: &App) -> Div {
         .gap(px(10.))
         .px(px(16.))
         .py(px(10.))
+}
+
+/// Lets the keyboard reach and press a `part` that can be clicked.
+pub(crate) fn pressable(
+    part: Stateful<Div>,
+    name: impl Into<SharedString>,
+    cx: &App,
+) -> Stateful<Div> {
+    let ring = look(cx).green;
+    part.tab_index(0)
+        .role(Role::Button)
+        .aria_label(name)
+        .rounded(RADIUS)
+        .border_1()
+        .border_color(transparent_black())
+        .focus_visible(move |it| it.border_color(ring))
 }
 
 /// How high a row of a list is.

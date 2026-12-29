@@ -385,10 +385,18 @@ impl SkinsPage {
                         this.ask_to_rename(skin, window, cx);
                     });
                 }))
-                .item(ui::item(texts.move_to_trash, move |_, cx| {
-                    let skin = skin.clone();
-                    let _ = view.update(cx, |this: &mut Self, cx| this.delete(skin, cx));
-                }))
+                .item(
+                    ui::item(texts.move_to_trash, move |window, cx| {
+                        let (view, skin) = (view.clone(), skin.clone());
+                        let names = [skin.name.clone()];
+                        let work = move |_: &mut Window, cx: &mut App| {
+                            let skin = skin.clone();
+                            let _ = view.update(cx, |this: &mut Self, cx| this.delete(skin, cx));
+                        };
+                        ui::ask_to_trash(&names, work, window, cx);
+                    })
+                    .danger(),
+                )
             },
         );
         let name = widgets::row(cx)
@@ -455,7 +463,10 @@ impl SkinsPage {
                     .child(widgets::quiet(texts.skins_sign_in, cx))
                     .child(widgets::row(cx).child(sign_in));
             }
-            (_, Some(Err(error))) => return part.child(widgets::quiet(texts.error(error), cx)),
+            (_, Some(Err(error))) => {
+                let again = cx.listener(|this, _: &ClickEvent, _, cx| this.load(cx));
+                return part.child(widgets::failed(texts.error(error), again, cx));
+            }
             (_, None) => return part.child(Spinner::new()),
             (_, Some(Ok(looks))) => looks,
         };
@@ -493,7 +504,7 @@ impl SkinsPage {
                 .when(is_wide, |it| it.w(CAPES_WIDTH - px(28.)))
                 .px(px(10.))
                 .gap(px(14.))
-                .rounded(px(8.))
+                .rounded(RADIUS)
                 .border_2()
                 .border_color(if is_shown {
                     look.accent

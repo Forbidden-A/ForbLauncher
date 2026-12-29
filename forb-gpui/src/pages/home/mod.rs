@@ -320,6 +320,7 @@ fn deleted(store: &Store, cx: &App) -> Option<Div> {
         .ghost()
         .xsmall()
         .icon(IconName::Close)
+        .tooltip(texts(cx).close)
         .accessibility_label(texts(cx).close)
         .on_click(on_store(Store::hide_deleted));
     let text = div()

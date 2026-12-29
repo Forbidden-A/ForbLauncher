@@ -1,5 +1,7 @@
 //! Boxes with what went wrong.
 
+use std::slice;
+
 use forb_core::{AccountId, Blocked, CrashReason, ForbError, Panel, PlayOptions, PlayState};
 use gpui_kit::{
     base::LogicalStyledExt,
@@ -228,13 +230,19 @@ impl InstancePage {
             let remove = Button::new("remove-malware")
                 .small()
                 .label(texts.move_to_trash)
-                .on_click(on_store(move |store, cx| {
-                    let (removed, path) = (id.clone(), format!("mods/{file}"));
-                    store.forget_end(&id);
-                    store.act_on_files(cx, move |forb| async move {
-                        forb.remove_file(&removed, &path).await
-                    });
-                }));
+                .on_click(move |_, window, cx| {
+                    let (id, path) = (id.clone(), format!("mods/{file}"));
+                    let work = move |_: &mut Window, cx: &mut App| {
+                        let (removed, path) = (id.clone(), path.clone());
+                        Store::global(cx).update(cx, |store, cx| {
+                            store.forget_end(&id);
+                            store.act_on_files(cx, move |forb| async move {
+                                forb.remove_file(&removed, &path).await
+                            });
+                        });
+                    };
+                    ui::ask_to_trash(slice::from_ref(&file), work, window, cx);
+                });
             widgets::row(cx)
                 .flex_none()
                 .gap(px(8.))

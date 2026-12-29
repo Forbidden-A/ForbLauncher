@@ -12,7 +12,13 @@ use gpui_kit::{
     *,
 };
 
-use crate::{full_text::full_text, store::Store, texts::texts, theme::look, ui, versions, widgets};
+use crate::{
+    full_text::full_text,
+    store::Store,
+    texts::texts,
+    theme::{RADIUS, look},
+    ui, versions, widgets,
+};
 
 struct Updates {
     id: InstanceId,
@@ -110,7 +116,7 @@ impl Updates {
                 .overflow_y_scroll()
                 .mb(px(10.))
                 .p(px(12.))
-                .rounded(px(8.))
+                .rounded(RADIUS)
                 .bg(look(cx).well)
                 .child(text)
         });

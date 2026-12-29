@@ -5,7 +5,9 @@ use gpui_kit::{component::menu::PopupMenu, *};
 
 use super::FilesPage;
 use crate::{
-    added_packs, bad_mod, collection, missing, suggestions,
+    added_packs, bad_mod, collection, missing,
+    store::Store,
+    suggestions,
     texts::{Texts, texts},
     ui,
 };
@@ -83,11 +85,18 @@ fn pack_menu(menu: PopupMenu, id: &InstanceId, pack: &AddedPack, texts: &Texts) 
             forb.switch_added_pack(&id, &name, !on).await
         });
     });
-    let remove = ui::store_item(texts.remove, move |store, cx| {
+    let remove = ui::item(texts.remove, move |window, cx| {
         let (id, name) = removed.clone();
-        store.act_on_files(cx, move |forb| async move {
-            forb.remove_added_pack(&id, &name).await
-        });
+        let asked = name.clone();
+        let work = move |_: &mut Window, cx: &mut App| {
+            Store::global(cx).update(cx, |store, cx| {
+                let (id, name) = (id.clone(), name.clone());
+                store.act_on_files(cx, move |forb| async move {
+                    forb.remove_added_pack(&id, &name).await
+                });
+            });
+        };
+        ui::ask_to_remove(&asked, work, window, cx);
     });
-    menu.item(switch.checked(on)).item(remove)
+    menu.item(switch.checked(on)).item(remove.danger())
 }

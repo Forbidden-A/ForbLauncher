@@ -20,7 +20,7 @@ use crate::{
     pictures,
     store::Store,
     texts::{self, texts},
-    theme::{self, Look, at_least, look},
+    theme::{self, Look, RADIUS, at_least, look},
     ui::{self, Wanted},
     widgets,
 };
@@ -449,7 +449,7 @@ fn choose_background(cx: &mut App) {
 /// How big the picture of a theme is.
 const THEME: Size<Pixels> = size(px(160.), px(96.));
 /// The corners of that picture.
-const CORNER: Pixels = px(9.);
+const CORNER: Pixels = RADIUS;
 /// How wide the line around the chosen theme is.
 const RING: Pixels = px(3.);
 /// How wide menus and fields are.

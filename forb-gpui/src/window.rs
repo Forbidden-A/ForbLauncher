@@ -156,6 +156,9 @@ impl MainWindow {
         self.home = cx.new(|cx| HomePage::new(&store, window, cx));
         self.screenshots = None;
         self.instances.clear();
+        if let Some(settings) = &self.settings {
+            settings.update(cx, |it, cx| it.change_language(window, cx));
+        }
         // The tabs can also be in another order now.
         show_current(&self.tabs, self.store.read(cx), cx);
     }
@@ -265,6 +268,7 @@ impl MainWindow {
                         .ghost()
                         .xsmall()
                         .icon(IconName::Close)
+                        .tooltip(texts(cx).close)
                         .accessibility_label(texts(cx).close)
                         .on_click(on_store(|store, cx| {
                             store.problem = None;
@@ -340,6 +344,7 @@ impl MainWindow {
             .ghost()
             .xsmall()
             .icon(IconName::Close)
+            .tooltip(texts(cx).close)
             .accessibility_label(texts(cx).close)
             .on_click(on_store(|store, cx| {
                 store.says_that_its_a_copy = false;
@@ -395,6 +400,7 @@ impl MainWindow {
             .ghost()
             .xsmall()
             .icon(IconName::Close)
+            .tooltip(texts.close)
             .accessibility_label(texts.close)
             .on_click(on_store(|store, cx| {
                 store.forb_update_state = ForbUpdateState::Hidden;

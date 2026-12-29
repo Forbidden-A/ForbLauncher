@@ -22,6 +22,7 @@ use gpui_kit::{
 };
 
 use crate::{
+    full_text::full_text,
     store::{Page, Store},
     texts::texts,
     widgets,
@@ -525,6 +526,43 @@ pub(crate) fn confirm(
     });
 }
 
+/// Asks before the files called `names` go to the Trash.
+pub(crate) fn ask_to_trash(
+    names: &[String],
+    work: impl Fn(&mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let texts = texts(cx);
+    let question = match names {
+        [name] => (texts.delete_question)(name),
+        _ => (texts.delete_files_question)(names.len()),
+    };
+    let details = texts.delete_file_details;
+    confirm(
+        question,
+        details,
+        texts.move_to_trash,
+        true,
+        work,
+        window,
+        cx,
+    );
+}
+
+/// Asks before something called `name` is gone for good.
+pub(crate) fn ask_to_remove(
+    name: &str,
+    work: impl Fn(&mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let texts = texts(cx);
+    let question = (texts.remove_one_question)(name);
+    let details = texts.remove_one_details;
+    confirm(question, details, texts.remove, true, work, window, cx);
+}
+
 /// Puts `text` below the title of a dialog.
 fn described(dialog: AlertDialog, text: SharedString, cx: &App) -> AlertDialog {
     if LayoutDirection::global(cx).is_rtl() {
@@ -644,9 +682,14 @@ pub(crate) fn choose_world(
     window.open_dialog(cx, move |dialog, _, cx| {
         let rows = worlds.iter().enumerate().map(|(index, world)| {
             let (work, folder) = (work.clone(), world.folder.clone());
+            let name = div()
+                .min_w_0()
+                .truncate()
+                .child(full_text(world.name.clone()));
             Button::new(("world", index))
                 .w_full()
-                .label(world.name.clone())
+                .accessibility_label(world.name.clone())
+                .child(name)
                 .on_click(move |_, window, cx| {
                     work(folder.clone(), cx);
                     window.close_dialog(cx);

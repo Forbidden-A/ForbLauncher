@@ -15,7 +15,7 @@ use crate::{
     pictures,
     store::{Page, Store},
     texts::texts,
-    theme::look,
+    theme::{RADIUS, look},
     ui::{self, on_store},
     widgets,
 };
@@ -96,7 +96,7 @@ impl HomePage {
             Some(picture) => div()
                 .flex_none()
                 .size(PICTURE)
-                .child(img(picture.clone()).size_full().rounded(px(6.))),
+                .child(img(picture.clone()).size_full().rounded(RADIUS)),
             None => widgets::instance_tile(instance, PICTURE, cx),
         };
         let (id, start_in) = (place.instance.clone(), place.place.clone());

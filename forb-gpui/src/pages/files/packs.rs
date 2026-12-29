@@ -62,9 +62,9 @@ impl FilesPage {
                     .icon(Icon::new(IconName::Trash))
                     .tooltip(texts.move_to_trash)
                     .accessibility_label(texts.move_to_trash)
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
-                        this.remove_files(vec![path.clone()], cx);
+                        this.ask_to_remove(vec![path.clone()], window, cx);
                     }));
                 let given = pack.path.clone();
                 let give = Button::new(("give-pack", index))
@@ -114,6 +114,9 @@ impl FilesPage {
                     .child(switch)
             })
             .collect();
+        if rows.is_empty() {
+            return nothing(texts.nothing_found, cx);
+        }
         filled().child(
             div()
                 .id("packs")

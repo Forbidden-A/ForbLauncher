@@ -21,7 +21,7 @@ use crate::{
     names::Names,
     store::Store,
     texts::texts,
-    theme::{look, text_size},
+    theme::{RADIUS, look, text_size},
     ui, widgets,
 };
 
@@ -181,7 +181,7 @@ impl VersionDialog {
         Some(
             div()
                 .p(px(12.))
-                .rounded(px(8.))
+                .rounded(RADIUS)
                 .bg(look(cx).card)
                 .flex()
                 .flex_col()

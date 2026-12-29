@@ -26,7 +26,7 @@ use crate::{
     pictures,
     store::Page,
     texts::texts,
-    theme::look,
+    theme::{RADIUS, look},
     ui::{self, on_store},
     widgets,
 };
@@ -388,7 +388,7 @@ impl Browser {
         let icon = icon.map(|icon| {
             img(icon.clone())
                 .size_full()
-                .rounded(px(10.))
+                .rounded(RADIUS)
                 .object_fit(ObjectFit::Cover)
         });
         let is_open = self.is_open(project);
@@ -398,8 +398,8 @@ impl Browser {
             .filter(|it| !it.is_empty());
         let clicked = project.clone();
 
-        let line = widgets::row(cx)
-            .id(("project", index))
+        let line = widgets::row(cx).id(("project", index));
+        let line = widgets::pressable(line, project.name.clone(), cx)
             .gap(px(14.))
             .py(px(10.))
             .cursor_pointer()
@@ -408,7 +408,7 @@ impl Browser {
                 div()
                     .flex_none()
                     .size(ICON_SIDE)
-                    .rounded(px(10.))
+                    .rounded(RADIUS)
                     .bg(look.card)
                     .children(icon),
             )
