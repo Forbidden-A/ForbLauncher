@@ -2,7 +2,7 @@
 
 use std::{
     collections::HashMap,
-    fs,
+    fs, io,
     path::{Path, PathBuf},
 };
 
@@ -14,7 +14,7 @@ use crate::{
     dir::inside,
     game::copy_with_links,
     if_there::IfThere,
-    instance::name::{self, free_name},
+    instance::name,
     options::OPTIONS,
     settings::writer::quoted,
     trash::move_to_trash,
@@ -191,6 +191,20 @@ fn named_after(file: &Path, owner: &str) -> String {
     }
 }
 
+/// Like `named_after`, with a number if `folder` has a file with that name, blocking.
+fn free_name_after(folder: &Path, file: &Path, owner: &str) -> io::Result<String> {
+    let mut name = named_after(file, owner);
+    let mut number = 2;
+    while fs::symlink_metadata(folder.join(&name))
+        .if_there()?
+        .is_some()
+    {
+        name = named_after(file, &format!("{owner} {number}"));
+        number += 1;
+    }
+    Ok(name)
+}
+
 /// Makes a folder of an instance a link to the preset's, moving over what's in there,
 /// blocking.
 fn link_folder(minecraft: &Path, shared: &Path, folder: &str, owner: &str) -> ForbResult<()> {
@@ -213,7 +227,7 @@ fn link_folder(minecraft: &Path, shared: &Path, folder: &str, owner: &str) -> Fo
                 let mut dest = shared.join(&name);
                 if dest.exists() {
                     // Both stay.
-                    dest = shared.join(free_name(&shared, &named_after(&path, owner))?);
+                    dest = shared.join(free_name_after(&shared, &path, owner)?);
                 }
                 if fs::rename(&path, &dest).is_err() {
                     // Another disk.
@@ -232,9 +246,12 @@ fn link_folder(minecraft: &Path, shared: &Path, folder: &str, owner: &str) -> Fo
     create_link(&shared, &own)
 }
 
-/// Gives an instance its own copies of what's linked to a preset, blocking.
-fn unlink(minecraft: &Path, shared: &Path) -> ForbResult<()> {
-    for folder in SharedPart::ALL.iter().filter_map(|it| it.folder()) {
+/// Gives an instance its own copies of what's linked to a preset, except for the parts that
+/// are `still_shared`, blocking.
+fn unlink(minecraft: &Path, shared: &Path, still_shared: &[SharedPart]) -> ForbResult<()> {
+    let parts = SharedPart::ALL.iter();
+    let left = parts.filter(|it| !still_shared.contains(it));
+    for folder in left.filter_map(|it| it.folder()) {
         let own = minecraft.join(folder);
         // The link is from before Forb's files moved, if they did.
         let preset = Path::new(shared.file_name().unwrap_or_default());
@@ -319,17 +336,25 @@ impl Forb {
         // What isn't shared anymore becomes everyone's own.
         for instance in self.instances().instances {
             if instance.preset.as_deref() == Some(name) {
-                self.leave_folders(&instance, &folder).await?;
+                self.leave_folders(&instance, &folder, &preset.parts)
+                    .await?;
             }
         }
         Ok(())
     }
 
-    async fn leave_folders(&self, instance: &Instance, shared: &Path) -> ForbResult<()> {
+    async fn leave_folders(
+        &self,
+        instance: &Instance,
+        shared: &Path,
+        still_shared: &[SharedPart],
+    ) -> ForbResult<()> {
         let folder = instance.game_folder();
-        let shared = shared.to_path_buf();
-        blocking::unblock(move || folder.while_unused(|| unlink(&folder.minecraft(), &shared)))
-            .await
+        let (shared, still_shared) = (shared.to_path_buf(), still_shared.to_vec());
+        blocking::unblock(move || {
+            folder.while_unused(|| unlink(&folder.minecraft(), &shared, &still_shared))
+        })
+        .await
     }
 
     /// Lets an instance use a preset or none, keeping copies of what it had, failing while
@@ -338,7 +363,7 @@ impl Forb {
         let instance = self.find_instance(id).await?;
         if let Some(old) = &instance.preset {
             let shared = self.preset_folder(old)?;
-            self.leave_folders(&instance, &shared).await?;
+            self.leave_folders(&instance, &shared, &[]).await?;
         }
         if let Some(new) = preset {
             // The first one brings its files along.
@@ -542,6 +567,75 @@ mod test_sharing {
         assert_eq!(read(&two.join("resourcepacks/a.zip")), "First");
         let first = block_on(forb.find_instance(&first.id)).unwrap();
         assert_eq!(first.preset, None);
+    }
+
+    #[test]
+    fn changing_a_preset_copies_nothing_that_stays_shared() {
+        let (_root, forb) = forb();
+        let mut preset = Preset {
+            name: "Mine".into(),
+            parts: vec![SharedPart::Worlds, SharedPart::ResourcePacks],
+        };
+        block_on(forb.save_preset(&preset)).unwrap();
+        let instances = ["First", "Second"].map(|name| instance(&forb, name, ""));
+        for it in &instances {
+            block_on(forb.set_preset(&it.id, Some("Mine"))).unwrap();
+        }
+        let start_all = || {
+            for it in &instances {
+                let it = block_on(forb.find_instance(&it.id)).unwrap();
+                block_on(forb.bring_shared(&it)).unwrap().unwrap();
+            }
+        };
+        let is_linked = |folder: &str| {
+            let mut all = instances.iter();
+            all.all(|it| it.minecraft_folder().join(folder).is_symlink())
+        };
+        let count = |folder: &str| {
+            let shared = forb.preset_folder("Mine").unwrap().join(folder);
+            fs::read_dir(shared).unwrap().count()
+        };
+        start_all();
+        assert_eq!((count("saves"), count("resourcepacks")), (2, 2));
+
+        preset.parts.push(SharedPart::Shaders);
+        block_on(forb.save_preset(&preset)).unwrap();
+        assert!(is_linked("saves") && is_linked("resourcepacks"));
+        start_all();
+        assert_eq!((count("saves"), count("resourcepacks")), (2, 2));
+
+        preset.parts.retain(|it| *it != SharedPart::ResourcePacks);
+        block_on(forb.save_preset(&preset)).unwrap();
+        assert!(is_linked("saves") && !is_linked("resourcepacks"));
+    }
+
+    #[test]
+    fn taken_names_keep_their_ending() {
+        let root = tempfile::tempdir().unwrap();
+        let (own, shared) = (root.path().join("own"), root.path().join("shared"));
+        fs::create_dir_all(own.join("saves/v1.2 world")).unwrap();
+        fs::create_dir_all(&shared).unwrap();
+        fs::write(own.join("a.zip"), "").unwrap();
+        for (file, expected) in [
+            (
+                "a.zip",
+                ["a (Mine).zip", "a (Mine 2).zip", "a (Mine 3).zip"],
+            ),
+            (
+                "saves/v1.2 world",
+                [
+                    "v1.2 world (Mine)",
+                    "v1.2 world (Mine 2)",
+                    "v1.2 world (Mine 3)",
+                ],
+            ),
+        ] {
+            for name in expected {
+                let free = super::free_name_after(&shared, &own.join(file), "Mine").unwrap();
+                assert_eq!(free, name);
+                fs::write(shared.join(free), "").unwrap();
+            }
+        }
     }
 
     /// Presets are in Forb's own folder, which players can't allow themselves.
