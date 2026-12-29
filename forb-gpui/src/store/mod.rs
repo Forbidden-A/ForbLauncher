@@ -86,6 +86,8 @@ pub(crate) struct Store {
     pub(crate) importable: Vec<ImportableInstance>,
     /// By launcher, and the name of the instance's folder there.
     pub(crate) imports: HashMap<ImportKey, Import>,
+    /// Whether an import worked since the player was last told.
+    has_imported: bool,
     /// The deleted instance that the player doesn't want back.
     hidden_deleted: Option<String>,
     /// A newer version of Forb.
@@ -178,6 +180,7 @@ impl Store {
                 creating: None,
                 importable: Vec::new(),
                 imports: HashMap::new(),
+                has_imported: false,
                 hidden_deleted: None,
                 forb_update: None,
                 forb_update_state: ForbUpdateState::Found,
