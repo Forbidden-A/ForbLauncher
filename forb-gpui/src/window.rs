@@ -167,6 +167,9 @@ impl MainWindow {
         self.home = cx.new(|cx| HomePage::new(&store, window, cx));
         self.screenshots = None;
         self.instances.clear();
+        if let Some(settings) = &self.settings {
+            settings.update(cx, |it, cx| it.change_language(window, cx));
+        }
         // The tabs can also be in another order now.
         show_current(&self.tabs, self.store.read(cx), cx);
     }

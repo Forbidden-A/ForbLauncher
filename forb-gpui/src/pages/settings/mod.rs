@@ -243,6 +243,22 @@ impl SettingsPage {
 }
 
 impl SettingsPage {
+    /// Shows the hints in the fields in the current language.
+    pub(crate) fn change_language(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let texts = texts(cx);
+        let hints = [
+            (&self.proxy, texts.proxy_none),
+            (&self.downloads, texts.downloads_automatic),
+        ];
+        for (field, hint) in hints {
+            field.update(cx, |it, cx| it.set_placeholder(hint, window, cx));
+        }
+        let game = self.store.read(cx).settings.game.clone();
+        let form = Self::form(game, &self.sections, window, cx);
+        (self.form, self.form_changed) = form;
+        cx.notify();
+    }
+
     fn show_part(&mut self, part: Part, cx: &mut Context<Self>) {
         self.part = part;
         self.sections.go_to_top();
