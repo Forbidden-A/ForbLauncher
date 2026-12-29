@@ -153,9 +153,10 @@ impl HomePage {
             .children(has_instances.then_some(updates))
             .children(has_instances.then(|| widgets::main_button(new, cx)));
         let chips = widgets::row(cx)
+            .id("folders")
             .flex_1()
             .min_w_0()
-            .overflow_x_hidden()
+            .overflow_x_scroll()
             .gap(px(6.))
             .children(chips);
         let header = div()

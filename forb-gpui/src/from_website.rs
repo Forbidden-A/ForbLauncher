@@ -23,6 +23,8 @@ struct FromWebsite {
     id: InstanceId,
     /// What arrived so far, or why Forb can't look.
     found: ForbResult<Vec<NewDownload>>,
+    /// What's being copied into the instance.
+    adding: HashSet<PathBuf>,
     added: HashSet<PathBuf>,
     /// Dropping it stops the search for new files.
     _looking: Task<()>,
@@ -77,6 +79,7 @@ fn show_with(title: &'static str, id: InstanceId, window: &mut Window, cx: &mut 
         FromWebsite {
             id,
             found: Ok(Vec::new()),
+            adding: HashSet::new(),
             added: HashSet::new(),
             _looking: looking,
         }
@@ -112,11 +115,22 @@ impl FromWebsite {
         let add = Button::new(("add-download", index))
             .small()
             .label(if is_added { texts.added } else { texts.add })
+            .loading(self.adding.contains(&found.path))
             .disabled(is_added)
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.added.insert(path.clone());
-                let (id, path) = (this.id.clone(), path.clone());
-                Store::global(cx).update(cx, |store, cx| store.add_files(&id, vec![path], cx));
+                this.adding.insert(path.clone());
+                let (id, paths) = (this.id.clone(), vec![path.clone()]);
+                let (view, path) = (cx.weak_entity(), path.clone());
+                let then = move |worked, cx: &mut App| {
+                    let _ = view.update(cx, |this, cx| {
+                        this.adding.remove(&path);
+                        if worked {
+                            this.added.insert(path);
+                        }
+                        cx.notify();
+                    });
+                };
+                Store::global(cx).update(cx, |store, cx| store.add_files_and(&id, paths, then, cx));
                 cx.notify();
             }));
         widgets::row(cx)

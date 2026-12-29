@@ -277,15 +277,13 @@ pub(super) fn folders(launcher: &LauncherSettings, cx: &App) -> Div {
         .on_click(|_, _, cx| {
             Store::global(cx).update(cx, |_, cx| {
                 ui::choose(Wanted::Folders, cx, |store, paths, cx| {
-                    store.change_settings(cx, |it| {
-                        let folders = &mut it.launcher.instance_folders;
+                    store.change_folders(cx, |folders| {
                         for path in paths {
                             if !folders.contains(&path) {
                                 folders.push(path);
                             }
                         }
                     });
-                    store.reload_instances(cx);
                 });
             });
         });
@@ -309,10 +307,9 @@ pub(super) fn folders(launcher: &LauncherSettings, cx: &App) -> Div {
                         .icon(IconName::Close)
                         .accessibility_label(texts.remove)
                         .on_click(on_store(move |store, cx| {
-                            store.change_settings(cx, |it| {
-                                it.launcher.instance_folders.remove(index);
+                            store.change_folders(cx, |folders| {
+                                folders.remove(index);
                             });
-                            store.reload_instances(cx);
                         })),
                 )
         });

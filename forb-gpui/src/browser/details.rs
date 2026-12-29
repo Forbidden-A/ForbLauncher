@@ -119,6 +119,7 @@ impl Browser {
             self.next = None;
             self.details = None;
             self.forget_icons(cx);
+            self.scroll.set_offset(Point::default());
         }
         let found = match found {
             Ok(found) => found,

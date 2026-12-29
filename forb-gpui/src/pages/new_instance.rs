@@ -538,7 +538,7 @@ impl NewInstancePage {
         line(texts.starter_kit, kits, cx)
     }
 
-    fn loader_version(&self, kind: LoaderKind, cx: &App) -> Div {
+    fn loader_version(&self, kind: LoaderKind, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let version = self.version.as_deref().unwrap_or_default();
         let key = (kind, version.to_owned());
@@ -550,6 +550,17 @@ impl NewInstancePage {
             return div()
                 .text_color(look(cx).coral)
                 .child(widgets::paragraph(text, cx));
+        }
+
+        // The store only forgets them if they couldn't be loaded.
+        if known.is_none() && self.version.is_some() {
+            let again = Button::new("load-again")
+                .label(texts.try_again)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.load_loader_versions(window, cx);
+                    cx.notify();
+                }));
+            return div().child(again);
         }
 
         div().w(at_least(px(160.))).child(

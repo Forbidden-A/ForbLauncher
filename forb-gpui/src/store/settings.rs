@@ -1,6 +1,6 @@
 //! Settings, saved a moment after the last change.
 
-use std::{future::Future, time::Duration};
+use std::{future::Future, path::PathBuf, time::Duration};
 
 use forb_core::{Forb, ForbResult, GameSettings, InstanceId, Settings, Theme};
 use gpui_kit::*;
@@ -71,6 +71,23 @@ impl Store {
         self.show_appearance(cx);
         let game = self.settings.game.clone();
         self.save_soon(SettingsOf::Everything, game, cx);
+    }
+
+    /// Changes the other folders with instances, and shows what's in them once that's saved.
+    pub(crate) fn change_folders(
+        &mut self,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&mut Vec<PathBuf>),
+    ) {
+        self.change_settings(cx, |it| change(&mut it.launcher.instance_folders));
+        if let Some(save) = self.take_save(&SettingsOf::Everything) {
+            Self::run_or_show(cx, save, |this, (), cx| {
+                this.draw_windows(cx);
+                // The window can have read the old ones when the file dialog closed.
+                this.reload_settings(cx);
+                this.reload_instances(cx);
+            });
+        }
     }
 
     pub(crate) fn change_instance_settings(

@@ -52,12 +52,12 @@ pub(crate) fn all_updates(store: &Store, cx: &App) -> impl IntoElement {
         let button = Button::new("update-everywhere")
             .label(texts.update_everywhere)
             .on_click(on_store(|store, cx| {
-                let found: Vec<_> = store
-                    .updates
-                    .iter()
-                    .filter_map(|(id, it)| {
-                        let updates = it.found.as_ref()?.updates.clone();
-                        (!updates.is_empty()).then(|| (id.clone(), updates))
+                let instances = store.instances.instances.iter();
+                let found: Vec<_> = instances
+                    .filter(|it| it.loader.is_some())
+                    .filter_map(|it| {
+                        let updates = store.found_updates(&it.id)?.updates.clone();
+                        (!updates.is_empty()).then(|| (it.id.clone(), updates))
                     })
                     .collect();
                 for (id, updates) in found {

@@ -52,6 +52,8 @@ pub(crate) struct Browser {
     icons: HashMap<String, Arc<RenderImage>>,
     loading_icons: Vec<Task<()>>,
     details: Option<Details>,
+    /// Where the player is in the results.
+    scroll: ScrollHandle,
     _subscriptions: [Subscription; 4],
 }
 
@@ -116,6 +118,7 @@ impl Browser {
             icons: HashMap::new(),
             loading_icons: Vec::new(),
             details: None,
+            scroll: ScrollHandle::new(),
             _subscriptions: subscriptions,
         };
         browser.look_at_instance(cx);
@@ -369,6 +372,7 @@ impl Render for Browser {
                             .min_w_0()
                             .h_full()
                             .overflow_y_scroll()
+                            .track_scroll(&self.scroll)
                             .pb(px(16.))
                             .child(self.results(cx))
                     }))
