@@ -119,9 +119,8 @@ fn note_size(size: u64, record: &Path) -> io::Result<()> {
     fs::write(record, size.to_string())
 }
 
-fn listing(vendor: JavaVendor, major_version: u32, origin: String, dir: &Dir) -> RemoteFile {
-    let name = format!("{}-java-{major_version}.json", vendor.id());
-    RemoteFile::new(&name, origin, dir.java_cache().join(&name))
+fn listing(name: &str, origin: String, dir: &Dir) -> RemoteFile {
+    RemoteFile::new(name, origin, dir.java_cache().join(name))
 }
 
 impl MetadataItem for AzulItem {
@@ -153,7 +152,9 @@ impl MetadataItem for AzulItem {
              &release_status=ga&availability_types=ca&page=1&page_size=1\
              &include_fields=sha256_hash,size"
         );
-        listing(JavaVendor::Azul, major_version, origin, dir)
+        // An older Forb asked for another type.
+        let name = format!("azul-java-{major_version}-{archive_type}.json");
+        listing(&name, origin, dir)
     }
 
     fn max_age(&self) -> Duration {
@@ -183,7 +184,8 @@ impl MetadataItem for AdoptiumItem {
             "{ADOPTIUM}/{major_version}/hotspot?architecture={arch}&image_type=jre&os={os}\
              &vendor=eclipse"
         );
-        listing(JavaVendor::Adoptium, major_version, origin, dir)
+        let name = format!("adoptium-java-{major_version}.json");
+        listing(&name, origin, dir)
     }
 
     fn max_age(&self) -> Duration {
@@ -297,7 +299,7 @@ mod test_vendor {
     use flate2::{Compression, write::GzEncoder};
     use zip::{ZipWriter, write::SimpleFileOptions};
 
-    use super::{in_folder, is_whole, note_size, unpack};
+    use super::{AzulItem, in_folder, is_whole, note_size, unpack};
 
     #[test]
     fn notices_missing_files() {
@@ -321,6 +323,20 @@ mod test_vendor {
         assert!(is_whole(&java, &record, 21));
         fs::write(java.join("modules"), "").unwrap();
         assert!(!is_whole(&java, &record, 21));
+    }
+
+    #[test]
+    fn keeps_answers_for_each_kind_of_archive_apart() {
+        let (_root, forb) = crate::testing::forb();
+        let saved = |os| {
+            let item = AzulItem {
+                major_version: 21,
+                platform: Platform { os, arch: "x86_64" },
+            };
+            item.remote_file(&forb.inner.dir).dest
+        };
+        assert_ne!(saved(OsName::Windows), saved(OsName::Linux));
+        assert!(!saved(OsName::Windows).ends_with("azul-java-21.json"));
     }
 
     #[test]
@@ -382,6 +398,7 @@ mod test_vendor {
     use crate::{
         JavaVendor,
         java::FutureJava,
+        metadata::MetadataItem,
         mojang::models::{OsName, Platform},
     };
 
