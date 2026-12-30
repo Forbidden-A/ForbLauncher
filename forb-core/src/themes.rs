@@ -24,7 +24,9 @@ use crate::{
     instance::name,
     settings::{
         SettingsProblem,
-        reader::{self, Found, known, name, number, once_each, section, text, texts, wrong},
+        reader::{
+            self, Found, known, name, number, numbers, once_each, section, text, texts, wrong,
+        },
     },
     write::write_safe,
 };
@@ -36,6 +38,8 @@ mod sharing;
 const THEME_VERSION: i128 = 1;
 /// How many colours of petals a theme has.
 const PETALS: usize = 5;
+/// How big a patch of the gradient can be, in percent of the window.
+const MOST_PATCH_SIZE: u32 = 200;
 
 /// Every colour that a theme can change, with the ones from before that count for nothing.
 const COLORS: [&str; 24] = [
@@ -65,6 +69,24 @@ const COLORS: [&str; 24] = [
     "running-frame",
 ];
 
+/// What a theme changes about one of the soft patches in its gradient, in percent of the
+/// window.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct OwnPatch {
+    /// As 0xRRGGBBAA.
+    pub color: Option<u32>,
+    /// Where its middle is, from the left and the top.
+    pub place: Option<[u32; 2]>,
+    /// Its width and height.
+    pub size: Option<[u32; 2]>,
+    pub strength: Option<u32>,
+}
+
+impl OwnPatch {
+    /// What the patches are called, by where they are unless a theme moves them.
+    pub const NAMES: [&str; 5] = ["top-left", "top-right", "right", "bottom-left", "bottom"];
+}
+
 /// The colours of a theme that the player made.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OwnTheme {
@@ -81,6 +103,8 @@ pub struct OwnTheme {
     /// The wood below a window and its upper edge.
     pub sill: Option<[u32; 2]>,
     pub grass: Option<[u32; 3]>,
+    /// The patches of the gradient, in the order of `OwnPatch::NAMES`.
+    pub gradient: [OwnPatch; OwnPatch::NAMES.len()],
 }
 
 /// Reads "#RRGGBB" or "#RRGGBBAA".
@@ -111,6 +135,21 @@ fn read_frame(node: &KdlNode) -> Found<(Frame, u32)> {
     Ok((frame, read_color(node)?))
 }
 
+fn read_patch(node: &KdlNode) -> Found<OwnPatch> {
+    let mut patch = OwnPatch::default();
+    for node in section(node)? {
+        let pair = |most| known(node, numbers(node, 0..=most)?.try_into().ok());
+        match node.name().value() {
+            "color" => patch.color = Some(read_color(node)?),
+            "place" => patch.place = Some(pair(100)?),
+            "size" => patch.size = Some(pair(MOST_PATCH_SIZE)?),
+            "strength" => patch.strength = Some(number(node, 0..=100)?),
+            _ => return wrong(node, SettingsProblem::Unknown),
+        }
+    }
+    Ok(patch)
+}
+
 fn read(document: &KdlDocument) -> Found<OwnTheme> {
     let mut theme = OwnTheme::default();
     for node in once_each(document)? {
@@ -128,6 +167,15 @@ fn read(document: &KdlDocument) -> Found<OwnTheme> {
             }
             "sill" => theme.sill = Some(read_colors(node)?),
             "grass" => theme.grass = Some(read_colors(node)?),
+            "gradient" => {
+                for node in section(node)? {
+                    let name = node.name().value();
+                    let Some(index) = OwnPatch::NAMES.iter().position(|it| *it == name) else {
+                        return wrong(node, SettingsProblem::Unknown);
+                    };
+                    theme.gradient[index] = read_patch(node)?;
+                }
+            }
             known if COLORS.contains(&known) => {
                 theme.colors.insert(known.into(), read_color(node)?);
             }
@@ -281,6 +329,9 @@ mod test_themes {
             ("f", "sill \"#ff0000\""),
             ("g", "based-on tokio-night"),
             ("h", "based-on system"),
+            ("i", "gradient { middle { strength 5; }; }"),
+            ("j", "gradient { right { place 5; }; }"),
+            ("k", "gradient { right { place 5 101; }; }"),
         ] {
             block_on(forb.make_theme(name, format!("version 1\n{line}\n"))).unwrap();
             assert!(forb.own_theme(name).is_err(), "{line}");
@@ -367,6 +418,10 @@ mod test_themes {
         assert_eq!(theme.frames.len(), Frame::ALL.len());
         assert_eq!(theme.petals.len(), PETALS);
         assert!(theme.tint.is_some() && theme.sill.is_some() && theme.grass.is_some());
+        for patch in theme.gradient {
+            assert!(patch.color.is_some() && patch.place.is_some());
+            assert!(patch.size.is_some() && patch.strength.is_some());
+        }
     }
 
     #[test]

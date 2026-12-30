@@ -96,7 +96,7 @@ The sandbox doesn't cover the network or the Minecraft session, so only install 
 - Light, Dark, Ocean, Lavender, Cherry, Honey, Alucard, Catppuccin, Dracula, Everforest, Gruvbox,
   Nord, Rosé Pine, Tokyo Night, own ones from a file, and following the system with a chosen light
   and dark theme.
-- Own themes can also change the frames, wood and grass of windows, and show each change as soon as
+- Own themes can also change the gradient, and the frames, wood and grass of windows, and show each change as soon as
   their file is saved.
 - Sharing own themes as one file with their background.
 - Own background, font and text size, and less motion.

@@ -4,7 +4,7 @@ use std::{
     sync::atomic::{AtomicU32, Ordering},
 };
 
-use forb_core::{Appearance, BoxColors, Frame, OwnTheme, Theme};
+use forb_core::{Appearance, BoxColors, Frame, OwnPatch, OwnTheme, Theme};
 use gpui_kit::{
     component::{self, ActiveTheme, ThemeMode},
     *,
@@ -45,8 +45,8 @@ const LIGHT_PATCHES: f32 = 0.55;
 /// How far out of focus they are, compared to the window's width.
 const PATCH_BLUR: f32 = 0.09;
 /// Where the middle of each patch is, from the left and the top, and its width and height,
-/// all compared to the window.
-pub(crate) const PATCHES: [([f32; 2], [f32; 2]); 5] = [
+/// all compared to the window, in the order of `OwnPatch::NAMES`.
+pub(crate) const PATCHES: [([f32; 2], [f32; 2]); OwnPatch::NAMES.len()] = [
     ([0.12, 0.1], [0.45, 0.5]),
     ([0.85, 0.], [0.5, 0.35]),
     ([0.85, 0.52], [0.4, 0.45]),
@@ -463,8 +463,33 @@ impl Look {
         base.unwrap_or_else(Self::dark).with(own)
     }
 
+    /// Changes the gradient to what the player's own theme sets, or to its other colours where
+    /// they aren't those of `base`.
+    fn change_patches(&mut self, base: &Self, own: &OwnTheme) {
+        let colors = |it: &Self| {
+            let [_, _, _, blue, _] = it.petals;
+            [it.head_border(), blue, it.accent, it.green, it.warning]
+        };
+        let (before, after) = (colors(base), colors(self));
+        for (index, patch) in self.patches.iter_mut().enumerate() {
+            let own = own.gradient[index];
+            let strength = own.strength.map_or(patch.color.a, |it| it as f32 / 100.);
+            let changed = (before[index] != after[index]).then_some(after[index]);
+            let color = own.color.map(|it| rgba(it).into()).or(changed);
+            let color = color.unwrap_or(Hsla {
+                a: 1.,
+                ..patch.color
+            });
+            patch.color = color.opacity(strength);
+            let share = |it: [u32; 2]| it.map(|it| it as f32 / 100.);
+            patch.middle = own.place.map_or(patch.middle, share);
+            patch.size = own.size.map_or(patch.size, share);
+        }
+    }
+
     /// Changes everything that the player's own theme sets.
     fn with(mut self, own: &OwnTheme) -> Self {
+        let base = self;
         for (name, color) in &own.colors {
             let color: Hsla = rgba(*color).into();
             let changed = match name.as_str() {
@@ -499,16 +524,10 @@ impl Look {
         if own.colors.contains_key("text") && !own.colors.contains_key("title") {
             self.title = self.text;
         }
-        // Themes without a gradient of their own still get one that fits.
-        let named = ["head-border", "", "accent", "green", "warning"].map(|it| own.colors.get(it));
-        for (patch, color) in self.patches.iter_mut().zip(named) {
-            if let Some(color) = color {
-                patch.color = Hsla::from(rgba(*color)).opacity(patch.color.a);
-            }
-        }
         for (petal, color) in self.petals.iter_mut().zip(&own.petals) {
             *petal = rgba(*color).into();
         }
+        self.change_patches(&base, own);
         for (frame, color) in Frame::ALL.iter().zip(&mut self.frames) {
             let own = own.frames.iter().find(|it| it.0 == *frame);
             *color = own.map(|it| rgba(it.1).into()).or(*color);
@@ -703,7 +722,7 @@ pub(crate) fn system_wants_less_motion() -> bool {
 
 #[cfg(test)]
 mod test_theme {
-    use forb_core::{Frame, OwnTheme, Theme};
+    use forb_core::{Frame, OwnPatch, OwnTheme, Theme};
     use gpui_kit::{Hsla, rgb};
 
     use super::Look;
@@ -769,6 +788,32 @@ mod test_theme {
             ("system", Theme::Dark),
         ] {
             assert!(Some(based_on(name)) == Look::fixed(&theme), "{name}");
+        }
+    }
+
+    #[test]
+    fn own_gradients_change_only_what_they_set() {
+        let mut own = OwnTheme {
+            based_on: Some("dracula".into()),
+            colors: [("accent".into(), 0x112233ff), ("green".into(), 0x50fa7bff)].into(),
+            ..OwnTheme::default()
+        };
+        own.gradient[0] = OwnPatch {
+            color: Some(0xff0000ff),
+            place: Some([50, 20]),
+            strength: Some(80),
+            ..OwnPatch::default()
+        };
+        let look = Look::of(&own);
+        let base = Look::fixed(&Theme::Dracula).unwrap().patches;
+        let color = |it: u32, strength| Hsla::from(rgb(it)).opacity(strength);
+        assert_eq!(look.patches[0].color, color(0xff0000, 0.8));
+        assert_eq!(look.patches[0].middle, [0.5, 0.2]);
+        assert_eq!(look.patches[0].size, base[0].size);
+        // The right one follows the accent, while the green is still Dracula's.
+        assert_eq!(look.patches[2].color, color(0x112233, base[2].color.a));
+        for index in [1, 3, 4] {
+            assert!(look.patches[index] == base[index], "{index}");
         }
     }
 

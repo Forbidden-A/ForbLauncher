@@ -53,3 +53,39 @@ on-accent "#2B1004"
 // running-frame "#D98F4A"
 // sill "#8A4A2C" "#A85C38"
 // grass "#4A8A4C" "#5C9A54" "#3F7A45"
+
+// The soft patches of the gradient that can be behind everything, called by where they
+// usually are. The place of the middle, the width and height, and the strength are in
+// percent.
+// gradient {
+//     top-left {
+//         color "#5AA55D"
+//         place 12 10
+//         size 45 50
+//         strength 30
+//     }
+//     top-right {
+//         color "#3F75C0"
+//         place 85 0
+//         size 50 35
+//         strength 30
+//     }
+//     right {
+//         color "#C66D39"
+//         place 85 52
+//         size 40 45
+//         strength 30
+//     }
+//     bottom-left {
+//         color "#5AA55D"
+//         place 10 90
+//         size 40 40
+//         strength 30
+//     }
+//     bottom {
+//         color "#C69E39"
+//         place 50 95
+//         size 40 40
+//         strength 30
+//     }
+// }
