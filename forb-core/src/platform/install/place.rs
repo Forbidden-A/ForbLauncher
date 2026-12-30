@@ -1,6 +1,10 @@
 //! Puts files into an instance, out of the store.
 
-use std::{collections::HashMap, fs, io, path::Path};
+use std::{
+    collections::{HashMap, HashSet},
+    fs, io,
+    path::Path,
+};
 
 use tracing::info;
 
@@ -10,7 +14,7 @@ use super::super::{
 };
 use crate::{
     Dir, Forb, ForbResult,
-    content::{Jar, ModCache, ModInfo, jars, off_path, zips},
+    content::{Jar, ModCache, ModInfo, free_path, jars, off_path, zips},
     dir::inside,
     game::GameFolder,
     if_there::IfThere,
@@ -31,37 +35,58 @@ pub(super) fn place(
     let minecraft = folder.minecraft();
     let mods = jars(&minecraft.join("mods"))?;
     let ids = mod_ids(&forb.inner.mods, &mods)?;
+    let with_ids = mods.iter().map(|it| Ok((forb.inner.mods.info(it)?.id, it)));
+    let with_ids = with_ids.collect::<ForbResult<Vec<_>>>()?;
 
     let mut replaced = Vec::new();
+    let mut placed = HashSet::new();
     for file in files {
-        let is_old = |path: &str, it: &InstalledProject| {
-            let origin = file.origin.as_ref();
-            // Each world has its own data packs.
-            origin.is_some_and(|new| new.key() == it.key())
-                && world_of(path) == world_of(&file.path)
-        };
-        let old: Vec<_> = record
-            .files
-            .extract_if(.., |path, it| is_old(path, it))
-            .map(|(path, _)| path)
-            .collect();
-
-        let same = mod_id(dir, &file)?.and_then(|id| ids.get(&id));
-        if let Some(same) = same.filter(|it| it.on && !old.contains(&it.key())) {
-            // The player put it there and may want it back.
-            fs::rename(&same.path, minecraft.join(off_path(&same.key())))?;
+        let id = mod_id(dir, &file)?;
+        // A starter kit can have both platforms' files of one mod.
+        if id.clone().is_some_and(|it| !placed.insert(it)) {
+            continue;
+        }
+        let project: Vec<_> = file.origin.iter().map(InstalledProject::key).collect();
+        // Each world has its own data packs.
+        let mut old = record.paths_of(&project, world_of(&file.path));
+        let same = with_ids.iter().filter(|(it, _)| id.is_some() && *it == id);
+        for (_, same) in same {
+            let path = same.key();
+            if old.contains(&path) {
+                continue;
+            }
+            if record.files.contains_key(&path) {
+                // Another platform's file of the same mod can be downloaded again.
+                old.push(path);
+            } else if same.on {
+                // The player put it there and may want it back.
+                let off = minecraft.join(&path);
+                let off = if path == file.path {
+                    free_path(&off)?
+                } else {
+                    off
+                };
+                fs::rename(&same.path, off_path(&off.to_string_lossy()))?;
+            }
+        }
+        for path in &old {
+            record.files.remove(path);
         }
         replaced.extend(old.into_iter().map(|old| (old, file.path.clone())));
         add(dir, &minecraft, record, file)?;
     }
     for file in needed {
-        match mod_id(dir, &file)?.and_then(|id| ids.get(&id)) {
+        let id = mod_id(dir, &file)?;
+        if id.clone().is_some_and(|it| !placed.insert(it)) {
+            continue;
+        }
+        match id.and_then(|id| ids.get(&id)) {
             Some(same) if same.on => {}
             Some(same) => fs::rename(&same.path, minecraft.join(same.key()))?,
             None => add(dir, &minecraft, record, file)?,
         }
     }
-    for path in record.paths_of(&used) {
+    for path in record.paths_of(&used, None) {
         let (on, off) = (
             inside(&minecraft, &path)?,
             inside(&minecraft, &off_path(&path))?,
@@ -86,7 +111,8 @@ pub(super) fn place(
     Ok(())
 }
 
-/// The mods in an instance by their IDs, blocking.
+/// The mods in an instance by their IDs, the one that's switched on if there are two,
+/// blocking.
 pub(crate) fn mod_ids<'a>(
     cache: &ModCache,
     mods: &'a [Jar],
@@ -94,7 +120,10 @@ pub(crate) fn mod_ids<'a>(
     let mut ids = HashMap::new();
     for jar in mods {
         if let Some(id) = cache.info(jar)?.id {
-            ids.insert(id, jar);
+            let known = ids.entry(id).or_insert(jar);
+            if jar.on {
+                *known = jar;
+            }
         }
     }
     Ok(ids)
@@ -168,4 +197,98 @@ pub(crate) fn placed_files(minecraft: &Path) -> ForbResult<Vec<Jar>> {
         files.extend(zips(&minecraft.join(folder))?);
     }
     Ok(files)
+}
+
+#[cfg(test)]
+mod test_place {
+    use std::fs;
+
+    use super::place;
+    use crate::{
+        Hash,
+        download::sha1_of,
+        http::FakeServer,
+        platform::{
+            ContentFile, InstalledProject, Platform,
+            record::ContentRecord,
+            test_install::{forb, mods_folder, names, origin},
+        },
+        testing::zip,
+    };
+
+    #[test]
+    fn replaces_the_same_mod_from_another_platform() {
+        let server = FakeServer::start(Box::new(|_, _| (500, String::new())));
+        let (root, forb, instance) = forb(&server);
+        let (folder, mods) = (instance.game_folder(), mods_folder(&forb, &instance));
+        fs::create_dir_all(&mods).unwrap();
+        let jar = |path: &std::path::Path, version: &str| {
+            let about = format!(r#"{{"id":"apple","version":"{version}"}}"#);
+            zip(path, &[("fabric.mod.json", &about)]);
+        };
+        let new = |name: &str| {
+            let path = root.path().join("new.jar");
+            jar(&path, "2");
+            let sha1 = sha1_of(&path).unwrap();
+            let stored = forb.inner.dir.store_file(&sha1).unwrap();
+            fs::create_dir_all(stored.parent().unwrap()).unwrap();
+            fs::copy(path, stored).unwrap();
+            ContentFile {
+                path: format!("mods/{name}"),
+                url: None,
+                page: None,
+                mirrors: Vec::new(),
+                hash: Hash::sha1(&sha1),
+                sha1,
+                size: 0,
+                origin: Some(InstalledProject {
+                    platform: Platform::CurseForge,
+                    ..origin("10", "102")
+                }),
+                off: false,
+            }
+        };
+        let install = |record: &mut ContentRecord, name: &str| {
+            place(
+                &forb,
+                &folder,
+                record,
+                vec![new(name)],
+                Vec::new(),
+                Vec::new(),
+            )
+            .unwrap();
+        };
+
+        // From Modrinth, with another name or the same one, or left twice by an older Forb.
+        for there in [
+            &["old.jar"][..],
+            &["apple.jar"],
+            &["old.jar", "apple.jar.disabled"],
+        ] {
+            let mut record = ContentRecord::default();
+            for name in there {
+                jar(&mods.join(name), "1");
+                let path = format!("mods/{}", name.trim_end_matches(".disabled"));
+                record.files.insert(path, origin("apple", "1"));
+            }
+            install(&mut record, "apple.jar");
+            assert_eq!(names(&mods), ["apple.jar"]);
+            assert_eq!(record.files.len(), 1);
+            let now = &record.files["mods/apple.jar"];
+            assert_eq!(now.platform, Platform::CurseForge);
+            fs::remove_file(mods.join("apple.jar")).unwrap();
+        }
+
+        // Both in one starter kit.
+        let (twice, mut record) = (vec![new("a.jar"), new("b.jar")], ContentRecord::default());
+        place(&forb, &folder, &mut record, twice, Vec::new(), Vec::new()).unwrap();
+        assert_eq!(names(&mods), ["a.jar"]);
+        fs::remove_file(mods.join("a.jar")).unwrap();
+
+        // Nobody could download the player's own one again.
+        jar(&mods.join("apple.jar"), "mine");
+        install(&mut ContentRecord::default(), "apple.jar");
+        assert_eq!(names(&mods), ["apple-2.jar.disabled", "apple.jar"]);
+    }
 }

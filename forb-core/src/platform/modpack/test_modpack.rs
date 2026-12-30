@@ -8,13 +8,14 @@ use super::{
     fill,
 };
 use crate::platform::{
-    AddedPack, ContentFile,
+    AddedPack, ContentFile, InstalledProject, Platform,
     install::load,
     record::ContentRecord,
     test_install::{names, origin},
 };
 use crate::{
     Dir, Hash,
+    content::ModCache,
     download::sha1_of,
     game::GameFolder,
     testing::{add, forb, zip},
@@ -106,8 +107,8 @@ fn keeps_what_the_player_changed() {
     ];
     let new = pack(&dir, root.path(), &files, &settings);
     let mut record = load(&folder);
-    let to = origin("pack", "2");
-    change(&dir, &folder, &mut record, Some(old), new, to).unwrap();
+    let (to, cache) = (origin("pack", "2"), ModCache::default());
+    change(&dir, &cache, &folder, &mut record, Some(old), new, to).unwrap();
 
     let mods = ["a-2.jar", "b-2.jar.disabled", "c-1.jar", "own.jar"];
     assert_eq!(names(&minecraft.join("mods")), mods);
@@ -245,7 +246,8 @@ fn mods_that_are_off_stay_off() {
     let files = [("mods/changed.jar", "2"), ("mods/same.jar", "1")];
     let new = pack(&dir, root.path(), &[], &files);
     let (mut record, to) = (load(&folder), origin("pack", "2"));
-    change(&dir, &folder, &mut record, Some(old()), new, to).unwrap();
+    let cache = ModCache::default();
+    change(&dir, &cache, &folder, &mut record, Some(old()), new, to).unwrap();
     let mods = minecraft.join("mods");
     assert_eq!(names(&mods), ["changed.jar.disabled", "same.jar.disabled"]);
     let changed = fs::read_to_string(mods.join("changed.jar.disabled")).unwrap();
@@ -271,10 +273,51 @@ fn an_added_pack_replaces_nothing() {
         ("options.txt", "pack"),
     ];
     let new = pack(&dir, root.path(), &[("a", "2"), ("b", "1")], &overrides);
-    let mut added = join_in(&dir, &minecraft, &mut record, new).unwrap();
+    let mut added = join_in(&dir, &ModCache::default(), &minecraft, &mut record, new).unwrap();
     added.sort();
     assert_eq!(added, ["config/b.txt", "mods/b-1.jar"]);
     let text = fs::read_to_string(minecraft.join("config/a.txt")).unwrap();
     assert_eq!(text, "player");
     assert!(!minecraft.join("options.txt").exists());
+}
+
+#[test]
+fn a_pack_never_brings_a_mod_twice() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = Dir::at(root.path()).unwrap();
+    fs::create_dir_all(dir.staging()).unwrap();
+    let folder = GameFolder::new(root.path().join("instance"));
+    let minecraft = folder.minecraft();
+    fs::create_dir_all(minecraft.join("mods")).unwrap();
+    let there = minecraft.join("mods/a-curseforge.jar.disabled");
+    zip(
+        &there,
+        &[("fabric.mod.json", r#"{"id":"a","version":"1"}"#)],
+    );
+    let with_id = || {
+        let mut new = pack(&dir, root.path(), &[("a", "2")], &[]);
+        let jar = root.path().join("a.jar");
+        zip(&jar, &[("fabric.mod.json", r#"{"id":"a","version":"2"}"#)]);
+        let file = &mut new.files[0];
+        file.sha1 = sha1_of(&jar).unwrap();
+        let stored = dir.store_file(&file.sha1).unwrap();
+        fs::create_dir_all(stored.parent().unwrap()).unwrap();
+        fs::copy(jar, stored).unwrap();
+        new
+    };
+    let from = InstalledProject {
+        platform: Platform::CurseForge,
+        ..origin("10", "101")
+    };
+    let (mut record, cache) = (ContentRecord::default(), ModCache::default());
+    let path = "mods/a-curseforge.jar";
+    record.files.insert(path.into(), from);
+
+    let added = join_in(&dir, &cache, &minecraft, &mut record, with_id()).unwrap();
+    assert!(added.is_empty());
+
+    let to = origin("pack", "2");
+    change(&dir, &cache, &folder, &mut record, None, with_id(), to).unwrap();
+    assert_eq!(names(&minecraft.join("mods")), ["a-2.jar.disabled"]);
+    assert_eq!(Vec::from_iter(record.files.keys()), ["mods/a-2.jar"]);
 }

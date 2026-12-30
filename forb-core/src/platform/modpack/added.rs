@@ -44,7 +44,13 @@ impl Forb {
 
         let name = project.name.clone();
         self.change_record(&folder, |forb, folder, record| {
-            let new = join_in(&forb.inner.dir, &folder.minecraft(), record, pack)?;
+            let new = join_in(
+                &forb.inner.dir,
+                &forb.inner.mods,
+                &folder.minecraft(),
+                record,
+                pack,
+            )?;
             // It has files already if it was added before.
             let before = record.added_packs.extract_if(.., |it| it.name == name);
             let mut files: Vec<_> = before.flat_map(|it| it.files).collect();

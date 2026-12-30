@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     fmt,
     path::PathBuf,
     sync::Mutex,
@@ -344,6 +344,8 @@ pub(crate) struct Platforms {
     blocked: blocked::BlockedDownloads,
     /// Mods that no platform knows, and when they changed.
     unknown_mods: Mutex<HashMap<PathBuf, SystemTime>>,
+    /// Releases whose files aren't on the other platform.
+    without_twin: Mutex<HashSet<InstalledProject>>,
 }
 
 /// How the paths of projects on Modrinth start, unlike the ones of users.
@@ -361,6 +363,7 @@ impl Platforms {
     /// Asks again about mods that no platform knew, since there's another key.
     pub(crate) fn forget_unknown_mods(&self) {
         crate::lock::lock(&self.unknown_mods).clear();
+        crate::lock::lock(&self.without_twin).clear();
     }
 }
 
