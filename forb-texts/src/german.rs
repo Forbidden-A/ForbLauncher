@@ -579,7 +579,7 @@ pub(crate) const GERMAN: Texts = Texts {
     data_folder: "Datenordner",
     move_data: "Verschieben",
     storage_minecraft: "Minecraft und Bibliotheken",
-    storage_downloads: "Alte Mod-Versionen",
+    storage_downloads: "Alte Dateiversionen",
     storage_downloads_hint: "Zum Rückgängigmachen von Updates erforderlich",
     storage_lists: "Cache",
     storage_again: "Wird bei Bedarf erneut heruntergeladen",

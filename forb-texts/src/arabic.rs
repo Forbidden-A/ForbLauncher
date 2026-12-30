@@ -585,7 +585,7 @@ pub(crate) const ARABIC: Texts = Texts {
     data_folder: "مجلد البيانات",
     move_data: "نقل",
     storage_minecraft: "ماينكرافت والمكتبات",
-    storage_downloads: "إصدارات المودات القديمة",
+    storage_downloads: "إصدارات الملفات القديمة",
     storage_downloads_hint: "مطلوبة للتراجع عن التحديثات",
     storage_lists: "البيانات المؤقتة",
     storage_again: "يتم تنزيلها مجددًا عند الحاجة",

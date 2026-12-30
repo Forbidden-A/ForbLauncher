@@ -580,7 +580,7 @@ pub(crate) const ENGLISH: Texts = Texts {
     data_folder: "Data folder",
     move_data: "Move",
     storage_minecraft: "Minecraft and libraries",
-    storage_downloads: "Old mod versions",
+    storage_downloads: "Old file versions",
     storage_downloads_hint: "Required to undo updates",
     storage_lists: "Cache",
     storage_again: "Downloaded again when needed",
