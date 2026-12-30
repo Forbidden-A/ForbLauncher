@@ -39,22 +39,41 @@ pub(crate) const PETALS: usize = 5;
 /// How much of a theme's colour is in its frames, so that they can still be told apart.
 const FRAME_TINT: f32 = 0.5;
 
-/// How bright the patches of the gradient are in dark and light themes, and how strong.
-const DARK_PATCHES: (f32, f32) = (0.5, 0.3);
-const LIGHT_PATCHES: (f32, f32) = (0.74, 0.55);
-/// How colourful the patches can be, as more looks like neon.
-const MOST_SATURATION: f32 = 0.55;
+/// How strong the patches of the gradient are in Forb's dark and light themes.
+const DARK_PATCHES: f32 = 0.3;
+const LIGHT_PATCHES: f32 = 0.55;
 /// How far out of focus they are, compared to the window's width.
 const PATCH_BLUR: f32 = 0.09;
-/// Where they are, from the left and the top, and their widths and heights, all compared to
-/// the window.
-const PATCHES: [[f32; 4]; 5] = [
-    [-0.1, -0.15, 0.45, 0.5],
-    [0.65, 0.3, 0.4, 0.45],
-    [0.6, -0.2, 0.5, 0.35],
-    [-0.1, 0.7, 0.4, 0.4],
-    [0.3, 0.75, 0.4, 0.4],
+/// Where the middle of each patch is, from the left and the top, and its width and height,
+/// all compared to the window.
+pub(crate) const PATCHES: [([f32; 2], [f32; 2]); 5] = [
+    ([0.12, 0.1], [0.45, 0.5]),
+    ([0.85, 0.], [0.5, 0.35]),
+    ([0.85, 0.52], [0.4, 0.45]),
+    ([0.1, 0.9], [0.4, 0.4]),
+    ([0.5, 0.95], [0.4, 0.4]),
 ];
+
+/// A soft patch of colour in the gradient, as strong as its colour is solid.
+#[derive(Clone, Copy, PartialEq)]
+struct Patch {
+    color: Hsla,
+    middle: [f32; 2],
+    size: [f32; 2],
+}
+
+/// The patches of a theme in `colors`, in the order of `PATCHES`.
+fn patches(colors: [u32; PATCHES.len()], strength: f32) -> [Patch; PATCHES.len()] {
+    array::from_fn(|index| {
+        let (middle, size) = PATCHES[index];
+        let color = Hsla::from(rgb(colors[index])).opacity(strength);
+        Patch {
+            color,
+            middle,
+            size,
+        }
+    })
+}
 
 /// The colours that make a theme.
 #[derive(Clone, Copy, PartialEq)]
@@ -109,6 +128,8 @@ pub(crate) struct Look {
     pub(crate) running_frame: Option<Hsla>,
     /// The wood and grass below windows.
     pub(crate) flower_box: BoxColors,
+    /// The gradient that can be behind everything.
+    patches: [Patch; PATCHES.len()],
 }
 
 impl Global for Look {}
@@ -144,6 +165,10 @@ impl Look {
             is_tinted: false,
             frames: [None; _],
             running_frame: None,
+            patches: patches(
+                [0x9edba7, 0x9bb7de, 0xe1ab98, 0x9edba7, 0xe1cb98],
+                LIGHT_PATCHES,
+            ),
             flower_box: BoxColors::default(),
         }
     }
@@ -177,6 +202,10 @@ impl Look {
             is_tinted: false,
             frames: [None; _],
             running_frame: None,
+            patches: patches(
+                [0x5aa55d, 0x3f75c0, 0xc66d39, 0x5aa55d, 0xc69e39],
+                DARK_PATCHES,
+            ),
             flower_box: BoxColors::default(),
         }
     }
@@ -189,46 +218,22 @@ impl Look {
     /// The soft patches of colour that can be behind everything, in a window as wide as
     /// `width`.
     pub(crate) fn gradient(&self, width: Pixels) -> [Div; PATCHES.len()] {
-        let colors = self.patches();
-        array::from_fn(|index| {
-            let [left, top, wide, high] = PATCHES[index].map(relative);
+        self.patches.map(|patch| {
+            let ([x, y], [wide, high]) = (patch.middle, patch.size);
             div()
                 .absolute()
-                .left(left)
-                .top(top)
-                .w(wide)
-                .h(high)
+                .left(relative(x - wide / 2.))
+                .top(relative(y - high / 2.))
+                .w(relative(wide))
+                .h(relative(high))
                 .rounded(width)
                 .shadow(vec![BoxShadow {
-                    color: colors[index],
+                    color: patch.color,
                     offset: Point::default(),
                     blur_radius: width * PATCH_BLUR,
                     spread_radius: px(0.),
                     inset: false,
                 }])
-        })
-    }
-
-    /// The colours of the patches, which only keep the hue of the theme's own ones.
-    fn patches(&self) -> [Hsla; PATCHES.len()] {
-        let (brightness, strength) = if self.dark {
-            DARK_PATCHES
-        } else {
-            LIGHT_PATCHES
-        };
-        let [_, _, _, blue, _] = self.petals;
-        [
-            self.head_border(),
-            self.accent,
-            blue,
-            self.green,
-            self.warning,
-        ]
-        .map(|it| Hsla {
-            s: it.s.min(MOST_SATURATION),
-            l: brightness,
-            a: strength,
-            ..it
         })
     }
 
@@ -272,6 +277,10 @@ impl Look {
             warning: rgb(0xf6cf5a).into(),
             coral: rgb(0xff9f94).into(),
             tint: 0.7,
+            patches: patches(
+                [0x41be98, 0x3f75c0, 0x39aac6, 0x41be98, 0xc6a339],
+                DARK_PATCHES,
+            ),
             is_tinted: true,
             ..Self::dark()
         }
@@ -298,6 +307,10 @@ impl Look {
             warning: rgb(0xf6c96a).into(),
             coral: rgb(0xff9fae).into(),
             tint: 0.7,
+            patches: patches(
+                [0x6339c6, 0x3f75c0, 0x8039c6, 0x6339c6, 0xc69939],
+                DARK_PATCHES,
+            ),
             is_tinted: true,
             ..Self::dark()
         }
@@ -325,6 +338,10 @@ impl Look {
             warning: rgb(0x8a5a08).into(),
             coral: rgb(0xb5322a).into(),
             tint: 0.78,
+            patches: patches(
+                [0xde9bb2, 0x9bb7de, 0xe198b0, 0xde9bb2, 0xe1c698],
+                LIGHT_PATCHES,
+            ),
             is_tinted: true,
             hairline: text.opacity(0.12),
             well: text.opacity(0.05),
@@ -355,6 +372,10 @@ impl Look {
             warning: rgb(0x8a5400).into(),
             coral: rgb(0xb83a26).into(),
             tint: 0.78,
+            patches: patches(
+                [0xe1d698, 0x9bb7de, 0xe1c298, 0xe1d698, 0xe1c598],
+                LIGHT_PATCHES,
+            ),
             is_tinted: true,
             hairline: text.opacity(0.12),
             well: text.opacity(0.05),
@@ -367,7 +388,11 @@ impl Look {
         let color = |it: u32| Hsla::from(rgb(it));
         let clear = |it: u32, alpha: u32| Hsla::from(rgba(it << 8 | alpha));
         let text = color(palette.text);
-        let selected = if palette.is_dark { 0x40 } else { 0x29 };
+        let (selected, strength) = if palette.is_dark {
+            (0x40, DARK_PATCHES)
+        } else {
+            (0x29, LIGHT_PATCHES)
+        };
         Self {
             dark: palette.is_dark,
             window: color(palette.window),
@@ -394,6 +419,7 @@ impl Look {
             petals: palette.petals.map(color),
             head_border: Some(color(palette.head_border)),
             is_tinted: true,
+            patches: patches(palette.patches, strength),
             ..Self::dark()
         }
     }
@@ -472,6 +498,13 @@ impl Look {
         self.is_tinted |= own.colors.contains_key("current");
         if own.colors.contains_key("text") && !own.colors.contains_key("title") {
             self.title = self.text;
+        }
+        // Themes without a gradient of their own still get one that fits.
+        let named = ["head-border", "", "accent", "green", "warning"].map(|it| own.colors.get(it));
+        for (patch, color) in self.patches.iter_mut().zip(named) {
+            if let Some(color) = color {
+                patch.color = Hsla::from(rgba(*color)).opacity(patch.color.a);
+            }
         }
         for (petal, color) in self.petals.iter_mut().zip(&own.petals) {
             *petal = rgba(*color).into();
@@ -710,8 +743,8 @@ mod test_theme {
             let Some(look) = Look::fixed(&theme) else {
                 continue;
             };
-            for corner in look.patches() {
-                let behind = look.window.blend(corner);
+            for patch in look.patches {
+                let behind = look.window.blend(patch.color);
                 for text in [look.title, look.text, look.quiet_text] {
                     let contrast = contrast(text, behind);
                     assert!(contrast >= 3.2, "{theme:?}: {contrast}");

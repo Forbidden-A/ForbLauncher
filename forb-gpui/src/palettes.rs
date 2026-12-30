@@ -1,6 +1,6 @@
 //! The colours of themes that are known from editors and terminals.
 
-use crate::theme::PETALS;
+use crate::theme::{PATCHES, PETALS};
 
 /// The colours of one theme, as 0xRRGGBB.
 pub(crate) struct Palette {
@@ -26,6 +26,8 @@ pub(crate) struct Palette {
     pub(crate) coral: u32,
     pub(crate) head_border: u32,
     pub(crate) petals: [u32; PETALS],
+    /// The colours of the gradient, in the order of `PATCHES`.
+    pub(crate) patches: [u32; PATCHES.len()],
 }
 
 pub(crate) const ALUCARD: Palette = Palette {
@@ -49,6 +51,7 @@ pub(crate) const ALUCARD: Palette = Palette {
     coral: 0xcb3a2a,
     head_border: 0x644ac9,
     petals: [0x14710a, 0x644ac9, 0xcb3a2a, 0x036a96, 0xa34d14],
+    patches: [0xa899e1, 0x98cbe1, 0xe198b5, 0x9fe198, 0xe1d398],
 };
 
 pub(crate) const CATPPUCCIN_LATTE: Palette = Palette {
@@ -72,6 +75,7 @@ pub(crate) const CATPPUCCIN_LATTE: Palette = Palette {
     coral: 0xd20f39,
     head_border: 0x8839ef,
     petals: [0x368624, 0x8839ef, 0xd20f39, 0x1e66f5, 0xc64e09],
+    patches: [0xb898e1, 0x98b1e1, 0xb898e1, 0xa5e198, 0xe1c398],
 };
 
 pub(crate) const CATPPUCCIN_FRAPPE: Palette = Palette {
@@ -95,6 +99,7 @@ pub(crate) const CATPPUCCIN_FRAPPE: Palette = Palette {
     coral: 0xe78284,
     head_border: 0xca9ee6,
     petals: [0x6b8463, 0x7f6896, 0x8f5960, 0x5d6f9a, 0x936958],
+    patches: [0x8f39c6, 0x60739f, 0x8f39c6, 0x75b748, 0xc69639],
 };
 
 pub(crate) const CATPPUCCIN_MACCHIATO: Palette = Palette {
@@ -118,6 +123,7 @@ pub(crate) const CATPPUCCIN_MACCHIATO: Palette = Palette {
     coral: 0xed8796,
     head_border: 0xc6a0f6,
     petals: [0x668363, 0x786398, 0x8d5664, 0x576a97, 0x926857],
+    patches: [0x7739c6, 0x5d72a2, 0x7739c6, 0x60bd42, 0xc69739],
 };
 
 pub(crate) const CATPPUCCIN_MOCHA: Palette = Palette {
@@ -141,6 +147,7 @@ pub(crate) const CATPPUCCIN_MOCHA: Palette = Palette {
     coral: 0xf38ba8,
     head_border: 0xcba6f7,
     petals: [0x638465, 0x776394, 0x8d5469, 0x536b96, 0x916a56],
+    patches: [0x7939c6, 0x5b75a4, 0x7939c6, 0x45c43b, 0xc69a39],
 };
 
 pub(crate) const DRACULA: Palette = Palette {
@@ -164,6 +171,7 @@ pub(crate) const DRACULA: Palette = Palette {
     coral: 0xff5858,
     head_border: 0xbd93f9,
     petals: [0x348a4e, 0x6b568d, 0x8c383b, 0x52828f, 0x8c6946],
+    patches: [0x7339c6, 0x5d93a2, 0xc6398a, 0x39c65d, 0xbac639],
 };
 
 pub(crate) const EVERFOREST_DARK: Palette = Palette {
@@ -187,6 +195,7 @@ pub(crate) const EVERFOREST_DARK: Palette = Palette {
     coral: 0xe67e80,
     head_border: 0xa7c080,
     petals: [0x657557, 0x7c6272, 0x845457, 0x517270, 0x846152],
+    patches: [0x89aa55, 0x6a9592, 0x89aa55, 0x56a96a, 0xc69639],
 };
 
 pub(crate) const EVERFOREST_LIGHT: Palette = Palette {
@@ -210,6 +219,7 @@ pub(crate) const EVERFOREST_LIGHT: Palette = Palette {
     coral: 0xc64442,
     head_border: 0x8da101,
     petals: [0x6e7e01, 0xb25495, 0xcb4643, 0x317ca5, 0xb55c1c],
+    patches: [0xd8e198, 0x99c7e1, 0xd8e198, 0x9adfc5, 0xe1cd98],
 };
 
 pub(crate) const GRUVBOX_DARK: Palette = Palette {
@@ -233,6 +243,7 @@ pub(crate) const GRUVBOX_DARK: Palette = Palette {
     coral: 0xfb5440,
     head_border: 0xfabd2f,
     petals: [0x6a6e24, 0x78535e, 0x8c342a, 0x50625c, 0x8e501d],
+    patches: [0xc69b39, 0x738c84, 0xc67839, 0xc3c639, 0xc69b39],
 };
 
 pub(crate) const GRUVBOX_LIGHT: Palette = Palette {
@@ -256,6 +267,7 @@ pub(crate) const GRUVBOX_LIGHT: Palette = Palette {
     coral: 0x9d0006,
     head_border: 0xb57614,
     petals: [0x79740e, 0x8f3f71, 0x9d0006, 0x076678, 0xaf3a03],
+    patches: [0xe1c598, 0x98d6e1, 0xe1b098, 0xe1de98, 0xe1c598],
 };
 
 pub(crate) const NORD: Palette = Palette {
@@ -279,6 +291,7 @@ pub(crate) const NORD: Palette = Palette {
     coral: 0xd08a91,
     head_border: 0x81a1c1,
     petals: [0x647460, 0x6c5c70, 0x72464e, 0x425670, 0x7a5852],
+    patches: [0x5480ab, 0x5f7ba0, 0x489eb7, 0x7da35c, 0xc69739],
 };
 
 pub(crate) const ROSE_PINE: Palette = Palette {
@@ -302,6 +315,7 @@ pub(crate) const ROSE_PINE: Palette = Palette {
     coral: 0xeb6f92,
     head_border: 0xc4a7e7,
     petals: [0x25465a, 0x6e5f86, 0x82435b, 0x5a737e, 0x886c4e],
+    patches: [0x7939c6, 0x6a8895, 0xc63f39, 0x48a6b7, 0xc68b39],
 };
 
 pub(crate) const ROSE_PINE_DAWN: Palette = Palette {
@@ -325,6 +339,7 @@ pub(crate) const ROSE_PINE_DAWN: Palette = Palette {
     coral: 0xa65b70,
     head_border: 0x907aa9,
     petals: [0x286983, 0x826e98, 0xa95d73, 0x487c86, 0x9f6b23],
+    patches: [0xbcaecb, 0xa9cad1, 0xd1a8b4, 0x99cce0, 0xe1c398],
 };
 
 pub(crate) const TOKYO_NIGHT: Palette = Palette {
@@ -348,4 +363,5 @@ pub(crate) const TOKYO_NIGHT: Palette = Palette {
     coral: 0xf7768e,
     head_border: 0xbb9af7,
     petals: [0x5a7244, 0x68588a, 0x864656, 0x4a728e, 0x8a5a41],
+    patches: [0x6b39c6, 0x5787a8, 0x3966c6, 0x82c03f, 0xc68c39],
 };
