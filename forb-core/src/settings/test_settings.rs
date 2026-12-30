@@ -235,7 +235,7 @@ fn full() -> Settings {
             light_theme: Some(Theme::Honey),
             dark_theme: Some(Theme::Own("Red".into())),
             language: Some(Language::Arabic),
-            background: Some(Background::Colors),
+            background: Some(Background::Gradient),
             background_tint: Some(80),
             flowers: Some(false),
             font: Some("El Messiri".into()),
@@ -505,6 +505,9 @@ fn backgrounds_are_absolute() {
     };
     let background = |name| read(name).unwrap().appearance.background;
     assert_eq!(background("newest-screenshot"), Some(Background::Newest));
+    assert_eq!(background("gradient"), Some(Background::Gradient));
+    // It's from before the gradient.
+    assert_eq!(background("colors"), Some(Background::Gradient));
     assert_eq!(
         background("/a/b.png"),
         Some(Background::Picture("/a/b.png".into()))

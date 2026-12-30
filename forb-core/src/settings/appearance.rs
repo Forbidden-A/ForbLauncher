@@ -171,20 +171,22 @@ pub enum Background {
     /// The newest screenshot of every instance.
     #[default]
     Newest,
-    /// Colours that belong to no picture.
-    Colors,
+    /// The theme's own colours, without a picture.
+    Gradient,
     /// One that the player chose.
     Picture(PathBuf),
 }
 
 impl Background {
     const NEWEST: &str = "newest-screenshot";
+    const GRADIENT: &str = "gradient";
+    /// What was there before the gradient.
     const COLORS: &str = "colors";
 
     fn name(&self) -> Cow<'_, str> {
         match self {
             Self::Newest => Self::NEWEST.into(),
-            Self::Colors => Self::COLORS.into(),
+            Self::Gradient => Self::GRADIENT.into(),
             Self::Picture(path) => path.to_string_lossy(),
         }
     }
@@ -192,7 +194,7 @@ impl Background {
     fn from_name(name: String) -> Option<Self> {
         match name.as_str() {
             Self::NEWEST => Some(Self::Newest),
-            Self::COLORS => Some(Self::Colors),
+            Self::GRADIENT | Self::COLORS => Some(Self::Gradient),
             _ => {
                 let path = PathBuf::from(name);
                 path.is_absolute().then_some(Self::Picture(path))

@@ -880,7 +880,7 @@ pub struct Texts {
     pub forbs_window: &'static str,
     pub background: &'static str,
     pub background_hint: &'static str,
-    pub only_colors: &'static str,
+    pub gradient: &'static str,
     pub flowers: &'static str,
     pub flowers_hint: &'static str,
     pub crash_notifications: &'static str,

@@ -909,7 +909,7 @@ pub(crate) const ENGLISH: Texts = Texts {
     forbs_window: "Forb window",
     background: "Background",
     background_hint: "Image behind all pages",
-    only_colors: "Colors only",
+    gradient: "Gradient",
     flowers: "Flowers",
     flowers_hint: "Grow with playtime",
     crash_notifications: "Crashes and finished downloads",

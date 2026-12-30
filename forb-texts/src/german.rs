@@ -923,7 +923,7 @@ pub(crate) const GERMAN: Texts = Texts {
     forbs_window: "Forb-Fenster",
     background: "Hintergrund",
     background_hint: "Bild hinter allen Seiten",
-    only_colors: "Nur Farben",
+    gradient: "Farbverlauf",
     flowers: "Blumen",
     flowers_hint: "Wachsen mit der Spielzeit",
     crash_notifications: "Abstürze und fertige Downloads",

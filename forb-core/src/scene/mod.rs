@@ -175,7 +175,7 @@ impl Forb {
         // A mistake in the settings is shown elsewhere.
         let settings = self.settings().await.unwrap_or_default();
         match settings.appearance.background.unwrap_or_default() {
-            Background::Colors => Ok(Vec::new()),
+            Background::Gradient => Ok(Vec::new()),
             Background::Picture(path) => Ok(vec![path]),
             Background::Newest => {
                 let paths = self.all_screenshots().await?.into_iter();

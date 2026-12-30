@@ -361,7 +361,7 @@ impl SettingsPage {
         let chosen = chosen.unwrap_or_default();
         let name = match &chosen {
             Background::Newest => texts.newest_screenshot.to_owned(),
-            Background::Colors => texts.only_colors.to_owned(),
+            Background::Gradient => texts.gradient.to_owned(),
             Background::Picture(path) => {
                 let name = path.file_name().unwrap_or_default();
                 name.to_string_lossy().into_owned()
@@ -381,7 +381,7 @@ impl SettingsPage {
             };
             let own = ui::item(texts.own_picture, |_, cx| choose_background(cx));
             menu.item(item(texts.newest_screenshot, Background::Newest))
-                .item(item(texts.only_colors, Background::Colors))
+                .item(item(texts.gradient, Background::Gradient))
                 .item(own.checked(matches!(chosen, Background::Picture(_))))
         });
         let hint = Some(texts.background_hint.into());

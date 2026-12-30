@@ -926,7 +926,7 @@ pub(crate) const ARABIC: Texts = Texts {
     forbs_window: "نافذة Forb",
     background: "الخلفية",
     background_hint: "الصورة خلف كل الصفحات",
-    only_colors: "ألوان فقط",
+    gradient: "تدرج لوني",
     flowers: "الزهور",
     flowers_hint: "تزداد مع مدة اللعب",
     crash_notifications: "الأعطال والتنزيلات المكتملة",
