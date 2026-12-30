@@ -236,7 +236,6 @@ fn full() -> Settings {
             dark_theme: Some(Theme::Own("Red".into())),
             language: Some(Language::Arabic),
             background: Some(Background::Gradient),
-            background_tint: Some(80),
             flowers: Some(false),
             font: Some("El Messiri".into()),
             text_size: Some(120),
@@ -342,10 +341,10 @@ fn saving_keeps_comments() {
     let text = "// Hello.\njava {\n    // Memory.\n    memory-mb 4096 // Enough.\n}\n";
     let mut settings = parse(text, Path::new("")).unwrap();
     settings.game.memory_mb = Some(8192);
-    settings.appearance.background_tint = Some(80);
+    settings.appearance.text_size = Some(80);
     assert_eq!(
         changed(text, &settings).unwrap(),
-        "// Hello.\njava {\n    // Memory.\n    memory-mb 8192 // Enough.\n}\n\nappearance {\n    background-tint 80\n}\n"
+        "// Hello.\njava {\n    // Memory.\n    memory-mb 8192 // Enough.\n}\n\nappearance {\n    text-size 80\n}\n"
     );
 }
 

@@ -500,7 +500,7 @@ pub(crate) fn init(cx: &mut App) {
     if let Err(error) = cx.text_system().add_fonts(fonts) {
         warn!("can't load the fonts of titles: {error}");
     }
-    show(&DEFAULT_THEME, None, true, None, None, cx);
+    show(&DEFAULT_THEME, None, true, None, cx);
 }
 
 /// The current theme's colours.
@@ -548,13 +548,11 @@ pub(crate) fn shown<'a>(appearance: &'a Appearance, cx: &App) -> &'a Theme {
     }
 }
 
-/// Changes the colours of every window, with `tint` in percent or `None` for the theme's
-/// own.
+/// Changes the colours of every window.
 pub(crate) fn show(
     theme: &Theme,
     own: Option<&OwnTheme>,
     follows_system: bool,
-    tint: Option<u32>,
     font: Option<&str>,
     cx: &mut App,
 ) {
@@ -564,10 +562,7 @@ pub(crate) fn show(
         Look::light()
     };
     // The file of an own theme can be gone or have a mistake.
-    let mut look = Look::fixed(theme).or(own.map(Look::of)).unwrap_or(system);
-    if let Some(tint) = tint {
-        look.tint = tint as f32 / 100.;
-    }
+    let look = Look::fixed(theme).or(own.map(Look::of)).unwrap_or(system);
     let forced = (!follows_system).then_some(look.dark);
     if cx.try_global::<SystemTheme>().map(|it| it.0) != Some(forced) {
         cx.set_global(SystemTheme(forced));

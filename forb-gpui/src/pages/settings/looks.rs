@@ -25,8 +25,6 @@ use crate::{
     widgets,
 };
 
-pub(super) const LEAST_TINT: f32 = 20.;
-
 pub(super) const TEXT_SIZES: (f32, f32) = (80., 150.);
 
 impl SettingsPage {
@@ -95,9 +93,10 @@ impl SettingsPage {
                 None => self.preview(&system[0], &system[1]),
             };
             let is_chosen = theme == chosen;
-            let choose = cx.listener(move |this, _: &ClickEvent, window, cx| {
-                this.choose_theme(theme.clone(), window, cx);
-            });
+            let choose = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                let theme = theme.clone();
+                change_settings(cx, |it| it.appearance.theme = Some(theme));
+            };
             let button = theme_button(index, name, picture, is_chosen, cx).on_click(choose);
             match look {
                 Some(look) if look.dark => dark.push(button),
@@ -218,56 +217,27 @@ impl SettingsPage {
         // The system's part of the windows wouldn't fit to the others.
         let mut themes = self.every_theme();
         themes.retain(|it| self.look_of(it).is_some_and(|it| it.dark == is_dark));
-        let view = cx.weak_entity();
         let menu = widgets::dropdown(id, name_of(&chosen, cx), MENU, cx);
         let menu = menu.dropdown_menu(move |menu, _, cx| {
             let menu = menu.max_h(MENU_HEIGHT).scrollable(true);
             themes.iter().fold(menu, |menu, theme| {
-                let (view, is_chosen) = (view.clone(), *theme == chosen);
+                let is_chosen = *theme == chosen;
                 let name = name_of(theme, cx);
                 let theme = theme.clone();
-                let choose = move |window: &mut Window, cx: &mut App| {
+                let choose = move |_: &mut Window, cx: &mut App| {
                     let theme = Some(theme.clone());
-                    let _ = view.update(cx, |this, cx| {
-                        let change = |it: &mut Appearance| {
-                            if is_dark {
-                                it.dark_theme = theme;
-                            } else {
-                                it.light_theme = theme;
-                            }
-                        };
-                        this.change_theme(change, window, cx);
+                    change_settings(cx, |it| {
+                        if is_dark {
+                            it.appearance.dark_theme = theme;
+                        } else {
+                            it.appearance.light_theme = theme;
+                        }
                     });
                 };
                 menu.item(ui::item(name, choose).checked(is_chosen))
             })
         });
         widgets::setting(title, None, menu, cx)
-    }
-
-    fn choose_theme(&mut self, theme: Theme, window: &mut Window, cx: &mut Context<Self>) {
-        self.change_theme(|it| it.theme = Some(theme), window, cx);
-    }
-
-    /// Changes the theme, and shows its tint.
-    fn change_theme(
-        &mut self,
-        change: impl FnOnce(&mut Appearance),
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        change_settings(cx, |it| change(&mut it.appearance));
-        self.show_tint(window, cx);
-    }
-
-    /// Moves the slider to the theme's tint if the player has no own one.
-    pub(super) fn show_tint(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let appearance = &self.store.read(cx).settings.appearance;
-        if appearance.background_tint.is_none() {
-            let tint = theme::look(cx).tint * 100.;
-            self.tint
-                .update(cx, |slider, cx| slider.set_value(tint.round(), window, cx));
-        }
     }
 
     /// The picture of a theme: a window in the colours of `left`, and a card with a button in
@@ -384,8 +354,7 @@ impl SettingsPage {
                 .item(item(texts.gradient, Background::Gradient))
                 .item(own.checked(matches!(chosen, Background::Picture(_))))
         });
-        let hint = Some(texts.background_hint.into());
-        widgets::setting(texts.background, hint, menu, cx)
+        widgets::setting(texts.background, None, menu, cx)
     }
 
     fn languages(&self, cx: &App) -> Div {
@@ -451,10 +420,8 @@ impl SettingsPage {
                 let shown = (!on).then_some(false);
                 change_settings(cx, |it| it.appearance.computer_load = shown);
             });
-        let hint = Some(texts.tint_hint.into());
         let rows = [
             self.background(cx),
-            widgets::setting(texts.tint, hint, percent(texts.tint, &self.tint, cx), cx),
             widgets::setting(texts.less_motion, None, less_motion, cx),
             widgets::setting(texts.show_load, None, load, cx),
         ];

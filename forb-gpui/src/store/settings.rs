@@ -59,7 +59,6 @@ impl Store {
         let theme = theme::shown(appearance, cx);
         let chosen = appearance.theme.as_ref().unwrap_or(&theme::DEFAULT_THEME);
         let follows_system = *chosen == Theme::System;
-        let tint = appearance.background_tint;
         theme::set_text_size(appearance.text_size());
         let less_motion = appearance.less_motion;
         cx.set_reduce_motion(less_motion.unwrap_or_else(theme::system_wants_less_motion));
@@ -67,7 +66,6 @@ impl Store {
             theme,
             own.as_ref(),
             follows_system,
-            tint,
             appearance.font.as_deref(),
             cx,
         );

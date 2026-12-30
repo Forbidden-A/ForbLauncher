@@ -7,8 +7,8 @@ version 1
 // "rose-pine", "rose-pine-dawn" or "tokyo-night".
 based-on "dark"
 
-// The colour over the picture behind everything. The tint says how strong it is, in
-// percent, unless the settings do.
+// The colour over the picture behind everything. The tint below says how strong
+// it is, in percent.
 window "#0D1A20"
 text "#F1F5E8"
 quiet-text "#B2C4B8"

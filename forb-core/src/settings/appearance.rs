@@ -216,9 +216,6 @@ pub struct Appearance {
     pub language: Option<Language>,
     /// `None` is the newest screenshot.
     pub background: Option<Background>,
-    /// How much of the background the theme's colour hides, in percent, where `None` leaves
-    /// it to the theme.
-    pub background_tint: Option<u32>,
     /// `None` lets flowers grow in front of instances' windows.
     pub flowers: Option<bool>,
     /// An installed font, where `None` leaves it to Forb.
@@ -315,7 +312,8 @@ impl Appearance {
                 "background" => {
                     self.background = Some(known(node, Background::from_name(text(node)?))?);
                 }
-                "background-tint" => self.background_tint = Some(number(node, 0..=100)?),
+                // Only themes have one now.
+                "background-tint" => {}
                 "flowers" => self.flowers = Some(boolean(node)?),
                 "font" => self.font = Some(text(node)?),
                 "text-size" => self.text_size = Some(number(node, 80..=150)?),
@@ -353,7 +351,6 @@ impl Appearance {
             "background",
             self.background.as_ref().map(Background::name).as_deref(),
         );
-        section.number("background-tint", self.background_tint);
         section.boolean("flowers", self.flowers);
         section.text("font", self.font.as_deref());
         section.number("text-size", self.text_size);
