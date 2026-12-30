@@ -169,9 +169,9 @@ impl Theme {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum Background {
     /// The newest screenshot of every instance.
-    #[default]
     Newest,
     /// The theme's own colours, without a picture.
+    #[default]
     Gradient,
     /// One that the player chose.
     Picture(PathBuf),
@@ -214,7 +214,7 @@ pub struct Appearance {
     pub dark_theme: Option<Theme>,
     /// `None` follows the system.
     pub language: Option<Language>,
-    /// `None` is the newest screenshot.
+    /// `None` is the gradient.
     pub background: Option<Background>,
     /// `None` lets flowers grow in front of instances' windows.
     pub flowers: Option<bool>,

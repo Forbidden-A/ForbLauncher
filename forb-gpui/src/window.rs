@@ -480,7 +480,8 @@ impl Render for MainWindow {
         });
         let store = self.store.read(cx);
         let look = look(cx);
-        let has_gradient = store.settings.appearance.background == Some(Background::Gradient);
+        let background = store.settings.appearance.background.clone();
+        let has_gradient = background.unwrap_or_default() == Background::Gradient;
         let picture = store.background().filter(|_| !has_gradient);
         let picture = picture.map(|it| {
             let layer = |it| {

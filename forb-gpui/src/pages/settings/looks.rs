@@ -350,8 +350,8 @@ impl SettingsPage {
                 ui::item(name, set(background)).checked(is_chosen)
             };
             let own = ui::item(texts.own_picture, |_, cx| choose_background(cx));
-            menu.item(item(texts.newest_screenshot, Background::Newest))
-                .item(item(texts.gradient, Background::Gradient))
+            menu.item(item(texts.gradient, Background::Gradient))
+                .item(item(texts.newest_screenshot, Background::Newest))
                 .item(own.checked(matches!(chosen, Background::Picture(_))))
         });
         widgets::setting(texts.background, None, menu, cx)
