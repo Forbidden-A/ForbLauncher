@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::Path, ptr};
 
-use forb_core::{Dir, ForbError, InstanceId, WindowPlace};
+use forb_core::{Background, Dir, ForbError, InstanceId, WindowPlace};
 use gpui_kit::{
     base::LogicalStyledExt,
     component::{
@@ -480,7 +480,10 @@ impl Render for MainWindow {
         });
         let store = self.store.read(cx);
         let look = look(cx);
-        let picture = store.background().map(|it| {
+        let background = store.settings.appearance.background.clone();
+        let has_gradient = background.unwrap_or_default() == Background::Gradient;
+        let picture = store.background().filter(|_| !has_gradient);
+        let picture = picture.map(|it| {
             let layer = |it| {
                 img(it)
                     .absolute()
@@ -497,10 +500,12 @@ impl Render for MainWindow {
                 .children(grey)
                 .child(layer(it).opacity(strength))
         });
-        let tint = div()
-            .absolute()
-            .inset_0()
-            .bg(look.window.opacity(look.tint));
+        let colors: Vec<_> = if has_gradient {
+            look.gradient(window.viewport_size().width).into()
+        } else {
+            let tint = look.window.opacity(look.tint);
+            vec![div().absolute().inset_0().bg(tint)]
+        };
 
         div()
             .size_full()
@@ -565,7 +570,7 @@ impl Render for MainWindow {
                     .update(cx, |store, cx| store.open_files(paths, cx));
             }))
             .children(picture)
-            .child(tint)
+            .children(colors)
             .child(top_bar(store, &self.load, &self.tabs, window, cx))
             .child(div().relative().flex_1().min_h_0().child(page))
             // Above the page, they would move what the player is about to click.

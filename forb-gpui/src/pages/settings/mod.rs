@@ -3,7 +3,10 @@ mod lists;
 mod looks;
 mod storage;
 
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{BTreeSet, HashMap},
+    sync::Arc,
+};
 
 use forb_core::{
     Daylight, GameSettings, Kit, NetworkSettings, Preset, Settings, Storage, StoragePart,
@@ -28,11 +31,11 @@ use crate::{
     settings_form::SettingsForm,
     store::Store,
     texts::texts,
-    theme::{self, Look, RADIUS, look},
+    theme::{Look, RADIUS, look},
     ui::{self, on_store},
     widgets,
 };
-use looks::{LEAST_TINT, TEXT_SIZES};
+use looks::TEXT_SIZES;
 
 /// How far sections of a part are from each other.
 const SECTION_GAP: Pixels = px(26.);
@@ -72,7 +75,6 @@ pub(crate) struct SettingsPage {
     store: Entity<Store>,
     part: Part,
     sections: Sections,
-    tint: Entity<SliderState>,
     text_size: Entity<SliderState>,
     form: Entity<SettingsForm>,
     form_changed: Subscription,
@@ -88,6 +90,8 @@ pub(crate) struct SettingsPage {
     needs_restart: bool,
     /// The player's own themes with their colours.
     own_themes: Vec<(String, Look)>,
+    /// Which themes are hidden, where `true` means the dark ones.
+    closed_themes: BTreeSet<bool>,
     /// Small windows for the themes, by the frame and the light.
     pictures: HashMap<Daylight, Arc<RenderImage>>,
     presets: Vec<Preset>,
@@ -100,6 +104,8 @@ pub(crate) struct SettingsPage {
     is_moving: bool,
     /// `Store::file_changes` when the lists were read last.
     file_changes: u64,
+    /// The same with `Store::theme_changes`.
+    theme_changes: u64,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -115,9 +121,6 @@ impl SettingsPage {
                     .default_value(value as f32)
             })
         };
-        let tint = settings.appearance.background_tint;
-        let tint = tint.unwrap_or((theme::look(cx).tint * 100.).round() as u32);
-        let tint = slider(tint, LEAST_TINT, 100., cx);
         let size = settings.appearance.text_size();
         let text_size = slider(size, TEXT_SIZES.0, TEXT_SIZES.1, cx);
         let sections = Sections::default();
@@ -157,12 +160,6 @@ impl SettingsPage {
             user_agent_changed,
             microsoft_app_changed,
             discord_app_changed,
-            cx.subscribe(&tint, |_, _, event, cx| {
-                if let SliderEvent::Change(value) = event {
-                    let tint = value.end() as u32;
-                    change_settings(cx, |it| it.appearance.background_tint = Some(tint));
-                }
-            }),
             cx.subscribe(&text_size, |_, _, event, cx| {
                 if let SliderEvent::Change(value) = event {
                     let size = value.end() as u32;
@@ -178,6 +175,11 @@ impl SettingsPage {
                 this.network_changed(event, cx);
             }),
             cx.observe_in(store, window, |this, store, window, cx| {
+                let theme_changes = store.read(cx).theme_changes;
+                if this.theme_changes != theme_changes {
+                    this.theme_changes = theme_changes;
+                    this.read_lists(cx);
+                }
                 let changes = store.read(cx).file_changes;
                 if this.file_changes != changes {
                     this.file_changes = changes;
@@ -196,7 +198,6 @@ impl SettingsPage {
             store: store.clone(),
             part: Part::Forb,
             sections,
-            tint,
             text_size,
             form,
             form_changed,
@@ -209,6 +210,7 @@ impl SettingsPage {
             wrong_network: WrongNetwork::default(),
             needs_restart: false,
             own_themes: Vec::new(),
+            closed_themes: BTreeSet::new(),
             pictures: HashMap::new(),
             presets: Vec::new(),
             kits: Vec::new(),
@@ -217,6 +219,7 @@ impl SettingsPage {
             freeing: None,
             is_moving: false,
             file_changes: store.read(cx).file_changes,
+            theme_changes: store.read(cx).theme_changes,
             _subscriptions: subscriptions,
         };
         page.read_lists(cx);

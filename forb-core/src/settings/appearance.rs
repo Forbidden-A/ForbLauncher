@@ -46,13 +46,27 @@ pub enum Theme {
     Lavender,
     Cherry,
     Honey,
+    Alucard,
+    CatppuccinLatte,
+    CatppuccinFrappe,
+    CatppuccinMacchiato,
+    CatppuccinMocha,
+    Dracula,
+    EverforestDark,
+    EverforestLight,
+    GruvboxDark,
+    GruvboxLight,
+    Nord,
+    RosePine,
+    RosePineDawn,
+    TokyoNight,
     /// The name of a file in the `themes` folder, without ".kdl".
     Own(String),
 }
 
 impl Theme {
     /// Every theme that comes with Forb.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 21] = [
         Self::Light,
         Self::Dark,
         Self::System,
@@ -60,6 +74,20 @@ impl Theme {
         Self::Lavender,
         Self::Cherry,
         Self::Honey,
+        Self::Alucard,
+        Self::CatppuccinLatte,
+        Self::CatppuccinFrappe,
+        Self::CatppuccinMacchiato,
+        Self::CatppuccinMocha,
+        Self::Dracula,
+        Self::EverforestDark,
+        Self::EverforestLight,
+        Self::GruvboxDark,
+        Self::GruvboxLight,
+        Self::Nord,
+        Self::RosePine,
+        Self::RosePineDawn,
+        Self::TokyoNight,
     ];
 
     /// The names of themes that Forb doesn't have anymore, which count as `System`.
@@ -71,6 +99,32 @@ impl Theme {
         names.into_iter().any(|it| it.eq_ignore_ascii_case(name))
     }
 
+    /// The theme that comes with Forb and is called `name` in files, e.g., "dark".
+    pub fn built_in(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|it| it.name() == name)
+    }
+
+    /// Whether own themes can be based on the theme called `name`, which can be gone.
+    pub(crate) fn is_base(name: &str) -> bool {
+        let is_there = Self::built_in(name).is_some_and(|it| it != Self::System);
+        is_there || Self::GONE.contains(&name)
+    }
+
+    /// Whether the player's own theme `name` takes the place of this one, as it can be older.
+    pub fn gives_way_to(&self, name: &str) -> bool {
+        let is_first = matches!(
+            self,
+            Self::Light
+                | Self::Dark
+                | Self::System
+                | Self::Ocean
+                | Self::Lavender
+                | Self::Cherry
+                | Self::Honey
+        );
+        !is_first && self.name() == name
+    }
+
     pub(super) fn name(&self) -> &str {
         match self {
             Self::Light => "light",
@@ -80,6 +134,20 @@ impl Theme {
             Self::Lavender => "lavender",
             Self::Cherry => "cherry",
             Self::Honey => "honey",
+            Self::Alucard => "alucard",
+            Self::CatppuccinLatte => "catppuccin-latte",
+            Self::CatppuccinFrappe => "catppuccin-frappe",
+            Self::CatppuccinMacchiato => "catppuccin-macchiato",
+            Self::CatppuccinMocha => "catppuccin-mocha",
+            Self::Dracula => "dracula",
+            Self::EverforestDark => "everforest-dark",
+            Self::EverforestLight => "everforest-light",
+            Self::GruvboxDark => "gruvbox-dark",
+            Self::GruvboxLight => "gruvbox-light",
+            Self::Nord => "nord",
+            Self::RosePine => "rose-pine",
+            Self::RosePineDawn => "rose-pine-dawn",
+            Self::TokyoNight => "tokyo-night",
             Self::Own(name) => name,
         }
     }
@@ -88,8 +156,7 @@ impl Theme {
         if Self::GONE.contains(&name.as_str()) {
             return Self::System;
         }
-        let known = Self::ALL.into_iter().find(|it| it.name() == name);
-        known.unwrap_or(Self::Own(name))
+        Self::built_in(&name).unwrap_or(Self::Own(name))
     }
 
     /// The theme called `name` if `System` can show it, which it can't do with itself.
@@ -102,22 +169,24 @@ impl Theme {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum Background {
     /// The newest screenshot of every instance.
-    #[default]
     Newest,
-    /// Colours that belong to no picture.
-    Colors,
+    /// The theme's own colours, without a picture.
+    #[default]
+    Gradient,
     /// One that the player chose.
     Picture(PathBuf),
 }
 
 impl Background {
     const NEWEST: &str = "newest-screenshot";
+    const GRADIENT: &str = "gradient";
+    /// What was there before the gradient.
     const COLORS: &str = "colors";
 
     fn name(&self) -> Cow<'_, str> {
         match self {
             Self::Newest => Self::NEWEST.into(),
-            Self::Colors => Self::COLORS.into(),
+            Self::Gradient => Self::GRADIENT.into(),
             Self::Picture(path) => path.to_string_lossy(),
         }
     }
@@ -125,7 +194,7 @@ impl Background {
     fn from_name(name: String) -> Option<Self> {
         match name.as_str() {
             Self::NEWEST => Some(Self::Newest),
-            Self::COLORS => Some(Self::Colors),
+            Self::GRADIENT | Self::COLORS => Some(Self::Gradient),
             _ => {
                 let path = PathBuf::from(name);
                 path.is_absolute().then_some(Self::Picture(path))
@@ -145,11 +214,8 @@ pub struct Appearance {
     pub dark_theme: Option<Theme>,
     /// `None` follows the system.
     pub language: Option<Language>,
-    /// `None` is the newest screenshot.
+    /// `None` is the gradient.
     pub background: Option<Background>,
-    /// How much of the background the theme's colour hides, in percent, where `None` leaves
-    /// it to the theme.
-    pub background_tint: Option<u32>,
     /// `None` lets flowers grow in front of instances' windows.
     pub flowers: Option<bool>,
     /// An installed font, where `None` leaves it to Forb.
@@ -176,6 +242,16 @@ pub struct Appearance {
 }
 
 impl Appearance {
+    /// Uses the player's `own` themes instead of those of Forb that give way to them.
+    pub(super) fn prefer_own_themes(&mut self, own: &[String]) {
+        let chosen = [&mut self.theme, &mut self.light_theme, &mut self.dark_theme];
+        for theme in chosen.into_iter().flatten() {
+            if let Some(name) = own.iter().find(|it| theme.gives_way_to(it)) {
+                *theme = Theme::Own(name.clone());
+            }
+        }
+    }
+
     /// How wide screenshots can be.
     pub const SCREENSHOT_SIZES: RangeInclusive<u32> = 140..=500;
 
@@ -236,7 +312,8 @@ impl Appearance {
                 "background" => {
                     self.background = Some(known(node, Background::from_name(text(node)?))?);
                 }
-                "background-tint" => self.background_tint = Some(number(node, 0..=100)?),
+                // Only themes have one now.
+                "background-tint" => {}
                 "flowers" => self.flowers = Some(boolean(node)?),
                 "font" => self.font = Some(text(node)?),
                 "text-size" => self.text_size = Some(number(node, 80..=150)?),
@@ -274,7 +351,6 @@ impl Appearance {
             "background",
             self.background.as_ref().map(Background::name).as_deref(),
         );
-        section.number("background-tint", self.background_tint);
         section.boolean("flowers", self.flowers);
         section.text("font", self.font.as_deref());
         section.number("text-size", self.text_size);

@@ -34,6 +34,7 @@ mod mod_about;
 mod names;
 mod notify;
 mod pages;
+mod palettes;
 mod pictures;
 mod progress_bar;
 mod reimport;

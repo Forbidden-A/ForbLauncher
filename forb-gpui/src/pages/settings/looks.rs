@@ -21,11 +21,9 @@ use crate::{
     store::Store,
     texts::{self, texts},
     theme::{self, Look, RADIUS, at_least, look},
-    ui::{self, Wanted},
+    ui::{self, Wanted, on_store},
     widgets,
 };
-
-pub(super) const LEAST_TINT: f32 = 20.;
 
 pub(super) const TEXT_SIZES: (f32, f32) = (80., 150.);
 
@@ -48,41 +46,64 @@ impl SettingsPage {
         let texts = texts(cx);
         let appearance = &self.store.read(cx).settings.appearance;
         let chosen = appearance.theme.clone().unwrap_or(theme::DEFAULT_THEME);
-        let edit = match theme::shown(appearance, cx) {
-            Theme::Own(name) => self.store.read(cx).forb.theme_path(name).ok(),
+        let own = match theme::shown(appearance, cx) {
+            Theme::Own(name) => Some(name.clone()),
             _ => None,
         };
-        let edit = edit.map(|path| {
-            Button::new("edit-theme")
-                .ghost()
-                .small()
-                .label(texts.edit)
+        let button = |id: &'static str, label| Button::new(id).ghost().small().label(label);
+        let path = own
+            .as_ref()
+            .map(|it| self.store.read(cx).forb.theme_path(it));
+        let edit = path.and_then(Result::ok).map(|path| {
+            button("edit-theme", texts.edit)
                 .on_click(move |_, _, cx| ui::open_text(path.clone(), cx))
         });
+        let export = own.map(|name| {
+            button("export-theme", texts.export).on_click(on_store(move |store, cx| {
+                store.export_theme(name.clone(), cx);
+            }))
+        });
+        let import = button("import-theme", texts.import).on_click(on_store(|_, cx| {
+            ui::choose(Wanted::File, cx, |store: &mut Store, mut paths, cx| {
+                if let Some(path) = paths.pop() {
+                    store.import_theme(path, cx);
+                }
+            });
+        }));
         let title = widgets::row(cx)
             .h(px(28.))
             .gap(px(8.))
             .child(widgets::subtitle(texts.theme))
-            .children(edit);
+            .children(edit)
+            .children(export)
+            .child(import);
 
         let system = [false, true].map(|is_dark| {
             let theme = appearance.system_theme(is_dark);
             self.look_of(theme).unwrap_or(look(cx))
         });
-        let themes = self.every_theme().into_iter().enumerate();
-        let themes = themes.map(|(index, theme)| {
+        let every = self.every_theme();
+        let count = every.len();
+        let (mut others, mut light, mut dark) = (Vec::new(), Vec::new(), Vec::new());
+        for (index, theme) in every.into_iter().enumerate() {
             let name = name_of(&theme, cx);
-            let picture = match self.look_of(&theme) {
-                Some(look) => self.preview(&look, &look),
+            let look = self.look_of(&theme);
+            let picture = match &look {
+                Some(look) => self.preview(look, look),
                 None => self.preview(&system[0], &system[1]),
             };
             let is_chosen = theme == chosen;
-            let choose = cx.listener(move |this, _: &ClickEvent, window, cx| {
-                this.choose_theme(theme.clone(), window, cx);
-            });
-            theme_button(index, name, picture, is_chosen, cx).on_click(choose)
-        });
-        let themes: Vec<_> = themes.collect();
+            let choose = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                let theme = theme.clone();
+                change_settings(cx, |it| it.appearance.theme = Some(theme));
+            };
+            let button = theme_button(index, name, picture, is_chosen, cx).on_click(choose);
+            match look {
+                Some(look) if look.dark => dark.push(button),
+                Some(_) => light.push(button),
+                None => others.push(button),
+            }
+        }
         let look = look(cx);
         let plus = Icon::new(IconName::Plus).with_size(px(22.));
         let plus = div()
@@ -93,7 +114,7 @@ impl SettingsPage {
             .rounded(CORNER)
             .bg(look.card)
             .child(plus);
-        let new = theme_button(themes.len(), texts.new_theme.into(), plus, false, cx).on_click(
+        let new = theme_button(count, texts.new_theme.into(), plus, false, cx).on_click(
             cx.listener(|_, _, window, cx| {
                 let view = cx.weak_entity();
                 ui::ask_text(
@@ -110,30 +131,63 @@ impl SettingsPage {
             }),
         );
         let follows_system = chosen == Theme::System;
-        let content = div().child(title.mb(px(10.))).child(
-            widgets::row(cx)
-                .flex_wrap()
-                .mx(-RING)
-                .gap(px(16.) - RING * 2.)
-                .children(themes)
-                .child(new),
-        );
-        let content = content.when(follows_system, |it| {
-            it.child(
-                div()
-                    .pt(px(10.))
-                    .child(self.system_theme(false, cx))
-                    .child(self.system_theme(true, cx)),
-            )
+        let system = follows_system.then(|| {
+            div()
+                .pt(px(10.))
+                .child(self.system_theme(false, cx))
+                .child(self.system_theme(true, cx))
         });
+        let content = div()
+            .child(title.mb(px(10.)))
+            .child(tiles(others, cx).child(new))
+            .children(system)
+            .child(self.theme_group(false, light, cx))
+            .child(self.theme_group(true, dark, cx));
         self.sections.mark(texts.theme, content)
+    }
+
+    /// The light or dark themes, where a click on the title hides or shows them.
+    fn theme_group(
+        &self,
+        is_dark: bool,
+        themes: Vec<Stateful<Div>>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let texts = texts(cx);
+        let (id, name) = if is_dark {
+            ("dark-themes", texts.theme_dark)
+        } else {
+            ("light-themes", texts.theme_light)
+        };
+        let is_closed = self.closed_themes.contains(&is_dark);
+        let title = widgets::row(cx)
+            .id(id)
+            .h(at_least(px(32.)))
+            .gap(px(8.))
+            .cursor_pointer()
+            .child(widgets::group_arrow(is_closed, cx).with_size(px(16.)))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(name))
+            .child(div().flex_1().h(px(1.)).bg(look(cx).hairline))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if !this.closed_themes.remove(&is_dark) {
+                    this.closed_themes.insert(is_dark);
+                }
+                cx.notify();
+            }));
+        div()
+            .mt(px(10.))
+            .child(widgets::pressable(title, name, cx).aria_expanded(!is_closed))
+            .when(!is_closed, |it| it.child(tiles(themes, cx).mt(px(6.))))
     }
 
     /// The themes of Forb and the player's own ones.
     fn every_theme(&self) -> Vec<Theme> {
-        let own = self.own_themes.iter();
-        let own = own.map(|(name, _)| Theme::Own(name.clone()));
-        Theme::ALL.into_iter().chain(own).collect()
+        let names = self.own_themes.iter().map(|it| &it.0);
+        let is_free = |it: &Theme| !names.clone().any(|name| it.gives_way_to(name));
+        let forbs = Theme::ALL.into_iter().filter(is_free);
+        forbs
+            .chain(names.clone().cloned().map(Theme::Own))
+            .collect()
     }
 
     /// The colours of a theme, or `None` for the system's and a file that's gone.
@@ -141,8 +195,13 @@ impl SettingsPage {
         let Theme::Own(name) = theme else {
             return Look::fixed(theme);
         };
+        self.own_look(name)
+    }
+
+    /// The colours of one of the player's own themes.
+    pub(super) fn own_look(&self, name: &str) -> Option<Look> {
         let mut own = self.own_themes.iter();
-        own.find(|it| it.0 == *name).map(|it| it.1)
+        own.find(|it| it.0 == name).map(|it| it.1)
     }
 
     /// Chooses the theme while the system is dark or light.
@@ -158,50 +217,27 @@ impl SettingsPage {
         // The system's part of the windows wouldn't fit to the others.
         let mut themes = self.every_theme();
         themes.retain(|it| self.look_of(it).is_some_and(|it| it.dark == is_dark));
-        let view = cx.weak_entity();
         let menu = widgets::dropdown(id, name_of(&chosen, cx), MENU, cx);
         let menu = menu.dropdown_menu(move |menu, _, cx| {
+            let menu = menu.max_h(MENU_HEIGHT).scrollable(true);
             themes.iter().fold(menu, |menu, theme| {
-                let (view, is_chosen) = (view.clone(), *theme == chosen);
+                let is_chosen = *theme == chosen;
                 let name = name_of(theme, cx);
                 let theme = theme.clone();
-                let choose = move |window: &mut Window, cx: &mut App| {
+                let choose = move |_: &mut Window, cx: &mut App| {
                     let theme = Some(theme.clone());
-                    let _ = view.update(cx, |this, cx| {
-                        let change = |it: &mut Appearance| {
-                            if is_dark {
-                                it.dark_theme = theme;
-                            } else {
-                                it.light_theme = theme;
-                            }
-                        };
-                        this.change_theme(change, window, cx);
+                    change_settings(cx, |it| {
+                        if is_dark {
+                            it.appearance.dark_theme = theme;
+                        } else {
+                            it.appearance.light_theme = theme;
+                        }
                     });
                 };
                 menu.item(ui::item(name, choose).checked(is_chosen))
             })
         });
         widgets::setting(title, None, menu, cx)
-    }
-
-    fn choose_theme(&mut self, theme: Theme, window: &mut Window, cx: &mut Context<Self>) {
-        self.change_theme(|it| it.theme = Some(theme), window, cx);
-    }
-
-    /// Changes the theme, and shows its tint if the player has no own one.
-    fn change_theme(
-        &mut self,
-        change: impl FnOnce(&mut Appearance),
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        change_settings(cx, |it| change(&mut it.appearance));
-        let appearance = &self.store.read(cx).settings.appearance;
-        if appearance.background_tint.is_none() {
-            let tint = theme::look(cx).tint * 100.;
-            self.tint
-                .update(cx, |slider, cx| slider.set_value(tint.round(), window, cx));
-        }
     }
 
     /// The picture of a theme: a window in the colours of `left`, and a card with a button in
@@ -221,13 +257,14 @@ impl SettingsPage {
             Daylight::Day
         };
         let picture = self.pictures.get(&light).cloned();
+        let frame = left.own_frame(FRAME);
         let window = div()
             .absolute()
             .top(px(14.))
             .left(px(14.))
             .w(px(60.))
             .h(px(82.))
-            .bg(rgb(FRAME.color(left.dark)))
+            .bg(frame.unwrap_or(rgb(FRAME.color(left.dark)).into()))
             .children(picture.map(|it| {
                 img(it)
                     .absolute()
@@ -243,7 +280,7 @@ impl SettingsPage {
                     .left(px(2.))
                     .w(px(56.))
                     .h(px(7.))
-                    .bg(rgb(0x8a4a2c)),
+                    .bg(rgb(left.flower_box.sill[0])),
             );
         let line = |color, width| div().h(px(5.)).w(px(width)).rounded(px(2.5)).bg(color);
         let card = widgets::stepped(right.panel, px(3.))
@@ -294,7 +331,7 @@ impl SettingsPage {
         let chosen = chosen.unwrap_or_default();
         let name = match &chosen {
             Background::Newest => texts.newest_screenshot.to_owned(),
-            Background::Colors => texts.only_colors.to_owned(),
+            Background::Gradient => texts.gradient.to_owned(),
             Background::Picture(path) => {
                 let name = path.file_name().unwrap_or_default();
                 name.to_string_lossy().into_owned()
@@ -313,12 +350,11 @@ impl SettingsPage {
                 ui::item(name, set(background)).checked(is_chosen)
             };
             let own = ui::item(texts.own_picture, |_, cx| choose_background(cx));
-            menu.item(item(texts.newest_screenshot, Background::Newest))
-                .item(item(texts.only_colors, Background::Colors))
+            menu.item(item(texts.gradient, Background::Gradient))
+                .item(item(texts.newest_screenshot, Background::Newest))
                 .item(own.checked(matches!(chosen, Background::Picture(_))))
         });
-        let hint = Some(texts.background_hint.into());
-        widgets::setting(texts.background, hint, menu, cx)
+        widgets::setting(texts.background, None, menu, cx)
     }
 
     fn languages(&self, cx: &App) -> Div {
@@ -354,7 +390,7 @@ impl SettingsPage {
             let fonts = fonts.filter(|it| !it.starts_with('.'));
             let first = ui::item(usual, set(None)).checked(chosen.is_none());
             fonts.fold(
-                menu.max_h(px(360.)).scrollable(true).item(first),
+                menu.max_h(MENU_HEIGHT).scrollable(true).item(first),
                 |menu, font| {
                     let is_chosen = chosen.as_ref() == Some(&font);
                     let item = ui::item(font.clone(), set(Some(font)));
@@ -384,10 +420,8 @@ impl SettingsPage {
                 let shown = (!on).then_some(false);
                 change_settings(cx, |it| it.appearance.computer_load = shown);
             });
-        let hint = Some(texts.tint_hint.into());
         let rows = [
             self.background(cx),
-            widgets::setting(texts.tint, hint, percent(texts.tint, &self.tint, cx), cx),
             widgets::setting(texts.less_motion, None, less_motion, cx),
             widgets::setting(texts.show_load, None, load, cx),
         ];
@@ -454,6 +488,8 @@ const CORNER: Pixels = RADIUS;
 const RING: Pixels = px(3.);
 /// How wide menus and fields are.
 pub(super) const MENU: Pixels = px(190.);
+/// How high a long menu gets before it scrolls.
+const MENU_HEIGHT: Pixels = px(360.);
 
 /// The frame of the window in the picture of a theme.
 const FRAME: Frame = Frame::Mint;
@@ -468,8 +504,31 @@ fn name_of(theme: &Theme, cx: &App) -> SharedString {
         Theme::Lavender => texts.theme_lavender.into(),
         Theme::Cherry => texts.theme_cherry.into(),
         Theme::Honey => texts.theme_honey.into(),
+        Theme::Alucard => texts.theme_alucard.into(),
+        Theme::CatppuccinLatte => texts.theme_catppuccin_latte.into(),
+        Theme::CatppuccinFrappe => texts.theme_catppuccin_frappe.into(),
+        Theme::CatppuccinMacchiato => texts.theme_catppuccin_macchiato.into(),
+        Theme::CatppuccinMocha => texts.theme_catppuccin_mocha.into(),
+        Theme::Dracula => texts.theme_dracula.into(),
+        Theme::EverforestDark => texts.theme_everforest_dark.into(),
+        Theme::EverforestLight => texts.theme_everforest_light.into(),
+        Theme::GruvboxDark => texts.theme_gruvbox_dark.into(),
+        Theme::GruvboxLight => texts.theme_gruvbox_light.into(),
+        Theme::Nord => texts.theme_nord.into(),
+        Theme::RosePine => texts.theme_rose_pine.into(),
+        Theme::RosePineDawn => texts.theme_rose_pine_dawn.into(),
+        Theme::TokyoNight => texts.theme_tokyo_night.into(),
         Theme::Own(name) => SharedString::from(name),
     }
+}
+
+/// The pictures of `themes` in rows.
+fn tiles(themes: Vec<Stateful<Div>>, cx: &App) -> Div {
+    widgets::row(cx)
+        .flex_wrap()
+        .mx(-RING)
+        .gap(px(16.) - RING * 2.)
+        .children(themes)
 }
 
 fn theme_button(

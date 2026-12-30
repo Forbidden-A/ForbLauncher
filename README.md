@@ -2,7 +2,11 @@
 
 An opinionated Minecraft launcher for MacOS, Windows and Linux, written in Rust.
 
-![Home with two instances](screenshot.png)
+![Home in the Light theme](screenshot.png)
+
+![Home in the Dark theme](screenshot-dark.png)
+
+![Home in the Dracula theme](screenshot-dracula.png)
 
 - Every instance is a window with a changable screenshot, and flowers that grow with playtime.
 - Mods, modpacks, resource packs and shaders from Modrinth and CurseForge, with updates that can be rolledback.

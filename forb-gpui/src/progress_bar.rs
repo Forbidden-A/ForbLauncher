@@ -245,7 +245,8 @@ impl Render for ProgressBar {
         let done = fraction.unwrap_or(0.) as f32;
         let has_flowers = flowers.is_some();
         let flowers = flowers.map(|width| {
-            widgets::blocks(progress_box((width, FLOWERS_HEIGHT), done))
+            let colors = look(cx).flower_box;
+            widgets::blocks(progress_box((width, FLOWERS_HEIGHT), done, &colors))
                 .flex_none()
                 .w(px(width))
                 .h(px(FLOWERS_HEIGHT))

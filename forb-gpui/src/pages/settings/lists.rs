@@ -26,18 +26,24 @@ impl SettingsPage {
         let forb = self.store.read(cx).forb.clone();
         let lists = async move {
             let themes = forb.own_themes().await.unwrap_or_default().into_iter();
-            // One with a mistake in its file can't be chosen.
-            let themes = themes.filter_map(|name| {
-                let theme = forb.own_theme(&name).ok()?;
-                Some((name, Look::of(&theme)))
+            let themes = themes.map(|name| {
+                let look = forb.own_theme(&name).ok().map(|it| Look::of(&it));
+                (name, look)
             });
-            let themes = themes.collect();
+            let themes: Vec<_> = themes.collect();
             let presets = forb.presets().await.unwrap_or_default();
             let kits = forb.kits().await.unwrap_or_default();
             (themes, presets, kits, forb.has_defaults().await)
         };
         ui::run(cx, lists, |this, lists, _| {
-            (this.own_themes, this.presets, this.kits, this.has_defaults) = lists;
+            let themes;
+            (themes, this.presets, this.kits, this.has_defaults) = lists;
+            // One with a mistake in its file stays as it was, and a new one can't be chosen.
+            let themes = themes.into_iter().filter_map(|(name, look)| {
+                let look = look.or_else(|| this.own_look(&name))?;
+                Some((name, look))
+            });
+            this.own_themes = themes.collect();
         })
         .detach();
     }

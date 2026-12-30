@@ -1,14 +1,17 @@
 use std::{
+    array,
     borrow::Cow,
     sync::atomic::{AtomicU32, Ordering},
 };
 
-use forb_core::{Appearance, Frame, OwnTheme, Theme};
+use forb_core::{Appearance, BoxColors, Frame, OwnPatch, OwnTheme, Theme};
 use gpui_kit::{
     component::{self, ActiveTheme, ThemeMode},
     *,
 };
 use tracing::warn;
+
+use crate::palettes::{self, Palette};
 
 pub(crate) const DEFAULT_THEME: Theme = Theme::System;
 
@@ -31,10 +34,46 @@ const TOAST_MARGIN: Pixels = px(72.);
 /// The text size that the window library counts from.
 const COMPONENT_SIZE: f32 = 16.;
 /// How many colours stand for days, mods and players without a picture.
-const PETALS: usize = 5;
+pub(crate) const PETALS: usize = 5;
 
 /// How much of a theme's colour is in its frames, so that they can still be told apart.
 const FRAME_TINT: f32 = 0.5;
+
+/// How strong the patches of the gradient are in Forb's dark and light themes.
+const DARK_PATCHES: f32 = 0.3;
+const LIGHT_PATCHES: f32 = 0.55;
+/// How far out of focus they are, compared to the window's width.
+const PATCH_BLUR: f32 = 0.09;
+/// Where the middle of each patch is, from the left and the top, and its width and height,
+/// all compared to the window, in the order of `OwnPatch::NAMES`.
+pub(crate) const PATCHES: [([f32; 2], [f32; 2]); OwnPatch::NAMES.len()] = [
+    ([0.12, 0.1], [0.45, 0.5]),
+    ([0.85, 0.], [0.5, 0.35]),
+    ([0.85, 0.52], [0.4, 0.45]),
+    ([0.1, 0.9], [0.4, 0.4]),
+    ([0.5, 0.95], [0.4, 0.4]),
+];
+
+/// A soft patch of colour in the gradient, as strong as its colour is solid.
+#[derive(Clone, Copy, PartialEq)]
+struct Patch {
+    color: Hsla,
+    middle: [f32; 2],
+    size: [f32; 2],
+}
+
+/// The patches of a theme in `colors`, in the order of `PATCHES`.
+fn patches(colors: [u32; PATCHES.len()], strength: f32) -> [Patch; PATCHES.len()] {
+    array::from_fn(|index| {
+        let (middle, size) = PATCHES[index];
+        let color = Hsla::from(rgb(colors[index])).opacity(strength);
+        Patch {
+            color,
+            middle,
+            size,
+        }
+    })
+}
 
 /// The colours that make a theme.
 #[derive(Clone, Copy, PartialEq)]
@@ -83,6 +122,14 @@ pub(crate) struct Look {
     /// Whether frames and the picture behind everything lean towards this theme's colours,
     /// which are others than Forb's own.
     pub(crate) is_tinted: bool,
+    /// The colours of frames that this theme changes, in the order of `Frame::ALL`.
+    frames: [Option<Hsla>; Frame::ALL.len()],
+    /// The frame of a running instance, where `None` is Forb's own.
+    pub(crate) running_frame: Option<Hsla>,
+    /// The wood and grass below windows.
+    pub(crate) flower_box: BoxColors,
+    /// The gradient that can be behind everything.
+    patches: [Patch; PATCHES.len()],
 }
 
 impl Global for Look {}
@@ -116,6 +163,13 @@ impl Look {
             petals: Self::PETALS.map(|it| rgb(it).into()),
             head_border: None,
             is_tinted: false,
+            frames: [None; _],
+            running_frame: None,
+            patches: patches(
+                [0x9edba7, 0x9bb7de, 0xe1ab98, 0x9edba7, 0xe1cb98],
+                LIGHT_PATCHES,
+            ),
+            flower_box: BoxColors::default(),
         }
     }
 
@@ -146,6 +200,13 @@ impl Look {
             petals: Self::PETALS.map(|it| rgb(it).into()),
             head_border: None,
             is_tinted: false,
+            frames: [None; _],
+            running_frame: None,
+            patches: patches(
+                [0x5aa55d, 0x3f75c0, 0xc66d39, 0x5aa55d, 0xc69e39],
+                DARK_PATCHES,
+            ),
+            flower_box: BoxColors::default(),
         }
     }
 
@@ -154,8 +215,39 @@ impl Look {
         self.head_border.unwrap_or(self.green)
     }
 
+    /// The soft patches of colour that can be behind everything, in a window as wide as
+    /// `width`.
+    pub(crate) fn gradient(&self, width: Pixels) -> [Div; PATCHES.len()] {
+        self.patches.map(|patch| {
+            let ([x, y], [wide, high]) = (patch.middle, patch.size);
+            div()
+                .absolute()
+                .left(relative(x - wide / 2.))
+                .top(relative(y - high / 2.))
+                .w(relative(wide))
+                .h(relative(high))
+                .rounded(width)
+                .shadow(vec![BoxShadow {
+                    color: patch.color,
+                    offset: Point::default(),
+                    blur_radius: width * PATCH_BLUR,
+                    spread_radius: px(0.),
+                    inset: false,
+                }])
+        })
+    }
+
+    /// The colour that this theme gives a frame, if it changes it.
+    pub(crate) fn own_frame(&self, frame: Frame) -> Option<Hsla> {
+        let index = Frame::ALL.iter().position(|it| *it == frame)?;
+        self.frames[index]
+    }
+
     /// The colour of an instance's frame in this theme.
     pub(crate) fn frame(&self, frame: Frame) -> Hsla {
+        if let Some(own) = self.own_frame(frame) {
+            return own;
+        }
         let color = Hsla::from(rgb(frame.color(self.dark)));
         if self.is_tinted {
             color.blend(self.current.opacity(FRAME_TINT))
@@ -185,6 +277,10 @@ impl Look {
             warning: rgb(0xf6cf5a).into(),
             coral: rgb(0xff9f94).into(),
             tint: 0.7,
+            patches: patches(
+                [0x41be98, 0x3f75c0, 0x39aac6, 0x41be98, 0xc6a339],
+                DARK_PATCHES,
+            ),
             is_tinted: true,
             ..Self::dark()
         }
@@ -211,6 +307,10 @@ impl Look {
             warning: rgb(0xf6c96a).into(),
             coral: rgb(0xff9fae).into(),
             tint: 0.7,
+            patches: patches(
+                [0x6339c6, 0x3f75c0, 0x8039c6, 0x6339c6, 0xc69939],
+                DARK_PATCHES,
+            ),
             is_tinted: true,
             ..Self::dark()
         }
@@ -238,6 +338,10 @@ impl Look {
             warning: rgb(0x8a5a08).into(),
             coral: rgb(0xb5322a).into(),
             tint: 0.78,
+            patches: patches(
+                [0xde9bb2, 0x9bb7de, 0xe198b0, 0xde9bb2, 0xe1c698],
+                LIGHT_PATCHES,
+            ),
             is_tinted: true,
             hairline: text.opacity(0.12),
             well: text.opacity(0.05),
@@ -268,11 +372,55 @@ impl Look {
             warning: rgb(0x8a5400).into(),
             coral: rgb(0xb83a26).into(),
             tint: 0.78,
+            patches: patches(
+                [0xe1d698, 0x9bb7de, 0xe1c298, 0xe1d698, 0xe1c598],
+                LIGHT_PATCHES,
+            ),
             is_tinted: true,
             hairline: text.opacity(0.12),
             well: text.opacity(0.05),
             off: text.opacity(0.24),
             ..Self::light()
+        }
+    }
+
+    fn from_palette(palette: &Palette) -> Self {
+        let color = |it: u32| Hsla::from(rgb(it));
+        let clear = |it: u32, alpha: u32| Hsla::from(rgba(it << 8 | alpha));
+        let text = color(palette.text);
+        let (selected, strength) = if palette.is_dark {
+            (0x40, DARK_PATCHES)
+        } else {
+            (0x29, LIGHT_PATCHES)
+        };
+        Self {
+            dark: palette.is_dark,
+            window: color(palette.window),
+            tint: 0.8,
+            text,
+            quiet_text: color(palette.quiet_text),
+            title: text,
+            accent: color(palette.accent),
+            accent_hover: color(palette.accent_hover),
+            accent_edge: color(palette.accent_edge),
+            on_accent: color(palette.on_accent),
+            menu: color(palette.menu),
+            panel: color(palette.panel),
+            card: color(palette.card),
+            hovered: color(palette.hovered),
+            current: color(palette.current),
+            selected: clear(palette.head_border, selected),
+            hairline: clear(palette.text, 0x1f),
+            well: rgba(palette.well).into(),
+            green: color(palette.green),
+            off: rgba(palette.off).into(),
+            warning: color(palette.warning),
+            coral: color(palette.coral),
+            petals: palette.petals.map(color),
+            head_border: Some(color(palette.head_border)),
+            is_tinted: true,
+            patches: patches(palette.patches, strength),
+            ..Self::dark()
         }
     }
 
@@ -287,24 +435,61 @@ impl Look {
             Theme::Lavender => Some(Self::lavender()),
             Theme::Cherry => Some(Self::cherry()),
             Theme::Honey => Some(Self::honey()),
+            Theme::Alucard => Some(Self::from_palette(&palettes::ALUCARD)),
+            Theme::CatppuccinLatte => Some(Self::from_palette(&palettes::CATPPUCCIN_LATTE)),
+            Theme::CatppuccinFrappe => Some(Self::from_palette(&palettes::CATPPUCCIN_FRAPPE)),
+            Theme::CatppuccinMacchiato => Some(Self::from_palette(&palettes::CATPPUCCIN_MACCHIATO)),
+            Theme::CatppuccinMocha => Some(Self::from_palette(&palettes::CATPPUCCIN_MOCHA)),
+            Theme::Dracula => Some(Self::from_palette(&palettes::DRACULA)),
+            Theme::EverforestDark => Some(Self::from_palette(&palettes::EVERFOREST_DARK)),
+            Theme::EverforestLight => Some(Self::from_palette(&palettes::EVERFOREST_LIGHT)),
+            Theme::GruvboxDark => Some(Self::from_palette(&palettes::GRUVBOX_DARK)),
+            Theme::GruvboxLight => Some(Self::from_palette(&palettes::GRUVBOX_LIGHT)),
+            Theme::Nord => Some(Self::from_palette(&palettes::NORD)),
+            Theme::RosePine => Some(Self::from_palette(&palettes::ROSE_PINE)),
+            Theme::RosePineDawn => Some(Self::from_palette(&palettes::ROSE_PINE_DAWN)),
+            Theme::TokyoNight => Some(Self::from_palette(&palettes::TOKYO_NIGHT)),
             Theme::System | Theme::Own(_) => None,
         }
     }
 
     /// The colours of a theme of the player.
     pub(crate) fn of(own: &OwnTheme) -> Self {
-        match own.based_on.as_deref() {
-            Some("light" | "dove" | "clover") => Self::light().with(own),
-            Some("ocean") => Self::ocean().with(own),
-            Some("lavender") => Self::lavender().with(own),
-            Some("cherry") => Self::cherry().with(own),
-            Some("honey") => Self::honey().with(own),
-            _ => Self::dark().with(own),
+        let base = match own.based_on.as_deref() {
+            Some("dove" | "clover") => Some(Self::light()),
+            Some(name) => Theme::built_in(name).and_then(|it| Self::fixed(&it)),
+            None => None,
+        };
+        base.unwrap_or_else(Self::dark).with(own)
+    }
+
+    /// Changes the gradient to what the player's own theme sets, or to its other colours where
+    /// they aren't those of `base`.
+    fn change_patches(&mut self, base: &Self, own: &OwnTheme) {
+        let colors = |it: &Self| {
+            let [_, _, _, blue, _] = it.petals;
+            [it.head_border(), blue, it.accent, it.green, it.warning]
+        };
+        let (before, after) = (colors(base), colors(self));
+        for (index, patch) in self.patches.iter_mut().enumerate() {
+            let own = own.gradient[index];
+            let strength = own.strength.map_or(patch.color.a, |it| it as f32 / 100.);
+            let changed = (before[index] != after[index]).then_some(after[index]);
+            let color = own.color.map(|it| rgba(it).into()).or(changed);
+            let color = color.unwrap_or(Hsla {
+                a: 1.,
+                ..patch.color
+            });
+            patch.color = color.opacity(strength);
+            let share = |it: [u32; 2]| it.map(|it| it as f32 / 100.);
+            patch.middle = own.place.map_or(patch.middle, share);
+            patch.size = own.size.map_or(patch.size, share);
         }
     }
 
     /// Changes everything that the player's own theme sets.
     fn with(mut self, own: &OwnTheme) -> Self {
+        let base = self;
         for (name, color) in &own.colors {
             let color: Hsla = rgba(*color).into();
             let changed = match name.as_str() {
@@ -328,17 +513,35 @@ impl Look {
                 "warning" => &mut self.warning,
                 "coral" => &mut self.coral,
                 "head-border" => self.head_border.insert(color),
+                "title" => &mut self.title,
+                "running-frame" => self.running_frame.insert(color),
                 // Old themes can have colours that nothing uses anymore.
                 _ => continue,
             };
             *changed = color;
         }
         self.is_tinted |= own.colors.contains_key("current");
-        if own.colors.contains_key("text") {
+        if own.colors.contains_key("text") && !own.colors.contains_key("title") {
             self.title = self.text;
         }
         for (petal, color) in self.petals.iter_mut().zip(&own.petals) {
             *petal = rgba(*color).into();
+        }
+        self.change_patches(&base, own);
+        for (frame, color) in Frame::ALL.iter().zip(&mut self.frames) {
+            let own = own.frames.iter().find(|it| it.0 == *frame);
+            *color = own.map(|it| rgba(it.1).into()).or(*color);
+        }
+        if let Some(tint) = own.tint {
+            self.tint = tint as f32 / 100.;
+        }
+        // These are drawn without the last two digits.
+        if let Some(sill) = own.sill {
+            self.flower_box.sill = sill.map(|it| it >> 8);
+        }
+        if let Some(grass) = own.grass {
+            self.flower_box.grass = grass.map(|it| it >> 8);
+            self.flower_box.sprout = self.flower_box.grass[1];
         }
         self
     }
@@ -349,7 +552,7 @@ pub(crate) fn init(cx: &mut App) {
     if let Err(error) = cx.text_system().add_fonts(fonts) {
         warn!("can't load the fonts of titles: {error}");
     }
-    show(&DEFAULT_THEME, None, true, None, None, cx);
+    show(&DEFAULT_THEME, None, true, None, cx);
 }
 
 /// The current theme's colours.
@@ -397,13 +600,11 @@ pub(crate) fn shown<'a>(appearance: &'a Appearance, cx: &App) -> &'a Theme {
     }
 }
 
-/// Changes the colours of every window, with `tint` in percent or `None` for the theme's
-/// own.
+/// Changes the colours of every window.
 pub(crate) fn show(
     theme: &Theme,
     own: Option<&OwnTheme>,
     follows_system: bool,
-    tint: Option<u32>,
     font: Option<&str>,
     cx: &mut App,
 ) {
@@ -413,10 +614,7 @@ pub(crate) fn show(
         Look::light()
     };
     // The file of an own theme can be gone or have a mistake.
-    let mut look = Look::fixed(theme).or(own.map(Look::of)).unwrap_or(system);
-    if let Some(tint) = tint {
-        look.tint = tint as f32 / 100.;
-    }
+    let look = Look::fixed(theme).or(own.map(Look::of)).unwrap_or(system);
     let forced = (!follows_system).then_some(look.dark);
     if cx.try_global::<SystemTheme>().map(|it| it.0) != Some(forced) {
         cx.set_global(SystemTheme(forced));
@@ -520,4 +718,123 @@ pub(crate) fn system_wants_less_motion() -> bool {
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn system_wants_less_motion() -> bool {
     false
+}
+
+#[cfg(test)]
+mod test_theme {
+    use forb_core::{Frame, OwnPatch, OwnTheme, Theme};
+    use gpui_kit::{Hsla, rgb};
+
+    use super::Look;
+
+    #[test]
+    fn every_theme_has_colors_that_fit_its_group() {
+        for theme in Theme::ALL {
+            let Some(look) = Look::fixed(&theme) else {
+                assert_eq!(theme, Theme::System);
+                continue;
+            };
+            assert_eq!(look.panel.l < 0.5, look.dark, "{theme:?}");
+            assert_eq!(look.text.l > 0.5, look.dark, "{theme:?}");
+        }
+    }
+
+    /// The contrast of two solid colours, as WCAG counts it.
+    fn contrast(one: Hsla, other: Hsla) -> f32 {
+        let light = |color: Hsla| {
+            let color = color.to_rgb();
+            let [red, green, blue] = [color.r, color.g, color.b].map(|it| {
+                if it <= 0.04045 {
+                    it / 12.92
+                } else {
+                    ((it + 0.055) / 1.055).powf(2.4)
+                }
+            });
+            0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05
+        };
+        let (one, other) = (light(one), light(other));
+        one.max(other) / one.min(other)
+    }
+
+    #[test]
+    fn text_can_be_read_on_every_gradient() {
+        for theme in Theme::ALL {
+            let Some(look) = Look::fixed(&theme) else {
+                continue;
+            };
+            for patch in look.patches {
+                let behind = look.window.blend(patch.color);
+                for text in [look.title, look.text, look.quiet_text] {
+                    let contrast = contrast(text, behind);
+                    assert!(contrast >= 3.2, "{theme:?}: {contrast}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn own_themes_start_from_any_other() {
+        let based_on = |name: &str| {
+            Look::of(&OwnTheme {
+                based_on: Some(name.into()),
+                ..OwnTheme::default()
+            })
+        };
+        for (name, theme) in [
+            ("honey", Theme::Honey),
+            ("rose-pine-dawn", Theme::RosePineDawn),
+            ("dove", Theme::Light),
+            ("dusk", Theme::Dark),
+            ("system", Theme::Dark),
+        ] {
+            assert!(Some(based_on(name)) == Look::fixed(&theme), "{name}");
+        }
+    }
+
+    #[test]
+    fn own_gradients_change_only_what_they_set() {
+        let mut own = OwnTheme {
+            based_on: Some("dracula".into()),
+            colors: [("accent".into(), 0x112233ff), ("green".into(), 0x50fa7bff)].into(),
+            ..OwnTheme::default()
+        };
+        own.gradient[0] = OwnPatch {
+            color: Some(0xff0000ff),
+            place: Some([50, 20]),
+            strength: Some(80),
+            ..OwnPatch::default()
+        };
+        let look = Look::of(&own);
+        let base = Look::fixed(&Theme::Dracula).unwrap().patches;
+        let color = |it: u32, strength| Hsla::from(rgb(it)).opacity(strength);
+        assert_eq!(look.patches[0].color, color(0xff0000, 0.8));
+        assert_eq!(look.patches[0].middle, [0.5, 0.2]);
+        assert_eq!(look.patches[0].size, base[0].size);
+        // The right one follows the accent, while the green is still Dracula's.
+        assert_eq!(look.patches[2].color, color(0x112233, base[2].color.a));
+        for index in [1, 3, 4] {
+            assert!(look.patches[index] == base[index], "{index}");
+        }
+    }
+
+    #[test]
+    fn own_themes_change_only_what_they_set() {
+        let own = OwnTheme {
+            based_on: Some("ocean".into()),
+            colors: [("text".into(), 0x112233ff), ("title".into(), 0x445566ff)].into(),
+            tint: Some(30),
+            frames: vec![(Frame::Mint, 0x778899ff)],
+            sill: Some([0x010203ff, 0x040506ff]),
+            ..OwnTheme::default()
+        };
+        let (look, ocean) = (Look::of(&own), Look::ocean());
+        let color = |it: u32| Hsla::from(rgb(it));
+        assert_eq!((look.text, look.title), (color(0x112233), color(0x445566)));
+        assert_eq!(look.tint, 0.3);
+        assert_eq!(look.frame(Frame::Mint), color(0x778899));
+        assert_eq!(look.frame(Frame::Pink), ocean.frame(Frame::Pink));
+        assert_eq!(look.flower_box.sill, [0x010203, 0x040506]);
+        assert_eq!(look.flower_box.grass, ocean.flower_box.grass);
+        assert_eq!(look.panel, ocean.panel);
+    }
 }

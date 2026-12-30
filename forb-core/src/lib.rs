@@ -95,7 +95,7 @@ pub use platform::{
 pub use sandbox::run_as_helper;
 pub use sandbox::{Blocked, can_sandbox};
 pub use scene::{
-    Block, Daylight, WindowPicture, WindowShape, flower_box, one_flower, progress_box,
+    Block, BoxColors, Daylight, WindowPicture, WindowShape, flower_box, one_flower, progress_box,
 };
 pub use self_update::ForbUpdate;
 pub use server::{RunningServer, ServerSetup, ServerStart, can_host, own_address};
@@ -109,5 +109,5 @@ pub use sharing::{Preset, ShareConflict, SharedPart};
 pub use storage::{Storage, StoragePart};
 pub use system::{ComputerLoad, total_memory_mb};
 pub use task::{Task, TaskKind, TaskPart, TaskPartKind, TaskPhase, TasksSnapshot};
-pub use themes::OwnTheme;
+pub use themes::{ImportedTheme, OwnPatch, OwnTheme, ThemeWatch, is_theme_file};
 pub use versions::{GameVersion, GameVersions, IncludedVersions, VersionKind};

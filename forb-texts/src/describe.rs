@@ -61,6 +61,7 @@ impl Texts {
             ForbError::NoCurseForgeKey => self.error_no_curseforge_key.into(),
             ForbError::WrongCurseForgeKey => self.error_wrong_curseforge_key.into(),
             ForbError::BrokenPack(reason) => (self.error_pack)(reason),
+            ForbError::BrokenTheme(reason) => (self.error_theme)(reason),
             ForbError::UnsupportedLoader(loader) => (self.import_no_loader)(loader),
             ForbError::SignIn(error) => self.sign_in_error(error),
             ForbError::NotSignedIn => self.error_not_signed_in.into(),

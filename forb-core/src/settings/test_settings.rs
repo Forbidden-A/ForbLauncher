@@ -235,8 +235,7 @@ fn full() -> Settings {
             light_theme: Some(Theme::Honey),
             dark_theme: Some(Theme::Own("Red".into())),
             language: Some(Language::Arabic),
-            background: Some(Background::Colors),
-            background_tint: Some(80),
+            background: Some(Background::Gradient),
             flowers: Some(false),
             font: Some("El Messiri".into()),
             text_size: Some(120),
@@ -313,14 +312,39 @@ fn reads_what_it_saved() {
 }
 
 #[test]
+fn every_theme_can_be_saved_and_read() {
+    for theme in Theme::ALL {
+        let mut settings = Settings::default();
+        settings.appearance.theme = Some(theme.clone());
+        if theme != Theme::System {
+            settings.appearance.light_theme = Some(theme.clone());
+            settings.appearance.dark_theme = Some(theme);
+        }
+        let text = changed("", &settings).unwrap();
+        assert_eq!(parse(&text, Path::new("")).unwrap(), settings, "{text}");
+    }
+}
+
+#[test]
+fn own_themes_keep_their_names() {
+    let text = "appearance { theme \"Nord\"; dark-theme \"Catppuccin Frappé\"; \
+                light-theme rose-pine-dawn; }";
+    let appearance = parse(text, Path::new("")).unwrap().appearance;
+    assert_eq!(appearance.theme, Some(Theme::Own("Nord".into())));
+    let dark = Theme::Own("Catppuccin Frappé".into());
+    assert_eq!(appearance.dark_theme, Some(dark));
+    assert_eq!(appearance.light_theme, Some(Theme::RosePineDawn));
+}
+
+#[test]
 fn saving_keeps_comments() {
     let text = "// Hello.\njava {\n    // Memory.\n    memory-mb 4096 // Enough.\n}\n";
     let mut settings = parse(text, Path::new("")).unwrap();
     settings.game.memory_mb = Some(8192);
-    settings.appearance.background_tint = Some(80);
+    settings.appearance.text_size = Some(80);
     assert_eq!(
         changed(text, &settings).unwrap(),
-        "// Hello.\njava {\n    // Memory.\n    memory-mb 8192 // Enough.\n}\n\nappearance {\n    background-tint 80\n}\n"
+        "// Hello.\njava {\n    // Memory.\n    memory-mb 8192 // Enough.\n}\n\nappearance {\n    text-size 80\n}\n"
     );
 }
 
@@ -480,6 +504,9 @@ fn backgrounds_are_absolute() {
     };
     let background = |name| read(name).unwrap().appearance.background;
     assert_eq!(background("newest-screenshot"), Some(Background::Newest));
+    assert_eq!(background("gradient"), Some(Background::Gradient));
+    // It's from before the gradient.
+    assert_eq!(background("colors"), Some(Background::Gradient));
     assert_eq!(
         background("/a/b.png"),
         Some(Background::Picture("/a/b.png".into()))

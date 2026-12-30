@@ -21,7 +21,7 @@ use blur::blurred;
 use colors::landscape;
 use glass::glass;
 
-pub use flowers::{Block, flower_box, one_flower, progress_box};
+pub use flowers::{Block, BoxColors, flower_box, one_flower, progress_box};
 
 mod blur;
 mod colors;
@@ -175,9 +175,9 @@ impl Forb {
         // A mistake in the settings is shown elsewhere.
         let settings = self.settings().await.unwrap_or_default();
         match settings.appearance.background.unwrap_or_default() {
-            Background::Colors => Ok(Vec::new()),
             Background::Picture(path) => Ok(vec![path]),
-            Background::Newest => {
+            // The window behind a player needs a view, which a gradient isn't.
+            Background::Newest | Background::Gradient => {
                 let paths = self.all_screenshots().await?.into_iter();
                 Ok(paths.map(|(_, it)| it.path).take(TRIES).collect())
             }
@@ -286,7 +286,7 @@ fn changed_at(path: &Path) -> Option<SystemTime> {
 }
 
 /// Blocking.
-fn read(path: &Path) -> Option<DynamicImage> {
+pub(crate) fn read(path: &Path) -> Option<DynamicImage> {
     let picture = ImageReader::open(path)
         .and_then(|it| it.with_guessed_format())
         .map_err(image::ImageError::from)

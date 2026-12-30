@@ -46,7 +46,10 @@ impl Forb {
     /// Reads `settings.kdl`, where missing means nothing is set.
     pub async fn settings(&self) -> ForbResult<Settings> {
         let path = self.inner.dir.settings();
-        parse(&self.settings_text().await?, &path)
+        let mut settings = parse(&self.settings_text().await?, &path)?;
+        let own = self.own_themes().await.unwrap_or_default();
+        settings.appearance.prefer_own_themes(&own);
+        Ok(settings)
     }
 
     /// Changes `settings.kdl` to `settings` without its comments, failing if the file has a

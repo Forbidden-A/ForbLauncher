@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use forb_core::{LauncherSwitch, WhilePlaying};
+use forb_core::{LauncherSwitch, WhilePlaying, is_theme_file};
 use gpui_kit::*;
 use tracing::warn;
 
@@ -120,6 +120,10 @@ impl Store {
     /// Opens files that were dropped on Forb or opened with it.
     pub(crate) fn open_files(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         for path in paths {
+            if is_theme_file(&path) {
+                self.import_theme(path, cx);
+                continue;
+            }
             match self.forb.read_shortcut(&path) {
                 Ok(Some(id)) => {
                     self.open(Page::Instance(id.clone()), cx);
