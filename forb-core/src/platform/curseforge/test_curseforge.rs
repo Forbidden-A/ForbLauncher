@@ -280,7 +280,7 @@ fn finds_newer_files() {
     // Modrinth's part still works without the key.
     forb.inner.network.use_settings(&NetworkSettings::default());
     let found = block_on(forb.find_updates(&instance.id)).unwrap();
-    assert_eq!((found.betas.len(), found.unknown), (0, 2));
+    assert_eq!((found.betas.len(), found.unknown.len()), (0, 2));
 }
 
 /// The numbers are from the program that Prism Launcher uses for this.
@@ -309,14 +309,16 @@ fn finds_out_where_mods_are_from() {
     // Nothing is known without a key, until there is one.
     forb.inner.network.use_settings(&NetworkSettings::default());
     let found = block_on(forb.find_updates(&instance.id)).unwrap();
-    assert_eq!((found.updates.len(), found.unknown), (0, 2));
+    assert_eq!((found.updates.len(), found.unknown.len()), (0, 2));
     let settings = Settings {
         network: key,
         ..Settings::default()
     };
     block_on(forb.save_settings(&settings)).unwrap();
     let found = block_on(forb.find_updates(&instance.id)).unwrap();
-    assert_eq!((found.updates.len(), found.unknown), (1, 1));
+    assert_eq!((found.updates.len(), found.unknown.len()), (1, 1));
+    assert_eq!(found.unknown[0].path, "mods/homemade.jar");
+    assert_eq!(found.unknown[0].origin, None);
     assert_eq!(found.updates[0].version().id, "102");
 
     // What nobody knows is only asked about once.

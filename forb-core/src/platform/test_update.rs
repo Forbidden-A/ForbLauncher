@@ -98,7 +98,7 @@ fn updates_data_packs() {
     fs::write(saves.join("a/datapacks/own.zip"), "mine").unwrap();
 
     let found = block_on(forb.find_updates(id)).unwrap();
-    assert_eq!((found.updates.len(), found.unknown), (2, 0));
+    assert_eq!((found.updates.len(), found.unknown.len()), (2, 0));
     let only_a = found
         .updates
         .into_iter()
@@ -125,7 +125,7 @@ fn updates_mods_and_undoes_it() {
     let found = block_on(forb.find_updates(id)).unwrap();
     let both = ["renamed.jar to 2", "zoom-1.jar to 2"];
     assert_eq!(listed(&found.updates), both);
-    assert_eq!(found.unknown, 1);
+    assert_eq!(found.unknown.len(), 1);
     for (file, expected) in [("zoom-1.jar", &both[..]), ("renamed.jar", &both[..1])] {
         let update = found
             .updates
@@ -153,7 +153,7 @@ fn updates_mods_and_undoes_it() {
     assert_eq!(installed, expected);
     let found = block_on(forb.find_updates(id)).unwrap();
     assert!(found.updates.is_empty());
-    assert_eq!(found.unknown, 1);
+    assert_eq!(found.unknown.len(), 1);
 
     block_on(forb.undo_update(id)).unwrap();
     assert_eq!(names(&mods), before);
@@ -222,7 +222,7 @@ fn keeps_betas_apart() {
     assert_eq!(listed(&found.updates), updates);
     let betas = ["other-1.jar to 3-beta", "zoom-1.jar to 3-beta"];
     assert_eq!(listed(&found.betas), betas);
-    assert_eq!(found.unknown, 0);
+    assert_eq!(found.unknown.len(), 0);
 
     // What a beta needs doesn't become a beta too.
     let other = found.betas.iter().find(|it| it.path == "mods/other-1.jar");

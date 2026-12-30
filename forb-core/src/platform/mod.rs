@@ -39,7 +39,7 @@ pub(crate) use previous::previous_pack;
 pub(crate) use record::is_modpack;
 pub use record::{AddedPack, InstalledProject};
 pub(crate) use replace::{NewFiles, remember_mods};
-pub use update::{FoundUpdates, Update};
+pub use update::{FoundUpdates, Unchecked, Update};
 pub(crate) use update::{KnownContent, known_content};
 pub use upgrade::{Readiness, Suggested, SupportLinks};
 

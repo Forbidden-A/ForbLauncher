@@ -152,7 +152,7 @@ impl HomePage {
     }
 }
 
-/// How many mods of which instances have a newer version, or `None` without any.
+/// How many files of which instances have a newer version, or `None` without any.
 fn updates(store: &Store, cx: &App) -> Option<Div> {
     let texts = texts(cx);
     let found: Vec<_> = store
@@ -178,7 +178,7 @@ fn updates(store: &Store, cx: &App) -> Option<Div> {
             .child(widgets::instance_tile(instance, PICTURE, cx))
             .child(widgets::two_lines(
                 instance.name.clone(),
-                (texts.mod_count)(*count),
+                (texts.updates)(*count),
                 cx,
             ))
     });

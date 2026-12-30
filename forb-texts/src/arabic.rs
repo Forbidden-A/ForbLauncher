@@ -110,7 +110,8 @@ pub(crate) const ARABIC: Texts = Texts {
     search_updates: "البحث عن تحديثات",
     searching_updates: "جارٍ البحث عن تحديثات…",
     up_to_date: "محدّث",
-    unknown_mods: |count| format!("مودات لا يمكن البحث عن تحديثات لها: {count}"),
+    unknown_files: |count| format!("ملفات لا يمكن البحث عن تحديثات لها: {count}"),
+    no_answer_from: |platform| format!("لا يوجد رد من {platform}"),
     update: "تحديث",
     update_mods: |count| format!("تحديث ({count})"),
     update_to: |version, others| match others {
@@ -862,7 +863,6 @@ pub(crate) const ARABIC: Texts = Texts {
     play_beside: "اللعب أيضًا بحساب آخر",
     beside_hint: "نفس المودات والحزم، بعوالم خاصة",
     more_ways_to_play: "خيارات التشغيل",
-    mod_count: |count| counted(count as u64, "مود واحد", "مودان", "مودات", "مودًا", "مود"),
     updates_in: |count, instances| match instances {
         1 => at_start(format!("{count} في نسخة واحدة")),
         2 => at_start(format!("{count} في نسختين")),

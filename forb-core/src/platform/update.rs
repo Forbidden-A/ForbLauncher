@@ -50,8 +50,17 @@ pub struct FoundUpdates {
     /// Betas for stable mods, newer than the ones in `updates`, which can have the same
     /// mod.
     pub betas: Vec<Update>,
-    /// How many mods are from an unknown place and can't be checked.
-    pub unknown: usize,
+    /// Without data packs, which are often made by the player.
+    pub unknown: Vec<Unchecked>,
+}
+
+/// A file that no platform said anything about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unchecked {
+    /// Its path in the `minecraft` folder while it's switched on.
+    pub path: String,
+    /// Where it's from, if that's known.
+    pub origin: Option<InstalledProject>,
 }
 
 impl FoundUpdates {
@@ -164,9 +173,14 @@ impl Forb {
             };
             // Several worlds can have the same data pack.
             let newer = newer.get(&present.sha1).cloned();
-            let (Some(Newer { update, beta }), Some(installed)) = (newer, present.origin) else {
-                // Data packs are often made by the player.
-                found.unknown += usize::from(world.is_none());
+            let (Some(Newer { update, beta }), Some(installed)) = (newer, present.origin.clone())
+            else {
+                if world.is_none() {
+                    found.unknown.push(Unchecked {
+                        path: present.path,
+                        origin: present.origin,
+                    });
+                }
                 continue;
             };
             // Some platforms list the same file under several versions.
@@ -242,7 +256,7 @@ impl Forb {
         };
         self.change_record(&folder, replace).await?;
         task.finish();
-        info!("updated {} in '{}'", counted(count, "mod"), instance.name);
+        info!("updated {} in '{}'", counted(count, "file"), instance.name);
         Ok(())
     }
 
@@ -266,7 +280,7 @@ pub(crate) struct KnownContent {
     pub(crate) locked: BTreeSet<String>,
     pub(crate) added_packs: Vec<AddedPack>,
     pub(crate) modpack: Option<InstalledProject>,
-    /// How many mods the last update replaced, if it can be undone.
+    /// How many files the last update replaced, if it can be undone.
     pub(crate) last_update: Option<usize>,
     pub(crate) groups: BTreeMap<String, String>,
     pub(crate) pack_mods: Option<BTreeSet<String>>,

@@ -89,7 +89,8 @@ pub use platform::{
     AddedPack, BlockedDownload, Category, Collection, FoundProjects, FoundUpdates,
     InstalledProject, LinkKind, NewDownload, NewDownloads, PackAbout, PageText, Picture, Platform,
     PreviousPack, Project, ProjectKind, ProjectPage, ProjectSearch, ProjectSort, ProjectVersion,
-    Readiness, Suggested, SupportLinks, Update, collection_id, curseforge_search, downloads_folder,
+    Readiness, Suggested, SupportLinks, Unchecked, Update, collection_id, curseforge_search,
+    downloads_folder,
 };
 #[cfg(windows)]
 pub use sandbox::run_as_helper;

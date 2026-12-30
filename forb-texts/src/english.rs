@@ -99,10 +99,11 @@ pub(crate) const ENGLISH: Texts = Texts {
     search_updates: "Check for updates",
     searching_updates: "Checking for updates…",
     up_to_date: "Up to date",
-    unknown_mods: |count| match count {
-        1 => "1 mod can't be checked for updates".into(),
-        _ => format!("{count} mods can't be checked for updates"),
+    unknown_files: |count| match count {
+        1 => "1 file can't be checked for updates".into(),
+        _ => format!("{count} files can't be checked for updates"),
     },
+    no_answer_from: |platform| format!("No answer from {platform}"),
     update: "Update",
     update_mods: |count| format!("Update {count}"),
     update_to: |version, others| match others {
@@ -121,8 +122,8 @@ pub(crate) const ENGLISH: Texts = Texts {
     use_beta: "Install beta",
     undo: "Undo",
     undo_update: |count| match count {
-        1 => "Undo last update (1 mod)".into(),
-        _ => format!("Undo last update ({count} mods)"),
+        1 => "Undo last update (1 file)".into(),
+        _ => format!("Undo last update ({count} files)"),
     },
     worlds: "Worlds",
     no_worlds: "No worlds",
@@ -845,10 +846,6 @@ pub(crate) const ENGLISH: Texts = Texts {
     play_beside: "Also play as another account",
     beside_hint: "Same mods and packs, own worlds",
     more_ways_to_play: "Launch options",
-    mod_count: |count| match count {
-        1 => "1 mod".into(),
-        _ => format!("{count} mods"),
-    },
     updates_in: |count, instances| match instances {
         1 => format!("{count} in 1 instance"),
         _ => format!("{count} in {instances} instances"),
