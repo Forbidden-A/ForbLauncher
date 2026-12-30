@@ -54,15 +54,17 @@ pub(crate) fn top_bar(
     let layout = cx
         .button_layout()
         .unwrap_or_else(WindowButtonLayout::linux_default);
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
+    let layout = windows_layout(LayoutDirection::global(cx).is_rtl());
+    #[cfg(target_os = "macos")]
     let layout = WindowButtonLayout {
         left: [None; MAX_BUTTONS_PER_SIDE],
         right: [None; MAX_BUTTONS_PER_SIDE],
     };
     let mut first = window_buttons(layout.left, window, cx);
     let mut last = window_buttons(layout.right, window, cx);
-    // Their sides stay the same in every language.
-    if LayoutDirection::global(cx).is_rtl() {
+    // Their sides stay the same in every language, except on Windows.
+    if !cfg!(windows) && LayoutDirection::global(cx).is_rtl() {
         mem::swap(&mut first, &mut last);
     }
     TitleBar::new()
@@ -70,7 +72,7 @@ pub(crate) fn top_bar(
         .pl(left)
         .pr(right)
         .bg(clear)
-        .window_controls(!cfg!(target_os = "linux"))
+        .window_controls(false)
         .child(
             // Many tabs would make the bar wider than the window if they were part of its size.
             widgets::row(cx)
@@ -86,13 +88,32 @@ pub(crate) fn top_bar(
         )
 }
 
-/// The window's own buttons for one side, on Linux desktops that leave them to Forb.
+/// The buttons after everything else, with the one that closes the window at its edge.
+#[cfg(windows)]
+fn windows_layout(is_rtl: bool) -> WindowButtonLayout {
+    let mut right = [
+        Some(WindowButton::Minimize),
+        Some(WindowButton::Maximize),
+        Some(WindowButton::Close),
+    ];
+    if is_rtl {
+        right.reverse();
+    }
+    WindowButtonLayout {
+        left: [None; MAX_BUTTONS_PER_SIDE],
+        right,
+    }
+}
+
+/// The window's own buttons for one side, on Windows and on Linux desktops that leave them
+/// to Forb.
 fn window_buttons(
     buttons: [Option<WindowButton>; MAX_BUTTONS_PER_SIDE],
     window: &Window,
     cx: &App,
 ) -> Option<Div> {
-    let is_ours = matches!(window.window_decorations(), Decorations::Client { .. });
+    let is_ours =
+        cfg!(windows) || matches!(window.window_decorations(), Decorations::Client { .. });
     if !is_ours {
         return None;
     }
@@ -114,13 +135,22 @@ fn window_buttons(
         };
         let button = widgets::icon_button(id, icon, name, SIDE - AROUND_GROUP * 2.)
             .ghost()
-            .rounded(RADIUS - AROUND_GROUP)
-            .on_click(move |_, window, cx| match it {
-                WindowButton::Minimize => window.minimize_window(),
-                WindowButton::Maximize => window.zoom_window(),
-                WindowButton::Close => close(window, cx),
-            });
-        Some(button)
+            .rounded(RADIUS - AROUND_GROUP);
+        // Windows does the clicks itself, and shows its layouts over the middle one.
+        if cfg!(windows) {
+            let area = match it {
+                WindowButton::Minimize => WindowControlArea::Min,
+                WindowButton::Maximize => WindowControlArea::Max,
+                WindowButton::Close => WindowControlArea::Close,
+            };
+            return Some(div().window_control_area(area).child(button));
+        }
+        let button = button.on_click(move |_, window, cx| match it {
+            WindowButton::Minimize => window.minimize_window(),
+            WindowButton::Maximize => window.zoom_window(),
+            WindowButton::Close => close(window, cx),
+        });
+        Some(div().child(button))
     });
     let buttons: Vec<_> = buttons.collect();
     let is_there = !buttons.is_empty();
