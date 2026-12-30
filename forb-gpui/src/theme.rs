@@ -1,4 +1,5 @@
 use std::{
+    array,
     borrow::Cow,
     sync::atomic::{AtomicU32, Ordering},
 };
@@ -37,6 +38,23 @@ pub(crate) const PETALS: usize = 5;
 
 /// How much of a theme's colour is in its frames, so that they can still be told apart.
 const FRAME_TINT: f32 = 0.5;
+
+/// How bright the patches of the gradient are in dark and light themes, and how strong.
+const DARK_PATCHES: (f32, f32) = (0.5, 0.3);
+const LIGHT_PATCHES: (f32, f32) = (0.74, 0.55);
+/// How colourful the patches can be, as more looks like neon.
+const MOST_SATURATION: f32 = 0.55;
+/// How far out of focus they are, compared to the window's width.
+const PATCH_BLUR: f32 = 0.09;
+/// Where they are, from the left and the top, and their widths and heights, all compared to
+/// the window.
+const PATCHES: [[f32; 4]; 5] = [
+    [-0.1, -0.15, 0.45, 0.5],
+    [0.65, 0.3, 0.4, 0.45],
+    [0.6, -0.2, 0.5, 0.35],
+    [-0.1, 0.7, 0.4, 0.4],
+    [0.3, 0.75, 0.4, 0.4],
+];
 
 /// The colours that make a theme.
 #[derive(Clone, Copy, PartialEq)]
@@ -166,6 +184,52 @@ impl Look {
     /// The colour around the head of a player.
     pub(crate) fn head_border(&self) -> Hsla {
         self.head_border.unwrap_or(self.green)
+    }
+
+    /// The soft patches of colour that can be behind everything, in a window as wide as
+    /// `width`.
+    pub(crate) fn gradient(&self, width: Pixels) -> [Div; PATCHES.len()] {
+        let colors = self.patches();
+        array::from_fn(|index| {
+            let [left, top, wide, high] = PATCHES[index].map(relative);
+            div()
+                .absolute()
+                .left(left)
+                .top(top)
+                .w(wide)
+                .h(high)
+                .rounded(width)
+                .shadow(vec![BoxShadow {
+                    color: colors[index],
+                    offset: Point::default(),
+                    blur_radius: width * PATCH_BLUR,
+                    spread_radius: px(0.),
+                    inset: false,
+                }])
+        })
+    }
+
+    /// The colours of the patches, which only keep the hue of the theme's own ones.
+    fn patches(&self) -> [Hsla; PATCHES.len()] {
+        let (brightness, strength) = if self.dark {
+            DARK_PATCHES
+        } else {
+            LIGHT_PATCHES
+        };
+        let [_, _, _, blue, _] = self.petals;
+        [
+            self.head_border(),
+            self.accent,
+            blue,
+            self.green,
+            self.warning,
+        ]
+        .map(|it| Hsla {
+            s: it.s.min(MOST_SATURATION),
+            l: brightness,
+            a: strength,
+            ..it
+        })
     }
 
     /// The colour that this theme gives a frame, if it changes it.
@@ -625,6 +689,39 @@ mod test_theme {
             };
             assert_eq!(look.panel.l < 0.5, look.dark, "{theme:?}");
             assert_eq!(look.text.l > 0.5, look.dark, "{theme:?}");
+        }
+    }
+
+    /// The contrast of two solid colours, as WCAG counts it.
+    fn contrast(one: Hsla, other: Hsla) -> f32 {
+        let light = |color: Hsla| {
+            let color = color.to_rgb();
+            let [red, green, blue] = [color.r, color.g, color.b].map(|it| {
+                if it <= 0.04045 {
+                    it / 12.92
+                } else {
+                    ((it + 0.055) / 1.055).powf(2.4)
+                }
+            });
+            0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05
+        };
+        let (one, other) = (light(one), light(other));
+        one.max(other) / one.min(other)
+    }
+
+    #[test]
+    fn text_can_be_read_on_every_gradient() {
+        for theme in Theme::ALL {
+            let Some(look) = Look::fixed(&theme) else {
+                continue;
+            };
+            for corner in look.patches() {
+                let behind = look.window.blend(corner);
+                for text in [look.title, look.text, look.quiet_text] {
+                    let contrast = contrast(text, behind);
+                    assert!(contrast >= 3.2, "{theme:?}: {contrast}");
+                }
+            }
         }
     }
 
