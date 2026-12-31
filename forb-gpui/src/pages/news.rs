@@ -18,13 +18,14 @@ use crate::{
     widgets,
 };
 
+/// The two parts of the page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Part {
     News,
     Versions,
 }
 
-/// Articles from Mojang, and what's new in each version of Minecraft.
+/// Articles from Mojang, and the release notes of each version of Minecraft.
 pub(crate) struct NewsPage {
     store: Entity<Store>,
     part: Part,
@@ -33,6 +34,7 @@ pub(crate) struct NewsPage {
     only_releases: bool,
     /// The version whose notes are shown.
     open: Option<ReleaseNotes>,
+    /// The text of `open`, or `None` while it loads.
     text: Option<ForbResult<PageText>>,
     _reading: Task<()>,
 }
@@ -175,24 +177,6 @@ impl NewsPage {
                     .children(ago.map(|it| widgets::note(it, cx)))
             })
             .collect();
-        let text = match (&self.open, &self.text) {
-            (None, _) => widgets::note(texts(cx).news.choose_version, cx).into_any_element(),
-            (Some(_), None) => Spinner::new().into_any_element(),
-            (Some(notes), Some(Ok(text))) => div()
-                .flex()
-                .flex_col()
-                .gap(px(14.))
-                .child(widgets::heading(20., notes.title.clone()))
-                .child(website_text(format!("notes-{}", notes.version_id), text))
-                .into_any_element(),
-            (Some(notes), Some(Err(error))) => {
-                let notes = notes.clone();
-                let again = cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.read(notes.clone(), cx);
-                });
-                widgets::failed(texts(cx).error(error), again, cx).into_any_element()
-            }
-        };
         div()
             .flex_1()
             .min_h_0()
@@ -216,8 +200,30 @@ impl NewsPage {
                     .h_full()
                     .overflow_y_scroll()
                     .pb(px(28.))
-                    .child(text),
+                    .child(self.open_notes(cx)),
             )
+    }
+
+    /// The text of the open notes, or what the player has to do or wait for instead.
+    fn open_notes(&self, cx: &mut Context<Self>) -> AnyElement {
+        match (&self.open, &self.text) {
+            (None, _) => widgets::note(texts(cx).news.choose_version, cx).into_any_element(),
+            (Some(_), None) => Spinner::new().into_any_element(),
+            (Some(notes), Some(Ok(text))) => div()
+                .flex()
+                .flex_col()
+                .gap(px(14.))
+                .child(widgets::heading(20., notes.title.clone()))
+                .child(website_text(format!("notes-{}", notes.version_id), text))
+                .into_any_element(),
+            (Some(notes), Some(Err(error))) => {
+                let notes = notes.clone();
+                let again = cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.read(notes.clone(), cx);
+                });
+                widgets::failed(texts(cx).error(error), again, cx).into_any_element()
+            }
+        }
     }
 }
 

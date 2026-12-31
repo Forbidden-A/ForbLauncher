@@ -29,7 +29,7 @@ use crate::{
 const DEBUG_PORT: u16 = 5005;
 
 impl InstancePage {
-    /// Everything that isn't needed every day.
+    /// The button that opens the menu of the instance.
     pub(super) fn menu(&self, instance: &Instance, cx: &App) -> impl IntoElement + use<> {
         let id = instance.id.clone();
         let more = texts(cx).common.more;
@@ -52,9 +52,8 @@ pub(crate) fn instance_menu(
         return menu;
     };
     let folders = store.instances.groups();
-    let is_modpack = instance.is_modpack;
-    let has_others = !store.importing.importable.is_empty();
-    let (folder, server, shortcut) = (id.clone(), id.clone(), id.clone());
+    let has_other_launchers = !store.importing.importable.is_empty();
+
     if let Some(previous) = instance.previous_pack {
         let name = match previous {
             PreviousPack::Older => texts.instance.undo_pack,
@@ -62,24 +61,17 @@ pub(crate) fn instance_menu(
         };
         menu = menu.item(ui::asking_item(name, id, ask_to_undo_pack));
     }
-    let (grouped, used, deleted) = (id.clone(), id.clone(), id.clone());
-    let group = instance.group.clone();
-    menu = menu.item(ui::asking_item(
-        texts.common.change_version,
-        id,
-        version_dialog::show,
-    ));
-    if is_modpack {
-        menu = menu.item(ui::asking_item(
-            texts.instance.pack_version,
-            id,
-            change_pack,
-        ));
+    let change_version = texts.common.change_version;
+    menu = menu.item(ui::asking_item(change_version, id, version_dialog::show));
+    if instance.is_modpack {
+        let pack_version = texts.instance.pack_version;
+        menu = menu.item(ui::asking_item(pack_version, id, change_pack));
     }
-    // Without another launcher, there's nothing to import from.
-    if has_others {
+    if has_other_launchers {
         menu = menu.item(ui::asking_item(texts.instance.reimport, id, reimport::show));
     }
+
+    let (grouped, group) = (id.clone(), instance.group.clone());
     menu.submenu(
         texts.common.window_look,
         window,
@@ -101,39 +93,44 @@ pub(crate) fn instance_menu(
         export_dialog::show,
     ))
     .item(ui::asking_item(texts.instance.save_kit, id, ask_for_kit))
-    .item(ui::item(texts.instance.use_options, move |_, cx| {
-        use_options(&used, cx);
-    }))
-    .item(ui::store_item(
-        texts.instance.make_shortcut,
-        move |store, cx| {
-            let id = shortcut.clone();
-            store.run_command_then(
-                cx,
-                move |forb| async move { forb.make_shortcut(&id).await },
-                |_, path, cx| cx.reveal_path(&path),
-            );
-        },
+    .item(ui::asking_item(
+        texts.instance.use_options,
+        id,
+        |id, _, cx| use_options(id, cx),
     ))
-    .item(ui::store_item(
+    .item(ui::asking_item(
+        texts.instance.make_shortcut,
+        id,
+        |id, _, cx| make_shortcut(id, cx),
+    ))
+    .item(ui::asking_item(
         texts.instance.open_server,
-        move |store, cx| {
-            store.open(Page::Server(server.clone()), cx);
+        id,
+        |id, _, cx| {
+            Store::global(cx).update(cx, |store, cx| store.open(Page::Server(id.clone()), cx));
         },
     ))
     .separator()
-    .item(ui::store_item(
+    .item(ui::asking_item(
         texts.common.open_folder,
-        move |store, cx| {
-            store.show_folder(&folder, cx);
+        id,
+        |id, _, cx| {
+            Store::global(cx).update(cx, |store, cx| store.show_folder(id, cx));
         },
     ))
-    .item(
-        ui::item(texts.common.move_to_trash, move |window, cx| {
-            ask_to_delete(&deleted, window, cx);
-        })
-        .danger(),
-    )
+    .item(ui::asking_item(texts.common.move_to_trash, id, ask_to_delete).danger())
+}
+
+/// Makes a file that starts the instance, and shows where it is.
+fn make_shortcut(id: &InstanceId, cx: &mut App) {
+    let id = id.clone();
+    Store::global(cx).update(cx, |store, cx| {
+        store.run_command_then(
+            cx,
+            move |forb| async move { forb.make_shortcut(&id).await },
+            |_, path, cx| cx.reveal_path(&path),
+        );
+    });
 }
 
 /// The frame, the flower and the picture of an instance's window.
@@ -144,38 +141,13 @@ fn window_menu(
     cx: &mut Context<PopupMenu>,
 ) -> PopupMenu {
     let texts = texts(cx);
-    let (id, frame, flower) = (instance.id.clone(), instance.frame, instance.flower);
+    let (id, frame) = (instance.id.clone(), instance.frame);
     let menu = menu.submenu(texts.common.frame, window, cx, move |menu, _, cx| {
-        let look = look(cx);
-        Frame::ALL.into_iter().fold(menu, |menu, choice| {
-            let id = id.clone();
-            let color = look.frame(choice);
-            let item =
-                color_item(texts.frame_color(choice), color.into(), None).checked(choice == frame);
-            menu.item(item.on_click(move |_, _, cx| {
-                let id = id.clone();
-                ui::run_command(
-                    cx,
-                    move |forb| async move { forb.set_frame(&id, choice).await },
-                );
-            }))
-        })
+        frame_menu(menu, &id, frame, cx)
     });
-    let id = instance.id.clone();
-    let menu = menu.submenu(texts.common.flower, window, cx, move |menu, _, _| {
-        Flower::ALL.into_iter().fold(menu, |menu, choice| {
-            let id = id.clone();
-            let [petals, others] = choice.petals().map(rgb);
-            let item = color_item(texts.flower_color(choice), petals, Some(others));
-            let item = item.checked(choice == flower);
-            menu.item(item.on_click(move |_, _, cx| {
-                let id = id.clone();
-                ui::run_command(
-                    cx,
-                    move |forb| async move { forb.set_flower(&id, choice).await },
-                );
-            }))
-        })
+    let (id, flower) = (instance.id.clone(), instance.flower);
+    let menu = menu.submenu(texts.common.flower, window, cx, move |menu, _, cx| {
+        flower_menu(menu, &id, flower, cx)
     });
     let id = instance.id.clone();
     let show = move |scenery: Scenery| {
@@ -219,6 +191,41 @@ fn window_menu(
     )
 }
 
+/// The colours for the frame, where `current` is the one it has.
+fn frame_menu(menu: PopupMenu, id: &InstanceId, current: Frame, cx: &App) -> PopupMenu {
+    let (texts, look) = (texts(cx), look(cx));
+    Frame::ALL.into_iter().fold(menu, |menu, frame| {
+        let color = look.frame(frame).into();
+        let id = id.clone();
+        let item = color_item(texts.frame_color(frame), color, None).on_click(move |_, _, cx| {
+            let id = id.clone();
+            ui::run_command(
+                cx,
+                move |forb| async move { forb.set_frame(&id, frame).await },
+            );
+        });
+        menu.item(item.checked(frame == current))
+    })
+}
+
+/// The kinds of flowers, where `current` is the one the instance has.
+fn flower_menu(menu: PopupMenu, id: &InstanceId, current: Flower, cx: &App) -> PopupMenu {
+    let texts = texts(cx);
+    Flower::ALL.into_iter().fold(menu, |menu, flower| {
+        let [petals, others] = flower.petals().map(rgb);
+        let id = id.clone();
+        let name = texts.flower_color(flower);
+        let item = color_item(name, petals, Some(others)).on_click(move |_, _, cx| {
+            let id = id.clone();
+            ui::run_command(
+                cx,
+                move |forb| async move { forb.set_flower(&id, flower).await },
+            );
+        });
+        menu.item(item.checked(flower == current))
+    })
+}
+
 /// Lets the player click the screenshot that's in the instance's window from now on.
 fn choose_screenshot(id: &InstanceId, window: &mut Window, cx: &mut App) {
     let store = Store::global(cx);
@@ -247,7 +254,7 @@ fn color_item(name: &'static str, color: Rgba, other: Option<Rgba>) -> PopupMenu
     .accessibility_label(name)
 }
 
-/// Other ways to start the game.
+/// The button next to Play with other ways to start the game.
 pub(super) fn play_menu(
     instance: &Instance,
     store: &Store,
@@ -356,14 +363,14 @@ pub(super) fn beside_menu(
 ) -> PopupMenu {
     let texts = texts(cx);
     let store = Store::global(cx).read(cx);
-    let own_account = store.instances.get(id).and_then(|it| it.account.clone());
-    let own = store
+    let chosen = store.instances.get(id).and_then(|it| it.account.clone());
+    let own_player = store
         .accounts
-        .choose(own_account.as_ref())
+        .choose(chosen.as_ref())
         .map(|it| it.id.clone());
     let others = store.accounts.accounts.iter();
     let others: Vec<_> = others
-        .filter(|it| Some(&it.id) != own.as_ref())
+        .filter(|it| Some(&it.id) != own_player.as_ref())
         .map(|account| {
             (
                 account.clone(),
@@ -426,7 +433,7 @@ fn choose_icon(id: InstanceId, cx: &mut App) {
     });
 }
 
-/// Lets the player choose another version of the modpack, or says that there's none.
+/// Lets the player choose another version of the modpack, or says that the instance isn't one.
 fn change_pack(id: &InstanceId, window: &mut Window, cx: &mut App) {
     let changed = id.clone();
     ui::with_content(id, window, cx, move |content, window, cx| {

@@ -15,6 +15,7 @@ use crate::{
 
 /// How many bytes are a megabyte.
 const MB: u64 = 1024 * 1024;
+/// How high the graph is, except in an enlarged panel.
 const CHART: Pixels = px(96.);
 /// How big the dot of a pause is.
 const DOT: Pixels = px(7.);
@@ -25,6 +26,7 @@ pub(crate) struct SessionView {
     id: InstanceId,
     /// The last game, once it was read.
     last: Option<Session>,
+    /// `Store::file_changes` when this was read last.
     file_changes: Option<u64>,
     space: Space,
     _reading: Task<()>,
@@ -32,7 +34,7 @@ pub(crate) struct SessionView {
 }
 
 impl SessionView {
-    /// Creates the panel and reads the last game.
+    /// Creates the panel and reads how the last game ran.
     pub(crate) fn new(store: &Entity<Store>, id: InstanceId, cx: &mut Context<Self>) -> Self {
         let changed = cx.observe(store, |this, _, cx| {
             this.read(cx);
@@ -59,7 +61,7 @@ impl SessionView {
         }
     }
 
-    /// Reads the last session again once a game ended.
+    /// Reads the last session again if files changed, e.g., after a game.
     fn read(&mut self, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
         let changes = store.file_changes;
@@ -159,7 +161,7 @@ fn labelled_graph(session: &Session, height: Pixels, cx: &App) -> Div {
         .child(below)
 }
 
-/// What the upper edge of the graph stands for.
+/// The highest use of the processor, which is the upper edge of the graph.
 fn most_cpu(session: &Session) -> f32 {
     session.samples.iter().map(|it| it.cpu).fold(0.2, f32::max)
 }
@@ -167,7 +169,7 @@ fn most_cpu(session: &Session) -> f32 {
 /// The processor over time, with a dot for every pause.
 fn graph(session: &Session, height: Pixels, cx: &App) -> impl IntoElement + use<> {
     let look = look(cx);
-    let (line, area, bad) = (look.accent, look.card.opacity(0.7), look.coral);
+    let (line_color, area_color, dot_color) = (look.accent, look.card.opacity(0.7), look.coral);
     let most = most_cpu(session);
     let values: Vec<_> = session.samples.iter().map(|it| it.cpu / most).collect();
     let last_sample_at = match session.samples.len() {
@@ -180,7 +182,7 @@ fn graph(session: &Session, height: Pixels, cx: &App) -> impl IntoElement + use<
     canvas(
         |_, _, _| {},
         move |bounds, (), window, _| {
-            window.paint_quad(fill(bounds, area));
+            window.paint_quad(fill(bounds, area_color));
             let place = |share: f32, value: f32| {
                 let x = bounds.size.width * share;
                 // The dots of pauses need some space at the top.
@@ -200,14 +202,14 @@ fn graph(session: &Session, height: Pixels, cx: &App) -> impl IntoElement + use<
             if values.len() > 1
                 && let Ok(path) = path.build()
             {
-                window.paint_path(path, line);
+                window.paint_path(path, line_color);
             }
             for share in &spikes {
                 let index = (share * last).round() as usize;
                 let value = values.get(index).copied().unwrap_or(0.);
                 let at = place(share.min(1.), value) - point(DOT / 2., DOT / 2.);
                 let dot = Bounds::new(at, size(DOT, DOT));
-                window.paint_quad(fill(dot, bad).corner_radii(DOT / 2.));
+                window.paint_quad(fill(dot, dot_color).corner_radii(DOT / 2.));
             }
         },
     )

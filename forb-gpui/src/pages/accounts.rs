@@ -20,7 +20,7 @@ use crate::{
     widgets,
 };
 
-/// The players who can play.
+/// The accounts that can play, and the name for playing offline.
 pub(crate) struct AccountsPage {
     store: Entity<Store>,
     offline_name: Entity<InputState>,
@@ -177,7 +177,7 @@ fn account_row(index: usize, account: &Account, store: &Store, cx: &App) -> impl
         .child(sign_out)
 }
 
-/// What the player has to do next.
+/// What the player has to do next to sign in, or that Forb is working on it.
 fn sign_in(step: &SignInStep, cx: &App) -> impl IntoElement {
     let texts = texts(cx);
     let cancel = Button::new("cancel-sign-in")

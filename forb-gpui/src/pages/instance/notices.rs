@@ -25,7 +25,7 @@ impl InstancePage {
     pub(super) fn notices(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let beside = self.beside_notices(cx);
         let notices = [
-            self.notice(cx).map(IntoElement::into_any_element),
+            self.start_notice(cx).map(IntoElement::into_any_element),
             self.crash_notice(cx).map(IntoElement::into_any_element),
             self.search_notice(cx).map(IntoElement::into_any_element),
             self.blocked_notice(cx).map(IntoElement::into_any_element),
@@ -39,7 +39,7 @@ impl InstancePage {
     }
 
     /// Why the game crashed, as far as Forb can tell, and what could help.
-    pub(super) fn crash_notice(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+    fn crash_notice(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let texts = texts(cx);
         let store = self.store.read(cx);
         let ended = store.failed(&self.id)?;
@@ -191,12 +191,12 @@ impl InstancePage {
     }
 
     /// How far the search for a bad mod is.
-    pub(super) fn search_notice(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+    fn search_notice(&self, cx: &App) -> Option<impl IntoElement + use<>> {
         bad_mod::search_notice(self.store.read(cx).instances.get(&self.id)?, cx)
     }
 
     /// Why the last game didn't start.
-    pub(super) fn notice(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+    fn start_notice(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let texts = texts(cx);
         let ended = self.store.read(cx).ended(&self.id)?;
         let error = ended.as_ref().err()?;
@@ -226,36 +226,9 @@ impl InstancePage {
                 .on_click(on_store(Store::go_to_sign_in))
         });
         let malware = match error {
-            ForbError::Malware { file, report, .. } => Some((file.clone(), report.clone())),
+            ForbError::Malware { file, report, .. } => Some(self.malware_buttons(file, report, cx)),
             _ => None,
         };
-        let malware = malware.map(|(file, report)| {
-            let id = self.id.clone();
-            let read = Button::new("read-report")
-                .small()
-                .label(texts.instance.read_report)
-                .on_click(move |_, _, cx| cx.open_url(&report));
-            let remove = Button::new("remove-malware")
-                .small()
-                .label(texts.common.move_to_trash)
-                .on_click(move |_, window, cx| {
-                    let (id, path) = (id.clone(), format!("mods/{file}"));
-                    let work = move |_: &mut Window, cx: &mut App| {
-                        let path = path.clone();
-                        Store::global(cx).update(cx, |store, cx| {
-                            store.run_fix(&id, cx, |forb, id| async move {
-                                forb.remove_file(&id, &path).await
-                            });
-                        });
-                    };
-                    ui::ask_to_trash(slice::from_ref(&file), work, window, cx);
-                });
-            widgets::row(cx)
-                .flex_none()
-                .gap(px(8.))
-                .child(read)
-                .child(remove)
-        });
 
         Some(
             widgets::notice(look(cx).coral.opacity(0.14))
@@ -269,8 +242,39 @@ impl InstancePage {
         )
     }
 
+    /// The buttons for a mod that contains malware, which open the report or remove the mod.
+    fn malware_buttons(&self, file: &str, report: &str, cx: &App) -> Div {
+        let texts = texts(cx);
+        let (file, report) = (file.to_owned(), report.to_owned());
+        let id = self.id.clone();
+        let read = Button::new("read-report")
+            .small()
+            .label(texts.instance.read_report)
+            .on_click(move |_, _, cx| cx.open_url(&report));
+        let remove = Button::new("remove-malware")
+            .small()
+            .label(texts.common.move_to_trash)
+            .on_click(move |_, window, cx| {
+                let (id, path) = (id.clone(), format!("mods/{file}"));
+                let work = move |_: &mut Window, cx: &mut App| {
+                    let path = path.clone();
+                    Store::global(cx).update(cx, |store, cx| {
+                        store.run_fix(&id, cx, |forb, id| async move {
+                            forb.remove_file(&id, &path).await
+                        });
+                    });
+                };
+                ui::ask_to_trash(slice::from_ref(&file), work, window, cx);
+            });
+        widgets::row(cx)
+            .flex_none()
+            .gap(px(8.))
+            .child(read)
+            .child(remove)
+    }
+
     /// Asks about the first thing that the sandbox blocked and nobody decided about.
-    pub(super) fn blocked_notice(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+    fn blocked_notice(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let texts = texts(cx);
         let blocked = self.blocked.iter().find(|it| !it.dismissed)?;
         let running = self.store.read(cx).play_state(&self.id) == PlayState::Running;

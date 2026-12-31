@@ -19,7 +19,9 @@ use crate::{
 
 /// How many days the chart shows.
 pub(super) const DAYS: usize = 30;
+/// How high the chart is.
 const CHART_HEIGHT: f32 = 130.;
+/// The least time that a bar of full height stands for.
 const LEAST_SCALE: Duration = Duration::from_mins(10);
 
 /// How long every instance was played.

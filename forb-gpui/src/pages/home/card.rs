@@ -20,18 +20,19 @@ use crate::{
     widgets::{self, Chunk, FrameLook},
 };
 
-pub(super) const CARD: Size<Pixels> = size(px(228.), px(306.));
+/// How big a card is.
+pub(in crate::pages) const CARD: Size<Pixels> = size(px(228.), px(306.));
 /// The name and the facts below the picture.
 const BOTTOM: Pixels = px(78.);
 /// Where the picture is in the card, and how big it is.
-const PICTURE: Bounds<Pixels> = Bounds {
+pub(in crate::pages) const PICTURE: Bounds<Pixels> = Bounds {
     origin: point(px(10.), px(10.)),
     size: size(px(208.), px(204.)),
 };
-/// The flower box is a little wider than the picture.
-const FLOWERS: (f32, f32) = (212., 72.);
+/// How big the flower box is, which is a little wider than the picture.
+pub(in crate::pages) const FLOWERS: (f32, f32) = (212., 72.);
 
-/// `is_last` says that it was played last and has the main button.
+/// An instance as a window, where the one that was played last (`is_last`) has the main button.
 pub(super) fn card(
     index: usize,
     instance: &Instance,

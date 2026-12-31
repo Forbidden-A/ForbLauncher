@@ -24,8 +24,11 @@ use crate::{
 pub(super) const PLACES: usize = 5;
 /// How many instances with updates have a row.
 const SHOWN_UPDATES: usize = 3;
+/// How high the chart of the last days is.
 const CHART: f32 = 60.;
+/// How wide and high the picture of a row is.
 const PICTURE: Pixels = px(38.);
+/// How many pixels the picture of a world or server has.
 const PICTURE_SIZE: (u32, u32) = (96, 96);
 
 /// The picture of a world or server, blocking.
@@ -157,7 +160,7 @@ impl HomePage {
     }
 }
 
-/// How many files of which instances have a newer version, or `None` without any.
+/// The instances with updates and how many each has, or `None` without any.
 fn updates(store: &Store, cx: &App) -> Option<Div> {
     let texts = texts(cx);
     let found: Vec<_> = store
@@ -208,7 +211,7 @@ fn updates(store: &Store, cx: &App) -> Option<Div> {
     )
 }
 
-/// How much the player played lately, once there's something to see.
+/// The chart of the time played lately, once there's something to see.
 fn last_days(store: &Store, cx: &App) -> Option<Div> {
     let days = store.forb.playtime_by_day(DAYS);
     let has_days = days.iter().any(|it| widgets::worth_time(it.1).is_some());

@@ -42,12 +42,12 @@ pub(crate) struct InstancePage {
     large: Option<Large>,
     /// What filled the tab before the browser.
     before: Option<Large>,
-    /// Made on the first look.
+    /// What's in each panel, made on the first look.
     views: HashMap<Panel, PanelView>,
     browser: Option<Entity<Browser>>,
     presets: Vec<Preset>,
     form: Option<Form>,
-    /// Those of the settings.
+    /// The sections of the settings.
     sections: Sections,
     /// What the sandbox blocked when the store changed last.
     blocked: Vec<Blocked>,
@@ -127,7 +127,7 @@ impl InstancePage {
         cx.notify();
     }
 
-    /// Goes back to the small panels, or from the browser to what was there before, and says whether that changed anything.
+    /// Closes what fills the tab, returning false if nothing did.
     pub(crate) fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let was_large = self.large.is_some();
         if was_large {

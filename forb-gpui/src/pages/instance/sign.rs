@@ -27,26 +27,29 @@ use crate::{
 
 /// How high the part of the window is that shows.
 const SHOWN: Pixels = px(340.);
-/// With the flower box, which hangs over the lower edge.
+/// How high it is with the flower box, which hangs over the lower edge.
 const HEIGHT: Pixels = px(350.);
 /// The frame around the picture.
 const FRAME: Pixels = px(10.);
+/// How high the picture is, whose lower part is hidden.
 const PICTURE_HEIGHT: Pixels = px(362.);
+/// How high the flower box is.
 const FLOWERS_HEIGHT: f32 = 86.;
 /// How wide the window is that has all of its flowers.
 const FULL_WIDTH: f32 = 1244.;
-/// Wide enough for the buttons in German.
+/// How wide the sign is, enough for the buttons in German.
 const SIGN: Pixels = px(524.);
+/// How high the sign is.
 const SIGN_HEIGHT: Pixels = px(204.);
-/// How much of that are texts.
+/// How much of the sign's height are texts.
 const SIGN_TEXTS: Pixels = px(80.);
-/// Where the sign is.
+/// How far the sign is from the edges of the window.
 const SIGN_FROM: Pixels = px(30.);
-/// Longer names get smaller letters.
+/// How many letters a name can have before they get smaller.
 const LONG_NAME: usize = 16;
 
 impl InstancePage {
-    /// `over` is shown on the free part of the glass.
+    /// The wide window, with `over` on the free part of its glass.
     pub(super) fn window(
         &mut self,
         instance: &Instance,
@@ -227,7 +230,9 @@ fn play(
     store: &Store,
     cx: &App,
 ) -> impl IntoElement + use<> {
+    /// How high the button is with the edge below it.
     const HIGH: Pixels = px(58.);
+    /// How high that edge is.
     const EDGE: Pixels = px(7.);
     let (icon, name) = widgets::play_action(state, cx);
     let chunk = Chunk::accent(cx);
@@ -274,7 +279,7 @@ fn play(
         .children(other)
 }
 
-/// What else can be done next to Stop.
+/// The button next to Stop with what else can be done.
 fn running_menu(
     id: &InstanceId,
     chunk: Chunk,

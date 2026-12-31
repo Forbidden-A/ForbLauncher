@@ -14,7 +14,7 @@ use gpui_kit::{
 use super::InstancePage;
 use crate::{settings_form::SettingsForm, texts::texts, ui, widgets};
 
-/// What the settings section needs, read each time it's opened.
+/// The fields of the settings, made again each time the settings are opened.
 pub(super) struct Form {
     name: Entity<InputState>,
     notes: Entity<TextareaState>,
@@ -59,7 +59,7 @@ impl InstancePage {
         let (name, version_id) = (instance.name.clone(), instance.version_id.clone());
         let global = store.settings.game.clone();
         let name = ui::line(name, "", window, cx);
-        let named = cx.subscribe_in(&name, window, |this, field, event, window, cx| {
+        let name_changes = cx.subscribe_in(&name, window, |this, field, event, window, cx| {
             if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
                 this.save_name(cx);
                 let instance = this.store.read(cx).instances.get(&this.id);
@@ -77,14 +77,14 @@ impl InstancePage {
                 .placeholder(texts(cx).instance.notes_hint)
                 .default_value(notes)
         });
-        let noted = cx.subscribe(&notes, |this, notes, event, cx| {
+        let note_changes = cx.subscribe(&notes, |this, notes, event, cx| {
             if matches!(event, InputEvent::Change) {
                 let text = notes.read(cx).value().to_string();
                 this.store
                     .update(cx, |store, cx| store.save_notes_soon(&this.id, text, cx));
             }
         });
-        let changed = cx.subscribe(&settings, |this, _, settings: &GameSettings, cx| {
+        let setting_changes = cx.subscribe(&settings, |this, _, settings: &GameSettings, cx| {
             let settings = settings.clone();
             this.store.update(cx, |store, cx| {
                 store.change_instance_settings(&this.id, settings, cx);
@@ -94,7 +94,7 @@ impl InstancePage {
             name,
             notes,
             settings,
-            _subscriptions: [changed, noted, named],
+            _subscriptions: [setting_changes, note_changes, name_changes],
         });
         cx.notify();
     }
@@ -144,7 +144,7 @@ impl InstancePage {
             .child(div().flex_1().min_w_0().child(page))
     }
 
-    /// Who plays, what counts and what's shared.
+    /// The settings for the account, the playtime, the updates and the preset.
     fn organisation(&self, cx: &mut Context<Self>) -> Div {
         let Some(instance) = self.store.read(cx).instances.get(&self.id) else {
             return div();
@@ -156,7 +156,7 @@ impl InstancePage {
             .children(self.preset(instance, cx))
     }
 
-    /// Changes something about the instance in core, with what the player chose.
+    /// Makes the action of a setting, where `work` gives what the player chose to core.
     fn change<T: 'static, F>(
         &self,
         work: impl Fn(Forb, InstanceId, T) -> F + Clone + 'static,

@@ -362,7 +362,7 @@ impl InstancePage {
             })
     }
 
-    /// The enlarged session hides the instance's own button.
+    /// The button that stops the game, for the enlarged session that hides the one on the sign.
     fn stop_button(&self, panel: Panel, space: Space, cx: &App) -> Option<Button> {
         let store = self.store.read(cx);
         let can_stop = store.play_state(&self.id) == PlayState::Running;
@@ -374,7 +374,7 @@ impl InstancePage {
         })
     }
 
-    /// Opens the browser, or takes files.
+    /// The button that adds something to the panel, if the player can do that.
     fn add_button(&self, panel: Panel, space: Space, cx: &mut Context<Self>) -> Option<AnyElement> {
         let texts = texts(cx);
         let kind = match panel {
@@ -463,7 +463,7 @@ fn add(panel: Panel, name: &'static str, space: Space, texts: &Texts) -> Button 
         .accessibility_label(name)
 }
 
-/// A panel in the menu, which says if it's shown now or only changes places.
+/// A panel in the menu, with a check if it's shown now and a note if it only swaps places.
 fn menu_line(
     panel: Panel,
     is_running: bool,

@@ -18,39 +18,28 @@ use crate::{
 /// The updates of every instance with mods.
 pub(crate) fn all_updates(store: &Store, cx: &App) -> impl IntoElement {
     let texts = texts(cx);
-    let modded: Vec<_> = store
-        .instances
-        .instances
-        .iter()
-        .filter(|it| it.loader.is_some())
-        .collect();
-    let is_searching = modded.iter().any(|instance| {
+    let instances: Vec<_> = modded(store).collect();
+    let is_searching = instances.iter().any(|instance| {
         store
             .installing
             .updates
             .get(&instance.id)
             .is_some_and(ModUpdates::searching)
     });
-    let count = |it: &&&Instance| {
+    let has_updates = |it: &&&Instance| {
         let found = store.found_updates(&it.id);
         found.is_some_and(|it| !it.updates.is_empty())
     };
-    let outdated = modded.iter().filter(count).count();
-    let empty = modded
+    let outdated = instances.iter().filter(has_updates).count();
+    let empty = instances
         .is_empty()
         .then(|| widgets::quiet(texts.files.no_modded, cx));
     let search = Button::new("search-everywhere")
         .label(texts.files.search_updates)
         .loading(is_searching)
         .on_click(on_store(|store, cx| {
-            let modded: Vec<_> = store
-                .instances
-                .instances
-                .iter()
-                .filter(|it| it.loader.is_some())
-                .map(|it| it.id.clone())
-                .collect();
-            for id in modded {
+            let ids: Vec<_> = modded(store).map(|it| it.id.clone()).collect();
+            for id in ids {
                 store.search_updates(&id, SearchedBy::Player, cx);
             }
         }));
@@ -58,9 +47,7 @@ pub(crate) fn all_updates(store: &Store, cx: &App) -> impl IntoElement {
         let button = Button::new("update-everywhere")
             .label(texts.files.update_everywhere)
             .on_click(on_store(|store, cx| {
-                let instances = store.instances.instances.iter();
-                let found: Vec<_> = instances
-                    .filter(|it| it.loader.is_some())
+                let found: Vec<_> = modded(store)
                     .filter_map(|instance| {
                         let updates = store.found_updates(&instance.id)?.updates.clone();
                         (!updates.is_empty()).then(|| (instance.id.clone(), updates))
@@ -72,7 +59,7 @@ pub(crate) fn all_updates(store: &Store, cx: &App) -> impl IntoElement {
             }));
         widgets::main_button(button, cx)
     });
-    let rows = modded
+    let rows = instances
         .iter()
         .enumerate()
         .map(|(index, instance)| row(index, instance, store, cx));
@@ -87,6 +74,12 @@ pub(crate) fn all_updates(store: &Store, cx: &App) -> impl IntoElement {
         widgets::narrow(px(760.), body, cx),
         cx,
     )
+}
+
+/// The instances with a mod loader, as only those have mods to update.
+fn modded(store: &Store) -> impl Iterator<Item = &Instance> {
+    let instances = store.instances.instances.iter();
+    instances.filter(|it| it.loader.is_some())
 }
 
 /// One instance, with how many updates it has.

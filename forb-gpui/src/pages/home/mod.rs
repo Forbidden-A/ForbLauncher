@@ -46,7 +46,8 @@ pub(crate) struct HomePage {
     places: Vec<LastPlace>,
     /// The pictures of worlds and servers, by their place in `places`.
     pictures: HashMap<usize, Arc<RenderImage>>,
-    /// `Store::file_changes` and the running games when the places were read last.
+    /// `Store::file_changes` and how many instances and running games there were when the places
+    /// were read last.
     read_at: Option<(u64, usize, usize)>,
     _reading: Task<()>,
     _subscriptions: [Subscription; 2],
@@ -171,7 +172,7 @@ impl HomePage {
         header.flex_col().child(first).child(tools)
     }
 
-    /// One for every folder, if there's any.
+    /// The buttons that choose a folder, or none without any folder.
     fn chips(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let store = self.store.read(cx);
         let folders = store.instances.groups();
@@ -187,7 +188,7 @@ impl HomePage {
             .collect()
     }
 
-    /// The button that shows only one folder.
+    /// The button that shows the instances of one folder, or of all of them.
     fn chip(
         &self,
         index: usize,
@@ -200,7 +201,7 @@ impl HomePage {
         let name = folder
             .clone()
             .unwrap_or_else(|| texts(cx).home.show_all.into());
-        let shown = folder.clone();
+        let clicked = folder.clone();
         let chip = Button::new(("folder", index))
             .h(px(34.))
             .px(px(13.))
@@ -216,7 +217,7 @@ impl HomePage {
                     .child(count.to_string()),
             )
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.folder.clone_from(&shown);
+                this.folder.clone_from(&clicked);
                 cx.notify();
             }));
         let Some(folder) = folder else {
@@ -365,7 +366,7 @@ fn broken(index: usize, broken: &BrokenInstance, cx: &App) -> Div {
         .child(show)
 }
 
-/// The start, before there's any instance.
+/// What Home shows before there's any instance.
 fn empty(store: &Store, cx: &App) -> impl IntoElement + use<> {
     let texts = texts(cx);
     let new = Button::new("first-instance")
