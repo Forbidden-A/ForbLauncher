@@ -57,7 +57,8 @@ mod worlds;
 /// A mod in an instance.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mod {
-    /// The name of its file while it's switched on, which no other mod has.
+    /// The name of its file while it's switched on, which a copy that's switched off
+    /// can share.
     pub file: String,
     /// What its makers call it, or the file's name if they don't say.
     pub name: String,
