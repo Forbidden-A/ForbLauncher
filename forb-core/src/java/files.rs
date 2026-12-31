@@ -9,7 +9,7 @@ use std::{
 use crate::{
     ForbError, ForbResult,
     dir::inside,
-    download::{Hash, RemoteFile},
+    download::RemoteFile,
     if_there::IfThere,
     mojang::models::{JavaFile, JavaFiles},
     write::create_link,
@@ -51,11 +51,10 @@ impl RuntimeFiles {
                     if executable {
                         on_disk.executables.push(path.clone());
                     }
-                    downloads.push(RemoteFile {
-                        expected_hash: Some(Hash::sha1(forms.raw.sha1)),
-                        expected_size: Some(forms.raw.size),
-                        ..RemoteFile::new(relative, forms.raw.url, path)
-                    });
+                    downloads.push(
+                        RemoteFile::new(relative, forms.raw.url, path)
+                            .with_sha1(forms.raw.sha1, Some(forms.raw.size)),
+                    );
                 }
                 JavaFile::Link { target } => {
                     ensure_link_stays_inside(&relative, &target)?;

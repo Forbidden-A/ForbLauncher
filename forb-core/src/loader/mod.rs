@@ -3,7 +3,7 @@
 use std::{fmt, path::PathBuf};
 
 use crate::{
-    Forb, ForbError, ForbResult, Hash,
+    Forb, ForbError, ForbResult,
     dir::{ensure_is_relative, file_name},
     download::RemoteFile,
     loader::{fabric::FabricVersionsItem, maven::MavenId, neoforge::NeoForgeVersionsItem},
@@ -202,10 +202,8 @@ impl Forb {
     /// Downloads a mod loader's installer from `origin` into the cache as `name`.
     async fn download_installer(&self, name: &str, origin: &str) -> ForbResult<PathBuf> {
         let jar = self.inner.dir.loader_cache().join(name);
-        let file = RemoteFile {
-            expected_hash: Some(Hash::sha1(self.fetch_sha1(origin).await?)),
-            ..RemoteFile::new(name, origin, jar.clone())
-        };
+        let sha1 = self.fetch_sha1(origin).await?;
+        let file = RemoteFile::new(name, origin, jar.clone()).with_sha1(sha1, None);
         self.ensure(&file).await?;
         Ok(jar)
     }

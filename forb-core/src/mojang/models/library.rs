@@ -6,14 +6,14 @@ use serde::Deserialize;
 
 use super::{OsName, Platform, Rule, allowed};
 
-/// A Minecraft library entry.
+/// A library that a version lists, though not every system needs it.
 #[derive(Debug, Deserialize)]
 pub(crate) struct Library {
     /// Maven coordinate, e.g., "org.lwjgl:lwjgl:3.3.3".
     pub(crate) name: String,
     #[serde(default)]
     pub(crate) downloads: LibraryDownloads,
-    /// Rules on whether or not this library applies.
+    /// Which systems need it, where no rules mean all of them.
     #[serde(default)]
     pub(crate) rules: Vec<Rule>,
     /// Classifier of the natives jar per OS, only in old versions.
@@ -23,7 +23,7 @@ pub(crate) struct Library {
 }
 
 impl Library {
-    /// Whether or not `platform` needs this library.
+    /// Whether `platform` needs this library.
     pub(crate) fn applies(&self, platform: Platform) -> bool {
         allowed(&self.rules, platform, &[])
     }
@@ -39,14 +39,15 @@ pub(crate) struct LibraryDownloads {
     pub(crate) classifiers: HashMap<String, Artifact>,
 }
 
-/// A downloadable library jar with its hash and size.
+/// A library's jar with its hash and size.
 #[derive(Debug, Deserialize)]
 pub(crate) struct Artifact {
     /// Where to store the jar, relative to `libraries/`.
     pub(crate) path: String,
     pub(crate) sha1: String,
-    /// Size of the jar in bytes, if the mod loader says it.
+    /// Its size in bytes, which mod loaders don't always say.
     pub(crate) size: Option<u64>,
+    /// Its address, empty if a mod loader's installer makes it.
     pub(crate) url: String,
 }
 
@@ -62,7 +63,7 @@ pub(crate) struct Natives {
 }
 
 impl Natives {
-    /// The classifier for `platform`.
+    /// The classifier for `platform`, or `None` if the library has no natives there.
     pub(crate) fn on(&self, platform: Platform) -> Option<String> {
         let classifier = match platform.os {
             OsName::Osx => &self.osx,

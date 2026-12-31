@@ -275,7 +275,7 @@ impl Forb {
         let installer = self
             .apply_loader(&mut data, loader, version_id, platform)
             .await?;
-        new_macs::fit(&mut data, platform);
+        new_macs::replace_libraries(&mut data, platform);
 
         let index_file = data.asset_index.remote_file(dir);
         self.ensure(&index_file).await?;
@@ -289,7 +289,7 @@ impl Forb {
         let client_jar = [data.client_jar(dir)];
         let mut libraries = data.library_downloads(dir, platform)?;
         let natives = data.native_files(dir, platform)?;
-        libraries.extend(natives.iter().map(|(file, _)| file.clone()));
+        libraries.extend(natives.iter().map(|it| it.jar.clone()));
         if let Some(installer) = &installer {
             add_missing(&mut libraries, installer.library_files(dir)?);
         }
@@ -321,9 +321,9 @@ impl Forb {
             named_assets,
             natives: natives
                 .into_iter()
-                .map(|(file, skipped)| NativesJar {
-                    path: file.dest,
-                    skipped,
+                .map(|natives| NativesJar {
+                    path: natives.jar.dest,
+                    skipped: natives.skipped,
                 })
                 .collect(),
             log_config,

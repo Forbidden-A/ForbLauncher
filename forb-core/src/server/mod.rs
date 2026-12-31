@@ -22,7 +22,7 @@ use serde::Deserialize;
 use tracing::{info, warn};
 
 use crate::{
-    Forb, ForbError, ForbResult, Hash, Instance, InstanceId, Loader, LoaderKind,
+    Forb, ForbError, ForbResult, Instance, InstanceId, Loader, LoaderKind,
     content::{ModInfo, jars},
     dir::inside,
     download::{RemoteFile, sha1_of},
@@ -410,11 +410,8 @@ impl Forb {
             let version = self.version_json(version_id).await?;
             let missing = || ForbError::NoServer(version_id.into());
             let server = version.downloads.server.ok_or_else(missing)?;
-            let file = RemoteFile {
-                expected_hash: Some(Hash::sha1(&server.sha1)),
-                expected_size: Some(server.size),
-                ..RemoteFile::new("server.jar", server.url, to.join("server.jar"))
-            };
+            let file = RemoteFile::new("server.jar", server.url, to.join("server.jar"))
+                .with_sha1(server.sha1, Some(server.size));
             self.ensure(&file).await?;
             return Ok(jar("server.jar"));
         };

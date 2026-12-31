@@ -21,7 +21,7 @@ pub(crate) struct LatestVersions {
     pub(crate) snapshot_id: String,
 }
 
-/// Type of version, e.g., Snapshot.
+/// What kind of version something is, e.g., a snapshot.
 #[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum VersionKind {
@@ -50,12 +50,14 @@ impl fmt::Display for VersionKind {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct VersionEntry {
-    /// Name of this version's client, e.g., 26.1.2.
+    /// The version's name, e.g., "26.1.2".
     #[serde(rename = "id")]
     pub(crate) version_id: String,
     #[serde(rename = "type")]
     pub(crate) kind: VersionKind,
+    /// The address of its JSON.
     pub(crate) url: String,
     pub(crate) release_time: chrono::DateTime<chrono::Utc>,
+    /// The hash of its JSON.
     pub(crate) sha1: String,
 }

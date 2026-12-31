@@ -1,4 +1,4 @@
-//! The JSON of one version, with everything that it needs to run.
+//! The JSON of one version, which says what it needs to run.
 
 use serde::Deserialize;
 
@@ -8,7 +8,7 @@ use super::{Library, Rule, VersionKind};
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct VersionJson {
-    /// Name of this version's client, e.g., 26.1.2.
+    /// The version's name, e.g., "26.1.2".
     #[serde(rename = "id")]
     pub(crate) version_id: String,
     #[serde(rename = "type")]
@@ -18,7 +18,7 @@ pub(crate) struct VersionJson {
     pub(crate) asset_index_id: String,
     /// The asset index, e.g., where to download it from.
     pub(crate) asset_index: AssetIndex,
-    /// Game jars and mappings.
+    /// The game's own jars.
     pub(crate) downloads: GameDownloads,
     /// Missing means Java 8 (`jre-legacy`).
     #[serde(default)]
@@ -28,13 +28,13 @@ pub(crate) struct VersionJson {
     pub(crate) libraries: Vec<Library>,
     /// Class the game starts from, e.g., "net.minecraft.client.main.Main".
     pub(crate) main_class: String,
-    /// Game and JVM arguments. 1.13 and later.
+    /// The game's and Java's arguments, from 1.13 on.
     pub(crate) arguments: Option<Arguments>,
-    /// Game arguments as one string. 1.12.2 and older.
+    /// The game's arguments as one text, up to 1.12.2.
     pub(crate) minecraft_arguments: Option<String>,
     /// Logging config for the game, missing on old versions.
     pub(crate) logging: Option<Logging>,
-    /// What the game shows as its version if a mod loader changed it.
+    /// The mod loader's name for this version, which the game then shows instead of `version_id`.
     #[serde(skip)]
     pub(crate) launch_name: Option<String>,
 }
@@ -49,7 +49,7 @@ impl VersionJson {
     }
 }
 
-/// An asset index file.
+/// Which assets a version uses, and where the list of them is.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AssetIndex {
@@ -61,23 +61,23 @@ pub(crate) struct AssetIndex {
     pub(crate) url: String,
 }
 
-/// The game's jars and mappings.
+/// The game's own jars.
 #[derive(Debug, Deserialize)]
 pub(crate) struct GameDownloads {
-    pub(crate) client: GameFile,
+    pub(crate) client: MojangFile,
     /// The dedicated server jar, missing on the oldest versions.
-    pub(crate) server: Option<GameFile>,
+    pub(crate) server: Option<MojangFile>,
 }
 
-/// A downloadable game file with its hash and size.
+/// A file from Mojang with its hash and size, e.g., the game's jar or one of a Java.
 #[derive(Debug, Deserialize)]
-pub(crate) struct GameFile {
+pub(crate) struct MojangFile {
     pub(crate) sha1: String,
     pub(crate) size: u64,
     pub(crate) url: String,
 }
 
-/// A Mojang Java runtime version that a Minecraft version may need.
+/// The Java that a version of Minecraft needs.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct JavaVersion {
@@ -88,7 +88,7 @@ pub(crate) struct JavaVersion {
 }
 
 impl Default for JavaVersion {
-    /// What versions without one need.
+    /// The Java 8 that versions need which don't name one.
     fn default() -> Self {
         Self {
             component: "jre-legacy".into(),
@@ -97,14 +97,15 @@ impl Default for JavaVersion {
     }
 }
 
-/// Launch arguments. 1.13 and later.
+/// The arguments to start the game with, from 1.13 on.
 #[derive(Debug, Deserialize)]
 pub(crate) struct Arguments {
     #[serde(default)]
     pub(crate) game: Vec<Argument>,
     #[serde(default)]
     pub(crate) jvm: Vec<Argument>,
-    /// Mojang's suggested JVM tuning, e.g., the garbage collector. 26.1 and later.
+    /// What Mojang suggests for Java if the player has no arguments, e.g., the garbage collector,
+    /// from 26.1 on.
     #[serde(rename = "default-user-jvm", default)]
     pub(crate) default_user_jvm: Vec<Argument>,
 }
@@ -132,7 +133,7 @@ pub(crate) enum ArgumentValue {
     Many(Vec<String>),
 }
 
-/// Logging configs per side.
+/// How the game should log, where only the client's part matters here.
 #[derive(Debug, Deserialize)]
 pub(crate) struct Logging {
     pub(crate) client: LoggingConfig,

@@ -9,9 +9,12 @@ use super::models::{
     Artifact, Extract, Library, LibraryDownloads, Natives, OsName, Platform, VersionJson,
 };
 
+/// What to replace, as a list of `Replacement`s.
 const LIST: &str = include_str!("new_macs.json");
+/// The name for the natives of these Macs, which Mojang's files don't have.
 const CLASSIFIER: &str = "natives-osx-arm64";
 
+/// Libraries that don't run on these Macs, and what takes their place.
 #[derive(Debug, Deserialize)]
 struct Replacement {
     /// How the Maven coordinates start, where all of LWJGL 2 belongs together.
@@ -19,14 +22,17 @@ struct Replacement {
     by: Vec<NewLibrary>,
 }
 
+/// A library that runs on these Macs.
 #[derive(Debug, Clone, Deserialize)]
 struct NewLibrary {
+    /// Its Maven coordinate.
     name: String,
+    /// Relative to `libraries/`.
     path: String,
     url: String,
     sha1: String,
     size: u64,
-    /// Whether it has to be unpacked.
+    /// Whether it's a jar with natives, which has to be unpacked.
     native: bool,
 }
 
@@ -61,8 +67,8 @@ impl From<NewLibrary> for Library {
     }
 }
 
-/// Replaces what doesn't run on `platform`, if that's a Mac with Apple's processor.
-pub(crate) fn fit(version: &mut VersionJson, platform: Platform) {
+/// Replaces the libraries that don't run on `platform`, if that's a Mac with Apple's processor.
+pub(crate) fn replace_libraries(version: &mut VersionJson, platform: Platform) {
     if platform.os != OsName::Osx || platform.arch != "aarch64" {
         return;
     }
@@ -71,8 +77,11 @@ pub(crate) fn fit(version: &mut VersionJson, platform: Platform) {
     for replacement in list {
         let libraries = &mut version.libraries;
         let before = libraries.len();
-        let replaces = |name: &str| replacement.replaces.iter().any(|it| name.starts_with(it));
-        libraries.retain(|it| !replaces(&it.name));
+        let is_replaced = |name: &str| {
+            let mut beginnings = replacement.replaces.iter();
+            beginnings.any(|beginning| name.starts_with(beginning))
+        };
+        libraries.retain(|it| !is_replaced(&it.name));
         if libraries.len() < before {
             libraries.extend(replacement.by.into_iter().map(Library::from));
         }
@@ -81,7 +90,7 @@ pub(crate) fn fit(version: &mut VersionJson, platform: Platform) {
 
 #[cfg(test)]
 mod test_new_macs {
-    use super::{LIST, Replacement, fit};
+    use super::{LIST, Replacement, replace_libraries};
     use crate::mojang::models::{OsName, Platform, VersionJson};
 
     #[test]
@@ -92,7 +101,7 @@ mod test_new_macs {
                 os: OsName::Osx,
                 arch: "aarch64",
             };
-            fit(&mut version, platform);
+            replace_libraries(&mut version, platform);
             let names = version.libraries.iter().map(|it| it.name.as_str());
             let mut names: Vec<_> = names
                 .filter_map(|it| it.strip_prefix("org.lwjgl.lwjgl:"))

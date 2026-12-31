@@ -4,9 +4,10 @@ use std::collections::HashMap;
 
 use serde::Deserialize;
 
-use super::GameFile;
+use super::MojangFile;
 
-/// Mojang's Java runtimes, by platform and then by component.
+/// Mojang's Java runtimes, by platform and then by component, whose list is empty if Mojang doesn't
+/// have it for that platform.
 #[derive(Debug, Deserialize)]
 #[serde(transparent)]
 pub(crate) struct JavaRuntimes(pub(crate) HashMap<String, HashMap<String, Vec<JavaRuntime>>>);
@@ -14,7 +15,8 @@ pub(crate) struct JavaRuntimes(pub(crate) HashMap<String, HashMap<String, Vec<Ja
 /// One Java runtime for one platform.
 #[derive(Debug, Deserialize)]
 pub(crate) struct JavaRuntime {
-    pub(crate) manifest: GameFile,
+    /// The list of its files, which parses into `JavaFiles`.
+    pub(crate) manifest: MojangFile,
     pub(crate) version: JavaRuntimeVersion,
 }
 
@@ -46,6 +48,7 @@ pub(crate) enum JavaFile {
         /// Relative to the link's own folder, e.g., "../java.base/LICENSE".
         target: String,
     },
+    /// A kind that Forb doesn't know, and leaves out.
     #[serde(other)]
     Unknown,
 }
@@ -54,5 +57,5 @@ pub(crate) enum JavaFile {
 #[derive(Debug, Deserialize)]
 pub(crate) struct JavaFileDownloads {
     /// The file itself, not the compressed form.
-    pub(crate) raw: GameFile,
+    pub(crate) raw: MojangFile,
 }

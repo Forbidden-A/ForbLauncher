@@ -109,6 +109,15 @@ impl RemoteFile {
         }
     }
 
+    /// The same file, which has to have this SHA-1, and this size if it's known.
+    pub(crate) fn with_sha1(self, sha1: impl Into<String>, size: Option<u64>) -> Self {
+        Self {
+            expected_hash: Some(Hash::sha1(sha1)),
+            expected_size: size,
+            ..self
+        }
+    }
+
     /// Compares `dest` with the expected size and hash, failing if it's a folder.
     async fn verify(&self) -> ForbResult<FileState> {
         let Some(expected_hash) = self.expected_hash.clone() else {

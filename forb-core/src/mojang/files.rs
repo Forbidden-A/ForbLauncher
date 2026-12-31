@@ -1,11 +1,11 @@
-//! Where Mojang's files are, both online and on the disk.
+//! Where each of Mojang's files is, both online and on the disk.
 
 use std::{collections::HashSet, time::Duration};
 
 use crate::{
     Dir, ForbResult, MetadataKind,
     dir::file_name,
-    download::{Hash, RemoteFile},
+    download::RemoteFile,
     metadata::MetadataItem,
     mojang::models::{self, Platform},
 };
@@ -16,7 +16,7 @@ const MANIFEST_MAX_AGE: Duration = Duration::from_mins(5);
 const JAVA_RUNTIMES_ORIGIN: &str = "https://piston-meta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json";
 const JAVA_RUNTIMES_MAX_AGE: Duration = Duration::from_hours(1);
 
-/// Mojang's version manifest, as a metadata item.
+/// Mojang's list of every version of Minecraft, which `load_metadata` takes.
 pub(crate) struct VersionManifestItem;
 
 impl MetadataItem for VersionManifestItem {
@@ -38,7 +38,7 @@ impl MetadataItem for VersionManifestItem {
     }
 }
 
-/// Mojang's list of Java runtimes, as a metadata item.
+/// Mojang's list of Java runtimes, which `load_metadata` takes.
 pub(crate) struct JavaRuntimesItem;
 
 impl MetadataItem for JavaRuntimesItem {
@@ -72,84 +72,70 @@ impl models::JavaRuntime {
         vendor: &str,
         name: &str,
     ) -> ForbResult<RemoteFile> {
-        Ok(RemoteFile {
-            expected_hash: Some(Hash::sha1(&self.manifest.sha1)),
-            expected_size: Some(self.manifest.size),
-            ..RemoteFile::new(
-                format!("{name}.json"),
-                &self.manifest.url,
-                dir.java_file_list(vendor, name)?,
-            )
-        })
+        Ok(RemoteFile::new(
+            format!("{name}.json"),
+            &self.manifest.url,
+            dir.java_file_list(vendor, name)?,
+        )
+        .with_sha1(&self.manifest.sha1, Some(self.manifest.size)))
     }
 }
 
 impl models::VersionEntry {
-    /// This version's JSON.
+    /// The JSON that says what this version needs.
     pub(crate) fn remote_file(&self, dir: &Dir) -> RemoteFile {
-        RemoteFile {
-            expected_hash: Some(Hash::sha1(&self.sha1)),
-            ..RemoteFile::new(
-                format!("{}.json", self.version_id),
-                &self.url,
-                dir.version_json(&self.version_id),
-            )
-        }
+        RemoteFile::new(
+            format!("{}.json", self.version_id),
+            &self.url,
+            dir.version_json(&self.version_id),
+        )
+        .with_sha1(&self.sha1, None)
     }
 }
 
 impl models::Artifact {
-    /// This library's jar, failing if its path leaves the libraries folder.
+    /// The library's jar, whose address is empty if an installer makes it, failing if its path
+    /// leaves the libraries folder.
     pub(crate) fn remote_file(&self, dir: &Dir) -> ForbResult<RemoteFile> {
-        Ok(RemoteFile {
-            expected_hash: Some(Hash::sha1(&self.sha1)),
-            expected_size: self.size,
-            ..RemoteFile::new(file_name(&self.path), &self.url, dir.library(&self.path)?)
-        })
+        Ok(
+            RemoteFile::new(file_name(&self.path), &self.url, dir.library(&self.path)?)
+                .with_sha1(&self.sha1, self.size),
+        )
     }
 }
 
 impl models::AssetIndex {
-    /// The asset index file.
+    /// The list of the version's assets.
     pub(crate) fn remote_file(&self, dir: &Dir) -> RemoteFile {
-        RemoteFile {
-            expected_hash: Some(Hash::sha1(&self.sha1)),
-            expected_size: Some(self.size),
-            ..RemoteFile::new(
-                format!("{}.json", self.index_id),
-                &self.url,
-                dir.asset_index(&self.sha1),
-            )
-        }
+        RemoteFile::new(
+            format!("{}.json", self.index_id),
+            &self.url,
+            dir.asset_index(&self.sha1),
+        )
+        .with_sha1(&self.sha1, Some(self.size))
     }
 }
 
 impl models::AssetObject {
-    /// The object's file, shown as `asset`.
+    /// The object's file, shown with the name of its `asset`.
     fn remote_file(&self, dir: &Dir, asset: &str) -> RemoteFile {
         let hash = &self.hash;
         let prefix = hash.get(..2).unwrap_or(hash);
 
-        RemoteFile {
-            expected_hash: Some(Hash::sha1(hash)),
-            expected_size: Some(self.size),
-            ..RemoteFile::new(
-                asset,
-                format!("{ASSETS_ORIGIN}/{prefix}/{hash}"),
-                dir.asset_object(hash),
-            )
-        }
+        RemoteFile::new(
+            asset,
+            format!("{ASSETS_ORIGIN}/{prefix}/{hash}"),
+            dir.asset_object(hash),
+        )
+        .with_sha1(hash, Some(self.size))
     }
 }
 
 impl models::LoggingFile {
     /// The config that tells the game how to write its log.
     pub(crate) fn remote_file(&self, dir: &Dir) -> RemoteFile {
-        RemoteFile {
-            expected_hash: Some(Hash::sha1(&self.sha1)),
-            expected_size: Some(self.size),
-            ..RemoteFile::new(&self.id, &self.url, dir.log_config(&self.sha1))
-        }
+        RemoteFile::new(&self.id, &self.url, dir.log_config(&self.sha1))
+            .with_sha1(&self.sha1, Some(self.size))
     }
 }
 
@@ -166,23 +152,27 @@ impl models::AssetObjects {
     }
 }
 
+/// A jar with natives to download and then unpack.
+pub(crate) struct NativesFile {
+    pub(crate) jar: RemoteFile,
+    /// How the names of files start that stay in the jar.
+    pub(crate) skipped: Vec<String>,
+}
+
 impl models::VersionJson {
     /// The game's own jar.
     pub(crate) fn client_jar(&self, dir: &Dir) -> RemoteFile {
         let client = &self.downloads.client;
 
-        RemoteFile {
-            expected_hash: Some(Hash::sha1(&client.sha1)),
-            expected_size: Some(client.size),
-            ..RemoteFile::new(
-                format!("client-{}.jar", self.version_id),
-                &client.url,
-                dir.client_jar(&self.version_id),
-            )
-        }
+        RemoteFile::new(
+            format!("client-{}.jar", self.version_id),
+            &client.url,
+            dir.client_jar(&self.version_id),
+        )
+        .with_sha1(&client.sha1, Some(client.size))
     }
 
-    /// The libraries this version needs on `platform`.
+    /// The libraries that go on the classpath on `platform`, each jar once.
     pub(crate) fn library_files(
         &self,
         dir: &Dir,
@@ -205,7 +195,7 @@ impl models::VersionJson {
         Ok(files)
     }
 
-    /// Like `library_files`, without the ones that an installer makes.
+    /// Like `library_files`, without the ones that a mod loader's installer makes.
     pub(crate) fn library_downloads(
         &self,
         dir: &Dir,
@@ -216,12 +206,12 @@ impl models::VersionJson {
         Ok(files)
     }
 
-    /// The jars with natives that old versions need unpacked, and what to skip in each.
+    /// The jars with natives for `platform`, which only old versions need unpacked.
     pub(crate) fn native_files(
         &self,
         dir: &Dir,
         platform: Platform,
-    ) -> ForbResult<Vec<(RemoteFile, Vec<String>)>> {
+    ) -> ForbResult<Vec<NativesFile>> {
         let mut files = Vec::new();
         for library in &self.libraries {
             if library.applies(platform)
@@ -229,7 +219,10 @@ impl models::VersionJson {
                 && let Some(artifact) = library.downloads.classifiers.get(&classifier)
             {
                 let skipped = library.extract.as_ref().map(|it| it.exclude.clone());
-                files.push((artifact.remote_file(dir)?, skipped.unwrap_or_default()));
+                files.push(NativesFile {
+                    jar: artifact.remote_file(dir)?,
+                    skipped: skipped.unwrap_or_default(),
+                });
             }
         }
         Ok(files)
@@ -237,7 +230,7 @@ impl models::VersionJson {
 }
 
 #[cfg(test)]
-mod test_client {
+mod test_files {
     use std::{assert_matches, collections::HashSet};
 
     use tempfile::TempDir;
