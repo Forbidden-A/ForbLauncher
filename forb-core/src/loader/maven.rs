@@ -39,7 +39,7 @@ impl<'a> MavenId<'a> {
         format!("{group}/{artifact}/{version}/{artifact}-{version}{classifier}.{extension}")
     }
 
-    /// Whether both are versions of the same library.
+    /// Whether both are the same library, in any version.
     pub(super) fn same_library(&self, other: &Self) -> bool {
         (self.group, self.artifact, self.classifier)
             == (other.group, other.artifact, other.classifier)

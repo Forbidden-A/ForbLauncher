@@ -11,8 +11,7 @@ use crate::{
     Dir, Forb, ForbError, ForbResult, MetadataKind, NetworkError,
     download::RemoteFile,
     loader::{
-        Loader, LoaderKind, LoaderVersion, broken,
-        maven::MavenId,
+        Loader, LoaderKind, LoaderVersion, library_id,
         profile::{LoaderLibrary, LoaderProfile},
         version_key,
     },
@@ -20,6 +19,7 @@ use crate::{
     write::write_safe,
 };
 
+/// How long the saved list is used without asking again.
 const MAX_AGE: Duration = Duration::from_mins(30);
 
 /// The versions of Fabric or Quilt that work with one version of Minecraft.
@@ -28,7 +28,7 @@ pub(super) struct FabricVersionsItem<'a> {
     pub(super) version_id: &'a str,
 }
 
-/// The address that lists the loader's versions.
+/// The address of the list with the versions of Fabric or Quilt.
 fn api(kind: LoaderKind) -> &'static str {
     match kind {
         LoaderKind::Quilt => "https://meta.quiltmc.org/v3/versions/loader",
@@ -36,7 +36,7 @@ fn api(kind: LoaderKind) -> &'static str {
     }
 }
 
-/// One of Fabric's versions, with things that Forb doesn't need.
+/// One entry of the list, of which Forb only needs the loader.
 #[derive(Debug, Deserialize)]
 pub(super) struct FabricVersion {
     loader: FabricLoader,
@@ -86,7 +86,7 @@ impl MetadataItem for FabricVersionsItem<'_> {
         MetadataKind::LoaderVersions(self.kind)
     }
 
-    /// The list of versions for one version of Minecraft.
+    /// The list of the loader's versions for one version of Minecraft.
     fn remote_file(&self, dir: &Dir) -> RemoteFile {
         let Self { kind, version_id } = self;
         let name = format!("{}-versions-{version_id}.json", kind.id());
@@ -110,15 +110,15 @@ fn can_start(kind: LoaderKind, version: &str, java: u32) -> bool {
         21.. => ("0.14.20", "0.19.0"),
         _ => return true,
     };
-    let first = if kind == LoaderKind::Quilt {
+    let oldest = if kind == LoaderKind::Quilt {
         quilt
     } else {
         fabric
     };
-    version_key(version) >= version_key(first)
+    version_key(version) >= version_key(oldest)
 }
 
-/// The ones that can start a Minecraft that needs Java `java`, newest first, without the
+/// The `versions` that can start a Minecraft that needs Java `java`, newest first, without the
 /// betas before the newest release.
 pub(super) fn listed(
     versions: Vec<FabricVersion>,
@@ -160,7 +160,19 @@ fn is_missing(error: &ForbError) -> bool {
 }
 
 impl Forb {
-    /// Leaves out `versions` that can't be installed, which Quilt lists too.
+    /// Whether Fabric or Quilt has a profile for these versions, or `None` if that can't be told
+    /// now, e.g., without the internet.
+    async fn has_profile(&self, kind: LoaderKind, version: &str, version_id: &str) -> Option<bool> {
+        let origin = profile_origin(kind, version, version_id);
+        match self.fetch(&origin).await {
+            Ok(_) => Some(true),
+            Err(error) if is_missing(&error) => Some(false),
+            Err(_) => None,
+        }
+    }
+
+    /// Leaves out the `versions` without a profile, which Quilt lists although they can't be
+    /// installed.
     pub(super) async fn with_profile(
         &self,
         versions: Vec<LoaderVersion>,
@@ -170,34 +182,28 @@ impl Forb {
         // The answers don't change, and there's one request for each version.
         let name = format!("{}-profiles-{version_id}.json", kind.id());
         let path = self.inner.dir.loader_cache().join(name);
-        let known: BTreeMap<String, bool> = read_json(path.clone()).await.unwrap_or_default();
+        let saved: BTreeMap<String, bool> = read_json(path.clone()).await.unwrap_or_default();
         let checks = versions.iter().map(|version| async {
-            if let Some(is_there) = known.get(&version.version) {
-                return Some(*is_there);
-            }
-            let origin = profile_origin(kind, &version.version, version_id);
-            match self.fetch(&origin).await {
-                Ok(_) => Some(true),
-                Err(error) if is_missing(&error) => Some(false),
-                // Without the internet, nobody knows.
-                Err(_) => None,
+            match saved.get(&version.version) {
+                Some(has_profile) => Some(*has_profile),
+                None => self.has_profile(kind, &version.version, version_id).await,
             }
         });
-        let found = join_all(checks).await;
+        let answers = join_all(checks).await;
         let names = versions.iter().map(|it| it.version.clone());
-        let now: BTreeMap<_, _> = names
-            .zip(&found)
-            .filter_map(|(name, it)| Some((name, (*it)?)))
+        let known: BTreeMap<_, _> = names
+            .zip(&answers)
+            .filter_map(|(name, has_profile)| Some((name, (*has_profile)?)))
             .collect();
-        if now != known
-            && let Ok(bytes) = serde_json::to_vec(&now)
+        if known != saved
+            && let Ok(bytes) = serde_json::to_vec(&known)
             && let Err(error) = write_safe(&self.inner.dir, &path, bytes).await
         {
             warn!("can't save which versions of {kind} are there: {error}");
         }
-        let checked = versions.into_iter().zip(found);
-        checked
-            .filter(|(_, it)| *it != Some(false))
+        let answered = versions.into_iter().zip(answers);
+        answered
+            .filter(|(_, has_profile)| *has_profile != Some(false))
             .map(|(version, _)| version)
             .collect()
     }
@@ -216,10 +222,7 @@ impl Forb {
         profile.game_arguments = json.arguments.game;
         profile.java_arguments = json.arguments.jvm;
         for library in json.libraries {
-            let Some(id) = MavenId::parse(&library.name) else {
-                return Err(broken(loader, format!("bad library '{}'", library.name)));
-            };
-            let path = id.path();
+            let path = library_id(loader, &library.name)?.path();
             let url = format!("{}/{path}", library.url.trim_end_matches('/'));
             let sha1 = match library.sha1 {
                 Some(sha1) => sha1,

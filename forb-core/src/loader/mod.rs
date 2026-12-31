@@ -6,7 +6,7 @@ use crate::{
     Forb, ForbError, ForbResult, Hash,
     dir::{ensure_is_relative, file_name},
     download::RemoteFile,
-    loader::{fabric::FabricVersionsItem, neoforge::NeoForgeVersionsItem},
+    loader::{fabric::FabricVersionsItem, maven::MavenId, neoforge::NeoForgeVersionsItem},
     versions::best_place,
 };
 pub(crate) use neoforge::Installer;
@@ -41,7 +41,7 @@ impl LoaderKind {
         }
     }
 
-    /// What Prism Launcher calls it.
+    /// Its ID in the instances of Prism Launcher.
     pub(crate) fn uid(self) -> &'static str {
         match self {
             Self::Fabric => "net.fabricmc.fabric-loader",
@@ -112,7 +112,8 @@ impl LoaderVersion {
     }
 }
 
-/// Sorts versions like "0.30.2" and "0.31.0-beta.9", where a beta comes before its release.
+/// What to sort versions like "0.30.2" and "0.31.0-beta.9" by, where a beta comes before its
+/// release.
 fn version_key(version: &str) -> (Vec<u32>, bool, Vec<u32>) {
     let numbers = |text: &str| text.split('.').filter_map(|it| it.parse().ok()).collect();
     // What follows a "+" names a build.
@@ -132,7 +133,7 @@ pub(crate) enum LoaderSetup {
 }
 
 impl Forb {
-    /// The installer of a mod loader that has one.
+    /// Downloads the installer of `loader` for `version_id`, failing if it doesn't have one.
     pub(crate) async fn installer_jar(
         &self,
         loader: &Loader,
@@ -155,9 +156,9 @@ impl Forb {
         match kind {
             LoaderKind::Fabric | LoaderKind::Quilt => {
                 let item = FabricVersionsItem { kind, version_id };
-                let every = self.load_metadata(&item).await?;
+                let all_versions = self.load_metadata(&item).await?;
                 let java = self.version_json(version_id).await?.java_version;
-                let versions = fabric::listed(every, kind, java.major_version);
+                let versions = fabric::listed(all_versions, kind, java.major_version);
                 Ok(match kind {
                     LoaderKind::Quilt => self.with_profile(versions, kind, version_id).await,
                     _ => versions,
@@ -171,7 +172,8 @@ impl Forb {
         }
     }
 
-    /// Finds out what `loader` changes about `version_id`.
+    /// Finds out what `loader` changes about `version_id`, or what installs it, using what was
+    /// saved before if there's something.
     pub(crate) async fn loader_setup(
         &self,
         loader: &Loader,
@@ -197,7 +199,7 @@ impl Forb {
         }
     }
 
-    /// Downloads a mod loader's installer into the cache.
+    /// Downloads a mod loader's installer from `origin` into the cache as `name`.
     async fn download_installer(&self, name: &str, origin: &str) -> ForbResult<PathBuf> {
         let jar = self.inner.dir.loader_cache().join(name);
         let file = RemoteFile {
@@ -208,7 +210,7 @@ impl Forb {
         Ok(jar)
     }
 
-    /// Downloads a small text that's only needed once.
+    /// Downloads a small text without keeping its file.
     pub(crate) async fn fetch(&self, origin: &str) -> ForbResult<String> {
         let folder = tempfile::tempdir_in(self.inner.dir.staging())?;
         let dest = folder.path().join("text");
@@ -217,7 +219,7 @@ impl Forb {
         Ok(async_fs::read_to_string(dest).await?)
     }
 
-    /// The hash that a Maven repository lists next to `url`.
+    /// The SHA-1 that a Maven repository has next to the file at `url`.
     async fn fetch_sha1(&self, url: &str) -> ForbResult<String> {
         let origin = format!("{url}.sha1");
         let text = self.fetch(&origin).await?;
@@ -231,6 +233,11 @@ impl Forb {
             })
         }
     }
+}
+
+/// Reads the Maven coordinate `name` of a library, failing if it isn't one.
+fn library_id<'a>(loader: &Loader, name: &'a str) -> ForbResult<MavenId<'a>> {
+    MavenId::parse(name).ok_or_else(|| broken(loader, format!("bad library '{name}'")))
 }
 
 /// The error for a loader whose files aren't as expected.
