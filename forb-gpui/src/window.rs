@@ -460,16 +460,8 @@ impl MainWindow {
         }
     }
 
-    /// Opens `page`.
-    fn open(&mut self, page: Page, cx: &mut Context<Self>) {
-        self.store.update(cx, |store, cx| store.open(page, cx));
-    }
-}
-
-impl Render for MainWindow {
-    /// Draws the background, and on it the top bar, the page, messages and the progress bar.
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let page = self.page(window, cx);
+    /// The messages between the page and the progress bar, if there are any.
+    fn strips(&self, cx: &App) -> Option<Div> {
         let problem_strip = self.problem(cx).map(IntoElement::into_any_element);
         let update_strip = self.forb_update(cx).map(IntoElement::into_any_element);
         let copy_strip = self.copy_hint(cx).map(IntoElement::into_any_element);
@@ -478,7 +470,7 @@ impl Render for MainWindow {
             .map(IntoElement::into_any_element);
         let strips = [problem_strip, blocked_strip, copy_strip, update_strip];
         let strips: Vec<_> = strips.into_iter().flatten().collect();
-        let strips = (!strips.is_empty()).then(|| {
+        (!strips.is_empty()).then(|| {
             div()
                 .flex_none()
                 .px(widgets::MARGIN)
@@ -487,7 +479,11 @@ impl Render for MainWindow {
                 .flex_col()
                 .gap(px(8.))
                 .children(strips)
-        });
+        })
+    }
+
+    /// The layers behind everything: the picture, and the theme's colours over it.
+    fn background(&self, window: &Window, cx: &App) -> Vec<Div> {
         let store = self.store.read(cx);
         let look = look(cx);
         let background = store.settings.appearance.background.clone();
@@ -520,78 +516,93 @@ impl Render for MainWindow {
             let tint = look.window.opacity(look.tint);
             vec![div().absolute().inset_0().bg(tint)]
         };
+        background_picture.into_iter().chain(color_layers).collect()
+    }
 
-        div()
+    /// Lets `root` run the actions of shortcuts and menus, and open dropped files.
+    fn listen(&self, root: Div, cx: &mut Context<Self>) -> Div {
+        root.on_action(cx.listener(|this, _: &NewInstance, _, cx| {
+            this.open(Page::NewInstance, cx);
+        }))
+        .on_action(cx.listener(|this, _: &OpenSettings, _, cx| {
+            this.open(Page::Settings, cx);
+        }))
+        .on_action(cx.listener(|this, _: &GoBack, window, cx| {
+            this.go_back(window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &PageBefore, window, cx| {
+            if !this.go_back(window, cx) {
+                this.store.update(cx, Store::open_before);
+            }
+        }))
+        .on_action(cx.listener(|this, _: &Find, window, cx| this.find(window, cx)))
+        .on_action(cx.listener(|this, _: &Play, window, cx| {
+            let page = this.instance(cx).filter(|_| this.focus.is_focused(window));
+            match page {
+                Some(page) => page.update(cx, |page, cx| page.play(cx)),
+                // A button or a field needs the key.
+                None => cx.propagate(),
+            }
+        }))
+        .on_action(cx.listener(|this, tab: &ShowTab, _, cx| {
+            this.store.update(cx, |store, cx| store.show_tab(tab.0, cx));
+        }))
+        .on_action(cx.listener(|this, _: &NextTab, _, cx| {
+            this.store
+                .update(cx, |store, cx| store.show_neighbor(Neighbor::Next, cx));
+        }))
+        .on_action(cx.listener(|this, _: &PreviousTab, _, cx| {
+            this.store
+                .update(cx, |store, cx| store.show_neighbor(Neighbor::Previous, cx));
+        }))
+        .on_action(cx.listener(|this, _: &OpenClosedTab, _, cx| {
+            this.store.update(cx, Store::open_closed);
+        }))
+        .on_action(|_: &About, window, cx| about::show(window, cx))
+        .on_action(|_: &Minimize, window, _| window.minimize_window())
+        .on_action(|_: &Zoom, window, _| window.zoom_window())
+        .on_action(cx.listener(|this, _: &CloseTab, _, cx| {
+            this.store.update(cx, |store, cx| {
+                let page = store.page.clone();
+                store.close(&page, cx);
+            });
+        }))
+        .on_drop(cx.listener(|this, files: &ExternalPaths, _, cx| {
+            let paths = files.paths().to_vec();
+            this.store
+                .update(cx, |store, cx| store.open_files(paths, cx));
+        }))
+    }
+
+    /// Opens `page`.
+    fn open(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.store.update(cx, |store, cx| store.open(page, cx));
+    }
+}
+
+impl Render for MainWindow {
+    /// Draws the background, and on it the top bar, the page, messages and the progress bar.
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let page = self.page(window, cx);
+        let strips = self.strips(cx);
+        let background = self.background(window, cx);
+        let store = self.store.read(cx);
+        let top_bar = top_bar(store, &self.load_chip, &self.tab_scroll, window, cx);
+
+        let root = div()
             .size_full()
             .relative()
-            .bg(look.window)
+            .bg(look(cx).window)
             .flex()
             .flex_col()
             .key_context(CONTEXT)
             .track_focus(&self.focus)
             .text_size(text_size(13.))
             .text_color(cx.theme().foreground)
-            .text_start(cx)
-            .on_action(cx.listener(|this, _: &NewInstance, _, cx| {
-                this.open(Page::NewInstance, cx);
-            }))
-            .on_action(cx.listener(|this, _: &OpenSettings, _, cx| {
-                this.open(Page::Settings, cx);
-            }))
-            .on_action(cx.listener(|this, _: &GoBack, window, cx| {
-                this.go_back(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &PageBefore, window, cx| {
-                if !this.go_back(window, cx) {
-                    this.store.update(cx, Store::open_before);
-                }
-            }))
-            .on_action(cx.listener(|this, _: &Find, window, cx| this.find(window, cx)))
-            .on_action(cx.listener(|this, _: &Play, window, cx| {
-                let page = this.instance(cx).filter(|_| this.focus.is_focused(window));
-                match page {
-                    Some(page) => page.update(cx, |page, cx| page.play(cx)),
-                    // A button or a field needs the key.
-                    None => cx.propagate(),
-                }
-            }))
-            .on_action(cx.listener(|this, tab: &ShowTab, _, cx| {
-                this.store.update(cx, |store, cx| store.show_tab(tab.0, cx));
-            }))
-            .on_action(cx.listener(|this, _: &NextTab, _, cx| {
-                this.store
-                    .update(cx, |store, cx| store.show_neighbor(Neighbor::Next, cx));
-            }))
-            .on_action(cx.listener(|this, _: &PreviousTab, _, cx| {
-                this.store
-                    .update(cx, |store, cx| store.show_neighbor(Neighbor::Previous, cx));
-            }))
-            .on_action(cx.listener(|this, _: &OpenClosedTab, _, cx| {
-                this.store.update(cx, Store::open_closed);
-            }))
-            .on_action(|_: &About, window, cx| about::show(window, cx))
-            .on_action(|_: &Minimize, window, _| window.minimize_window())
-            .on_action(|_: &Zoom, window, _| window.zoom_window())
-            .on_action(cx.listener(|this, _: &CloseTab, _, cx| {
-                this.store.update(cx, |store, cx| {
-                    let page = store.page.clone();
-                    store.close(&page, cx);
-                });
-            }))
-            .on_drop(cx.listener(|this, files: &ExternalPaths, _, cx| {
-                let paths = files.paths().to_vec();
-                this.store
-                    .update(cx, |store, cx| store.open_files(paths, cx));
-            }))
-            .children(background_picture)
-            .children(color_layers)
-            .child(top_bar(
-                store,
-                &self.load_chip,
-                &self.tab_scroll,
-                window,
-                cx,
-            ))
+            .text_start(cx);
+        self.listen(root, cx)
+            .children(background)
+            .child(top_bar)
             .child(div().relative().flex_1().min_h_0().child(page))
             // Above the page, they would move what the player is about to click.
             .children(strips)

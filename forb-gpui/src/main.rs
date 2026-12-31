@@ -5,8 +5,11 @@
 
 use std::{env, io, panic, path::PathBuf, sync::Arc};
 
-use forb_core::{Dir, Forb, ForbResult, LastWindow};
-use futures::{StreamExt, channel::mpsc};
+use forb_core::{Dir, Forb, ForbError, ForbResult, LastWindow};
+use futures::{
+    StreamExt,
+    channel::mpsc::{self, UnboundedReceiver},
+};
 use gpui_kit::{
     component::{TitleBar, input},
     *,
@@ -121,7 +124,7 @@ fn main() {
         return;
     }
     start_log();
-    let (file_sender, mut file_receiver) = mpsc::unbounded();
+    let (file_sender, file_receiver) = mpsc::unbounded();
     #[cfg(not(target_os = "macos"))]
     let handed_over_sender = file_sender.clone();
     if !arguments.is_empty() {
@@ -132,86 +135,20 @@ fn main() {
         .with_quit_mode(QuitMode::LastWindowClosed);
     // macOS sends the files that Forb should open as addresses.
     app.on_open_urls(move |addresses| {
-        let paths = addresses
-            .iter()
-            .filter_map(|it| Url::parse(it).ok())
-            .filter_map(|it| it.to_file_path().ok())
-            .collect();
-        let _ = file_sender.unbounded_send(paths);
+        let _ = file_sender.unbounded_send(files_at(&addresses));
     });
     app.on_reopen(ui::come_to_front);
     app.run(move |cx| {
-        init(cx);
-        theme::init(cx);
-        texts::set_language(texts::system_language(), cx);
-
-        #[cfg(windows)]
-        {
-            cx.set_app_identity(APP_ID, "Forb");
-            notify::listen(cx);
-        }
-        cx.on_action(|_: &Quit, cx| ui::quit(cx));
-        cx.bind_keys([
-            key("cmd-q", "ctrl-q", Quit),
-            key("cmd-n", "ctrl-n", NewInstance),
-            key("cmd-,", "ctrl-,", OpenSettings),
-            key("cmd-w", "ctrl-w", CloseTab),
-            key("cmd-shift-t", "ctrl-shift-t", OpenClosedTab),
-            key("ctrl-tab", "ctrl-tab", NextTab),
-            key("ctrl-shift-tab", "ctrl-shift-tab", PreviousTab),
-            key("cmd-f", "ctrl-f", Find),
-            key("cmd-[", "alt-left", PageBefore),
-            KeyBinding::new("enter", Play, Some(window::CONTEXT)),
-            go_back(),
-        ]);
-        cx.bind_keys([
-            key("cmd-1", "ctrl-1", ShowTab(0)),
-            key("cmd-2", "ctrl-2", ShowTab(1)),
-            key("cmd-3", "ctrl-3", ShowTab(2)),
-            key("cmd-4", "ctrl-4", ShowTab(3)),
-            key("cmd-5", "ctrl-5", ShowTab(4)),
-            key("cmd-6", "ctrl-6", ShowTab(5)),
-            key("cmd-7", "ctrl-7", ShowTab(6)),
-            key("cmd-8", "ctrl-8", ShowTab(7)),
-            // Like in browsers, this is always the last one.
-            key("cmd-9", "ctrl-9", ShowTab(usize::MAX)),
-        ]);
-        #[cfg(target_os = "macos")]
-        {
-            cx.bind_keys([
-                KeyBinding::new("cmd-m", Minimize, None),
-                KeyBinding::new("cmd-h", Hide, None),
-                KeyBinding::new("alt-cmd-h", HideOthers, None),
-            ]);
-            cx.on_action(|_: &Hide, cx| cx.hide());
-            cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
-            cx.on_action(|_: &ShowOthers, cx| cx.unhide_other_apps());
-        }
-        cx.on_action(|_: &OpenWebsite, cx| cx.open_url(WEBSITE));
-
+        set_up(cx);
+        bind_keys(cx);
+        listen_to_actions(cx);
         match open_forb() {
             Ok(forb) => {
                 #[cfg(not(target_os = "macos"))]
                 single::listen(handed_over_sender);
-                cx.set_http_client(Arc::new(Pictures(forb.clone())));
-                Store::start(forb, cx);
-                open_main_window(cx);
-                cx.spawn(async move |cx| {
-                    while let Some(paths) = file_receiver.next().await {
-                        cx.update(|cx| {
-                            ui::come_to_front(cx);
-                            Store::global(cx).update(cx, |store, cx| store.open_files(paths, cx));
-                        });
-                    }
-                })
-                .detach();
+                show_forb(forb, file_receiver, cx);
             }
-            Err(error) => {
-                open_window(window_options(&LastWindow::default(), cx), cx, |_, cx| {
-                    cx.new(|_| FailedWindow { error })
-                })
-                .detach_and_log_err(cx);
-            }
+            Err(error) => open_failed_window(error, cx),
         }
         set_menus(cx);
         // The program inside of an AppImage is gone after quitting.
@@ -221,6 +158,96 @@ fn main() {
         }
         cx.activate(true);
     });
+}
+
+/// The files behind addresses like "file:///Users/me/pack.mrpack".
+fn files_at(addresses: &[String]) -> Vec<PathBuf> {
+    let addresses = addresses.iter().filter_map(|it| Url::parse(it).ok());
+    addresses.filter_map(|it| it.to_file_path().ok()).collect()
+}
+
+/// Prepares the window library, the theme and the language.
+fn set_up(cx: &mut App) {
+    init(cx);
+    theme::init(cx);
+    texts::set_language(texts::system_language(), cx);
+
+    #[cfg(windows)]
+    {
+        cx.set_app_identity(APP_ID, "Forb");
+        notify::listen(cx);
+    }
+}
+
+/// Binds the shortcuts of the whole window.
+fn bind_keys(cx: &mut App) {
+    cx.bind_keys([
+        key("cmd-q", "ctrl-q", Quit),
+        key("cmd-n", "ctrl-n", NewInstance),
+        key("cmd-,", "ctrl-,", OpenSettings),
+        key("cmd-w", "ctrl-w", CloseTab),
+        key("cmd-shift-t", "ctrl-shift-t", OpenClosedTab),
+        key("ctrl-tab", "ctrl-tab", NextTab),
+        key("ctrl-shift-tab", "ctrl-shift-tab", PreviousTab),
+        key("cmd-f", "ctrl-f", Find),
+        key("cmd-[", "alt-left", PageBefore),
+        KeyBinding::new("enter", Play, Some(window::CONTEXT)),
+        go_back(),
+    ]);
+    cx.bind_keys([
+        key("cmd-1", "ctrl-1", ShowTab(0)),
+        key("cmd-2", "ctrl-2", ShowTab(1)),
+        key("cmd-3", "ctrl-3", ShowTab(2)),
+        key("cmd-4", "ctrl-4", ShowTab(3)),
+        key("cmd-5", "ctrl-5", ShowTab(4)),
+        key("cmd-6", "ctrl-6", ShowTab(5)),
+        key("cmd-7", "ctrl-7", ShowTab(6)),
+        key("cmd-8", "ctrl-8", ShowTab(7)),
+        // Like in browsers, this is always the last one.
+        key("cmd-9", "ctrl-9", ShowTab(usize::MAX)),
+    ]);
+    #[cfg(target_os = "macos")]
+    cx.bind_keys([
+        KeyBinding::new("cmd-m", Minimize, None),
+        KeyBinding::new("cmd-h", Hide, None),
+        KeyBinding::new("alt-cmd-h", HideOthers, None),
+    ]);
+}
+
+/// Runs the actions that work without Forb's window, e.g., from the menu bar.
+fn listen_to_actions(cx: &mut App) {
+    cx.on_action(|_: &Quit, cx| ui::quit(cx));
+    cx.on_action(|_: &OpenWebsite, cx| cx.open_url(WEBSITE));
+    #[cfg(target_os = "macos")]
+    {
+        cx.on_action(|_: &Hide, cx| cx.hide());
+        cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
+        cx.on_action(|_: &ShowOthers, cx| cx.unhide_other_apps());
+    }
+}
+
+/// Opens Forb's window, and every file that arrives in `file_receiver`.
+fn show_forb(forb: Forb, mut file_receiver: UnboundedReceiver<Vec<PathBuf>>, cx: &mut App) {
+    cx.set_http_client(Arc::new(Pictures(forb.clone())));
+    Store::start(forb, cx);
+    open_main_window(cx);
+    cx.spawn(async move |cx| {
+        while let Some(paths) = file_receiver.next().await {
+            cx.update(|cx| {
+                ui::come_to_front(cx);
+                Store::global(cx).update(cx, |store, cx| store.open_files(paths, cx));
+            });
+        }
+    })
+    .detach();
+}
+
+/// Opens a window that says why Forb can't start.
+fn open_failed_window(error: ForbError, cx: &mut App) {
+    open_window(window_options(&LastWindow::default(), cx), cx, |_, cx| {
+        cx.new(|_| FailedWindow { error })
+    })
+    .detach_and_log_err(cx);
 }
 
 /// Opens Forb's window where it was last.

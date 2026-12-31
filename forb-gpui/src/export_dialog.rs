@@ -118,6 +118,81 @@ impl ExportDialog {
         })
         .detach();
     }
+
+    /// The kinds of files to choose from.
+    fn kinds(&self, cx: &mut Context<Self>) -> Div {
+        let texts = texts(cx);
+        let kinds = ExportKind::ALL.map(|kind| {
+            let name = match kind {
+                ExportKind::Instance => texts.export_whole,
+                ExportKind::Modrinth => "Modrinth",
+                ExportKind::CurseForge => "CurseForge",
+            };
+            (kind, name.into())
+        });
+        let view = cx.weak_entity();
+        let choose = move |kind, _: &mut Window, cx: &mut App| {
+            let _ = view.update(cx, |this, cx| {
+                this.kind = kind;
+                this.choose_usual();
+                cx.notify();
+            });
+        };
+        widgets::choices("export-kind", kinds, self.kind, choose, cx)
+    }
+
+    /// The list with what can go into the file, once it's known.
+    fn parts(&self, cx: &mut Context<Self>) -> AnyElement {
+        let texts = texts(cx);
+        match &self.parts {
+            None => Spinner::new().into_any_element(),
+            Some(Err(error)) => widgets::paragraph(texts.error(error), cx).into_any_element(),
+            Some(Ok(parts)) => {
+                let rows: Vec<_> = parts
+                    .iter()
+                    .enumerate()
+                    .map(|(index, part)| self.part_row(index, part, cx))
+                    .collect();
+                div()
+                    .id("export-parts")
+                    .flex_1()
+                    .min_h(px(80.))
+                    .overflow_y_scroll()
+                    .children(rows)
+                    .into_any_element()
+            }
+        }
+    }
+
+    /// One file or folder with its checkbox and size.
+    fn part_row(
+        &self,
+        index: usize,
+        part: &ExportPart,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let texts = texts(cx);
+        let name = part.name.clone();
+        let file = SharedString::from(&part.name);
+        let choose = Checkbox::new(("export-part", index))
+            .label(name_of(&name, texts))
+            .checked(self.chosen.contains(&name))
+            .on_change(cx.listener(move |this, on: &bool, _, cx| {
+                if *on {
+                    this.chosen.insert(name.clone());
+                } else {
+                    this.chosen.remove(&name);
+                }
+                cx.notify();
+            }));
+        widgets::row(cx)
+            .h(px(28.))
+            .justify_between()
+            .id(("export-row", index))
+            .tooltip(move |window, cx| Tooltip::new(file.clone()).build(window, cx))
+            .child(choose)
+            .child(widgets::note(texts.file_size(part.size), cx))
+    }
 }
 
 /// What players call a file or folder of the game, or its own name.
@@ -139,67 +214,13 @@ impl Render for ExportDialog {
     /// Draws the kinds of files, and what goes into the chosen one.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
-        let kinds = ExportKind::ALL.map(|kind| {
-            let name = match kind {
-                ExportKind::Instance => texts.export_whole,
-                ExportKind::Modrinth => "Modrinth",
-                ExportKind::CurseForge => "CurseForge",
-            };
-            (kind, name.into())
-        });
-        let view = cx.weak_entity();
-        let choose = move |kind, _: &mut Window, cx: &mut App| {
-            let _ = view.update(cx, |this, cx| {
-                this.kind = kind;
-                this.choose_usual();
-                cx.notify();
-            });
-        };
         let hint = match self.kind {
             ExportKind::Instance => texts.export_whole_hint,
             ExportKind::Modrinth => texts.export_modrinth_hint,
             ExportKind::CurseForge => texts.export_curseforge_hint,
         };
         let is_pack = self.kind != ExportKind::Instance;
-        let parts = match &self.parts {
-            None => Spinner::new().into_any_element(),
-            Some(Err(error)) => widgets::paragraph(texts.error(error), cx).into_any_element(),
-            Some(Ok(parts)) => {
-                let rows: Vec<_> = parts
-                    .iter()
-                    .enumerate()
-                    .map(|(index, part)| {
-                        let name = part.name.clone();
-                        let file = SharedString::from(&part.name);
-                        let choose = Checkbox::new(("export-part", index))
-                            .label(name_of(&name, texts))
-                            .checked(self.chosen.contains(&name))
-                            .on_change(cx.listener(move |this, on: &bool, _, cx| {
-                                if *on {
-                                    this.chosen.insert(name.clone());
-                                } else {
-                                    this.chosen.remove(&name);
-                                }
-                                cx.notify();
-                            }));
-                        widgets::row(cx)
-                            .h(px(28.))
-                            .justify_between()
-                            .id(("export-row", index))
-                            .tooltip(move |window, cx| Tooltip::new(file.clone()).build(window, cx))
-                            .child(choose)
-                            .child(widgets::note(texts.file_size(part.size), cx))
-                    })
-                    .collect();
-                div()
-                    .id("export-parts")
-                    .flex_1()
-                    .min_h(px(80.))
-                    .overflow_y_scroll()
-                    .children(rows)
-                    .into_any_element()
-            }
-        };
+        let parts = self.parts(cx);
         let notes = (!is_pack && self.has_notes).then(|| {
             Checkbox::new("export-notes")
                 .label(texts.export_notes)
@@ -227,13 +248,7 @@ impl Render for ExportDialog {
             .flex()
             .flex_col()
             .gap(px(14.))
-            .child(widgets::choices(
-                "export-kind",
-                kinds,
-                self.kind,
-                choose,
-                cx,
-            ))
+            .child(self.kinds(cx))
             .child(widgets::hint(hint, cx))
             .child(widgets::field(texts.name, Input::new(&self.name)))
             .children(details)
