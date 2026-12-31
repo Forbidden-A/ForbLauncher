@@ -349,8 +349,8 @@ impl SkinsPage {
 
         let texts = texts(cx);
         let saved = &self.saved[index];
-        let chosen_frame = Frame::ALL[index % Frame::ALL.len()];
-        let frame = FrameLook::quiet(chosen_frame, cx);
+        let frame_kind = Frame::ALL[index % Frame::ALL.len()];
+        let frame = FrameLook::quiet(frame_kind, cx);
         let is_shown = self.chosen == Some(index);
         let player = saved.picture.clone().map(|picture| {
             // It only shows down to the waist.
