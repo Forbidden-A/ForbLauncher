@@ -1764,6 +1764,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "forb-blackmagic"
+version = "0.1.0-beta.5"
+dependencies = [
+ "libc",
+ "windows 0.62.2",
+]
+
+[[package]]
 name = "forb-core"
 version = "0.1.0-beta.5"
 dependencies = [
@@ -1779,6 +1787,7 @@ dependencies = [
  "fastnbt",
  "fastrand",
  "flate2",
+ "forb-blackmagic",
  "futures",
  "hex",
  "httpdate",
@@ -1822,6 +1831,7 @@ version = "0.1.0-beta.5"
 dependencies = [
  "base64 0.23.1",
  "embed-resource",
+ "forb-blackmagic",
  "forb-core",
  "forb-texts",
  "futures",

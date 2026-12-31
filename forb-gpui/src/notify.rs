@@ -7,10 +7,7 @@ use std::{
 };
 
 use gpui_kit::*;
-#[cfg(not(windows))]
 use tracing::warn;
-#[cfg(windows)]
-use windows::Win32::{System::Diagnostics::Debug::MessageBeep, UI::WindowsAndMessaging::MB_OK};
 
 #[cfg(windows)]
 use crate::ui;
@@ -41,9 +38,8 @@ pub(crate) fn notify(title: &str, body: &str, with_sound: bool, cx: &App) {
         body: body.to_owned().into(),
         actions: Vec::new(),
     });
-    if with_sound {
-        // SAFETY: It only plays a sound, and silence is fine too.
-        let _ = unsafe { MessageBeep(MB_OK) };
+    if with_sound && let Err(error) = forb_blackmagic::sound::play_message() {
+        warn!("can't play the sound of a notification: {error}");
     }
 }
 

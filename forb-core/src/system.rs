@@ -1,6 +1,10 @@
 use std::sync::Mutex;
 
+#[cfg(windows)]
+use sysinfo::MemoryRefreshKind;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+#[cfg(any(target_os = "macos", windows))]
+use tracing::warn;
 
 use crate::{Forb, ForbResult, Sample, lock::lock};
 
@@ -97,13 +101,7 @@ pub(crate) fn free_space(folder: &std::path::Path) -> ForbResult<Option<u64>> {
 
 #[cfg(windows)]
 pub(crate) fn free_space(folder: &std::path::Path) -> ForbResult<Option<u64>> {
-    use windows::{Win32::Storage::FileSystem::GetDiskFreeSpaceExW, core::HSTRING};
-
-    let mut free = 0;
-    // SAFETY: The system only writes the number.
-    unsafe { GetDiskFreeSpaceExW(&HSTRING::from(folder), Some(&raw mut free), None, None) }
-        .map_err(std::io::Error::from)?;
-    Ok(Some(free))
+    Ok(Some(forb_blackmagic::disk::free_space(folder)?))
 }
 
 /// How much memory this computer has, or `None` if the OS doesn't say.
@@ -123,39 +121,24 @@ pub fn total_memory_mb() -> Option<u64> {
 /// How much memory this computer has, or `None` if the OS doesn't say.
 #[cfg(windows)]
 pub fn total_memory_mb() -> Option<u64> {
-    memory().map(|it| it.ullTotalPhys / MB)
+    memory().map(|it| it.total_memory() / MB)
 }
 
 #[cfg(windows)]
-fn memory() -> Option<windows::Win32::System::SystemInformation::MEMORYSTATUSEX> {
-    use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
-
-    let mut memory = MEMORYSTATUSEX {
-        dwLength: size_of::<MEMORYSTATUSEX>() as u32,
-        ..MEMORYSTATUSEX::default()
-    };
-    // SAFETY: The system writes as many bytes as `dwLength` says.
-    unsafe { GlobalMemoryStatusEx(&raw mut memory) }.ok()?;
-    Some(memory)
+fn memory() -> Option<System> {
+    let mut system = System::new().ok()?;
+    system.refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram());
+    // It stays at zero if the OS doesn't say.
+    (system.total_memory() > 0).then_some(system)
 }
 
 /// Whether a game that may use `wanted_mb` would slow the whole computer down now.
 #[cfg(target_os = "macos")]
 pub(crate) fn is_memory_low(_wanted_mb: Option<u32>) -> bool {
-    // The system says 1 for normal, 2 for a warning, which is common, and 4 for critical.
-    let mut level: libc::c_int = 0;
-    let mut size = size_of_val(&level);
-    // SAFETY: The system writes at most `size` bytes, which `level` has.
-    let result = unsafe {
-        libc::sysctlbyname(
-            c"kern.memorystatus_vm_pressure_level".as_ptr(),
-            (&raw mut level).cast(),
-            &raw mut size,
-            std::ptr::null_mut(),
-            0,
-        )
-    };
-    result == 0 && level >= 4
+    // A warning is common, so only the critical level counts.
+    forb_blackmagic::memory::pressure()
+        .inspect_err(|error| warn!("can't ask how full the memory is: {error}"))
+        .is_ok_and(|level| level >= 4)
 }
 
 /// Whether a game that may use `wanted_mb` would slow the whole computer down now.
@@ -187,19 +170,15 @@ fn free_memory_kb() -> Option<u64> {
 
 #[cfg(windows)]
 fn free_memory_kb() -> Option<u64> {
-    memory().map(|it| it.ullAvailPhys / 1024)
+    memory().map(|it| it.available_memory() / 1024)
 }
 
 /// Whether this computer runs on a battery right now.
 #[cfg(windows)]
 pub(crate) fn is_on_battery() -> bool {
-    use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
-
-    let mut power = SYSTEM_POWER_STATUS::default();
-    // SAFETY: The system only writes what `power` has space for.
-    let result = unsafe { GetSystemPowerStatus(&raw mut power) };
-    // It says 1 when plugged in, and 255 if it doesn't know.
-    result.is_ok() && power.ACLineStatus == 0
+    forb_blackmagic::battery::is_used()
+        .inspect_err(|error| warn!("can't ask whether the computer is plugged in: {error}"))
+        .unwrap_or(false)
 }
 
 /// Whether this computer runs on a battery right now, blocking.
