@@ -2,7 +2,7 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    fs, io,
+    fs, io, mem,
     path::Path,
 };
 
@@ -31,84 +31,147 @@ pub(super) fn place(
     // Projects that `files` need and the instance already has.
     used: Vec<ProjectKey>,
 ) -> ForbResult<()> {
-    let dir = &forb.inner.dir;
+    let cache = &forb.inner.mods;
     let minecraft = folder.minecraft();
-    let mods = jars(&minecraft.join("mods"))?;
-    let ids = mod_ids(&forb.inner.mods, &mods)?;
-    let with_ids = mods.iter().map(|it| Ok((forb.inner.mods.info(it)?.id, it)));
+    let installed = jars(&minecraft.join("mods"))?;
+    let installed_ids = mod_ids(cache, &installed)?;
+    let with_ids = installed.iter().map(|jar| Ok((cache.info(jar)?.id, jar)));
     let with_ids = with_ids.collect::<ForbResult<Vec<_>>>()?;
 
-    let mut replaced = Vec::new();
-    let mut placed = HashSet::new();
+    let mut placement = Placement {
+        dir: &forb.inner.dir,
+        minecraft: &minecraft,
+        record,
+        placed_ids: HashSet::new(),
+        replaced: Vec::new(),
+    };
     for file in files {
-        let id = mod_id(dir, &file)?;
-        // A starter kit can have both platforms' files of one mod.
-        if id.clone().is_some_and(|it| !placed.insert(it)) {
-            continue;
+        placement.place_file(file, &with_ids)?;
+    }
+    for file in needed {
+        placement.place_needed(file, &installed_ids)?;
+    }
+    placement.switch_on(&used)?;
+    // Last, so that the old files are still there if copying fails.
+    placement.remove_replaced()?;
+    // Going back further could take away what this one needs.
+    placement.record.undos.clear();
+    Ok(())
+}
+
+/// Files on their way into an instance.
+struct Placement<'a> {
+    dir: &'a Dir,
+    minecraft: &'a Path,
+    record: &'a mut ContentRecord,
+    /// The IDs of the mods that were placed.
+    placed_ids: HashSet<String>,
+    /// The old and the new path of each file that was replaced.
+    replaced: Vec<(String, String)>,
+}
+
+impl Placement<'_> {
+    /// Notes that a mod gets placed, returning whether it already was, as a starter kit can
+    /// have both platforms' files of one mod.
+    fn was_placed(&mut self, id: Option<&String>) -> bool {
+        id.is_some_and(|id| !self.placed_ids.insert(id.clone()))
+    }
+
+    /// Places a file that the player wants instead of other versions of it, blocking.
+    fn place_file(
+        &mut self,
+        file: ContentFile,
+        installed: &[(Option<String>, &Jar)],
+    ) -> ForbResult<()> {
+        let id = mod_id(self.dir, &file)?;
+        if self.was_placed(id.as_ref()) {
+            return Ok(());
         }
         let project: Vec<_> = file.origin.iter().map(InstalledProject::key).collect();
         // Each world has its own data packs.
-        let mut old = record.paths_of(&project, world_of(&file.path));
-        let same = with_ids.iter().filter(|(it, _)| id.is_some() && *it == id);
-        for (_, same) in same {
-            let path = same.key();
-            if old.contains(&path) {
+        let mut old_paths = self.record.paths_of(&project, world_of(&file.path));
+        let same_mods = installed
+            .iter()
+            .filter(|(installed_id, _)| id.is_some() && *installed_id == id);
+        for (_, same_mod) in same_mods {
+            let path = same_mod.key();
+            if old_paths.contains(&path) {
                 continue;
             }
-            if record.files.contains_key(&path) {
+            if self.record.files.contains_key(&path) {
                 // Another platform's file of the same mod can be downloaded again.
-                old.push(path);
-            } else if same.on {
-                // The player put it there and may want it back.
-                let off = minecraft.join(&path);
-                let off = if path == file.path {
-                    free_path(&off)?
-                } else {
-                    off
-                };
-                fs::rename(&same.path, off_path(&off.to_string_lossy()))?;
+                old_paths.push(path);
+            } else if same_mod.on {
+                self.switch_off_own(same_mod, &file.path)?;
             }
         }
-        for path in &old {
-            record.files.remove(path);
+        for path in &old_paths {
+            self.record.files.remove(path);
         }
-        replaced.extend(old.into_iter().map(|old| (old, file.path.clone())));
-        add(dir, &minecraft, record, file)?;
+        let replaced = old_paths.into_iter().map(|old| (old, file.path.clone()));
+        self.replaced.extend(replaced);
+        add(self.dir, self.minecraft, self.record, file)
     }
-    for file in needed {
-        let id = mod_id(dir, &file)?;
-        if id.clone().is_some_and(|it| !placed.insert(it)) {
-            continue;
-        }
-        match id.and_then(|id| ids.get(&id)) {
-            Some(same) if same.on => {}
-            Some(same) => fs::rename(&same.path, minecraft.join(same.key()))?,
-            None => add(dir, &minecraft, record, file)?,
-        }
+
+    /// Switches off a mod that the player added and may want back, making space for `new_path`,
+    /// blocking.
+    fn switch_off_own(&self, own_mod: &Jar, new_path: &str) -> ForbResult<()> {
+        let path = own_mod.key();
+        let kept_as = self.minecraft.join(&path);
+        let kept_as = if path == new_path {
+            free_path(&kept_as)?
+        } else {
+            kept_as
+        };
+        fs::rename(&own_mod.path, off_path(&kept_as.to_string_lossy()))?;
+        Ok(())
     }
-    for path in record.paths_of(&used, None) {
-        let (on, off) = (
-            inside(&minecraft, &path)?,
-            inside(&minecraft, &off_path(&path))?,
-        );
-        if !on.exists() && off.exists() {
-            info!("switching on '{path}', which something needs");
-            fs::rename(off, on)?;
+
+    /// Places a file that others need, or switches on the mod if it's there already, blocking.
+    fn place_needed(
+        &mut self,
+        file: ContentFile,
+        installed_ids: &HashMap<String, &Jar>,
+    ) -> ForbResult<()> {
+        let id = mod_id(self.dir, &file)?;
+        if self.was_placed(id.as_ref()) {
+            return Ok(());
+        }
+        match id.and_then(|id| installed_ids.get(&id)) {
+            Some(same_mod) if same_mod.on => Ok(()),
+            Some(same_mod) => {
+                fs::rename(&same_mod.path, self.minecraft.join(same_mod.key()))?;
+                Ok(())
+            }
+            None => add(self.dir, self.minecraft, self.record, file),
         }
     }
 
-    // Last, in case copying fails.
-    for (old, new) in replaced {
-        delete(&inside(&minecraft, &off_path(&old))?)?;
-        keep_using(&minecraft, &old, &new)?;
-        record.follow(&old, &new);
-        if old != new {
-            delete(&inside(&minecraft, &old)?)?;
+    /// Switches on the files of `projects`, blocking.
+    fn switch_on(&self, projects: &[ProjectKey]) -> ForbResult<()> {
+        for path in self.record.paths_of(projects, None) {
+            let when_on = inside(self.minecraft, &path)?;
+            let when_off = inside(self.minecraft, &off_path(&path))?;
+            if !when_on.exists() && when_off.exists() {
+                info!("switching on '{path}', which something needs");
+                fs::rename(when_off, when_on)?;
+            }
         }
+        Ok(())
     }
-    // Going back further could take away what this one needs.
-    record.undos.clear();
-    Ok(())
+
+    /// Deletes the files that were replaced, and lets everything use the new ones, blocking.
+    fn remove_replaced(&mut self) -> ForbResult<()> {
+        for (old, new) in mem::take(&mut self.replaced) {
+            delete(&inside(self.minecraft, &off_path(&old))?)?;
+            keep_using(self.minecraft, &old, &new)?;
+            self.record.follow(&old, &new);
+            if old != new {
+                delete(&inside(self.minecraft, &old)?)?;
+            }
+        }
+        Ok(())
+    }
 }
 
 /// The mods in an instance by their IDs, the one that's switched on if there are two,

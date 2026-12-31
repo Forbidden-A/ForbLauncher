@@ -8,7 +8,7 @@ use crate::{
     download::RemoteFile,
     loader::{fabric::FabricVersionsItem, neoforge::NeoForgeVersionsItem},
 };
-use neoforge::Installer;
+pub(crate) use neoforge::Installer;
 use profile::LoaderProfile;
 
 mod fabric;

@@ -22,7 +22,7 @@ use serde::Deserialize;
 use tracing::{info, warn};
 
 use crate::{
-    Forb, ForbError, ForbResult, Hash, InstanceId, Loader, LoaderKind,
+    Forb, ForbError, ForbResult, Hash, Instance, InstanceId, Loader, LoaderKind,
     content::{ModInfo, jars},
     dir::inside,
     download::{RemoteFile, sha1_of},
@@ -301,6 +301,30 @@ impl Forb {
         self.inner.change(&self.inner.servers.0, change);
     }
 
+    /// Adds a server to the snapshot that lasts until the handle is dropped.
+    fn add_server(
+        &self,
+        id: &InstanceId,
+        order_sender: mpsc::UnboundedSender<Order>,
+    ) -> ServerHandle {
+        self.update_servers(|servers| {
+            servers.push(ServerState {
+                server: RunningServer {
+                    instance_id: id.clone(),
+                    started: false,
+                    stopping: false,
+                },
+                lines: VecDeque::new(),
+                first: 0,
+                order_sender,
+            });
+        });
+        ServerHandle {
+            forb: self.clone(),
+            id: id.clone(),
+        }
+    }
+
     /// Starts a server with the instance's version and mods after `agree_to_eula`,
     /// returning once it stops.
     pub async fn run_server(&self, id: &InstanceId, start: ServerStart) -> ForbResult<()> {
@@ -322,22 +346,7 @@ impl Forb {
         })
         .await?;
         let (order_sender, order_receiver) = mpsc::unbounded();
-        self.update_servers(|servers| {
-            servers.push(ServerState {
-                server: RunningServer {
-                    instance_id: id.clone(),
-                    started: false,
-                    stopping: false,
-                },
-                lines: VecDeque::new(),
-                first: 0,
-                order_sender,
-            });
-        });
-        let handle = ServerHandle {
-            forb: self.clone(),
-            id: id.clone(),
-        };
+        let handle = self.add_server(id, order_sender);
         let own_memory = start.memory_mb;
         self.set_up_server(id, &folder, start).await?;
 
@@ -350,13 +359,7 @@ impl Forb {
             .install_server(&instance.version_id, loader, &java, &files)
             .await?;
         if loader.is_some() {
-            let (from, to) = (instance.game_folder().minecraft(), files.clone());
-            let (mods, settings) = (folder.server_mods(), folder.server_settings());
-            blocking::unblock(move || {
-                copy_mods(&from.join("mods"), &to.join("mods"), &mods)?;
-                copy_settings(&from, &to, &settings)
-            })
-            .await?;
+            copy_from_instance(&instance, &folder).await?;
         }
 
         // The world of a server isn't the game's.
@@ -492,6 +495,17 @@ fn forge_start(folder: &Path, loader: &Loader, version_id: &str) -> Option<Vec<S
     ];
     let name = names.into_iter().find(|it| folder.join(it).is_file())?;
     Some(vec!["-jar".into(), name])
+}
+
+/// Gives the server in `folder` the mods and settings of its instance.
+async fn copy_from_instance(instance: &Instance, folder: &GameFolder) -> ForbResult<()> {
+    let (from, to) = (instance.game_folder().minecraft(), folder.minecraft());
+    let (mods_list, settings_list) = (folder.server_mods(), folder.server_settings());
+    blocking::unblock(move || {
+        copy_mods(&from.join("mods"), &to.join("mods"), &mods_list)?;
+        copy_settings(&from, &to, &settings_list)
+    })
+    .await
 }
 
 /// Gives a server the instance's mods, without the ones that only a player needs, keeping
