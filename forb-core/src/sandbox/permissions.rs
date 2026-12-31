@@ -86,7 +86,7 @@ pub(super) fn is_denied(error: &io::Error) -> bool {
 }
 
 /// Gives what was moved into `folder` its permissions, as Windows keeps those of the folder
-/// before.
+/// before, blocking.
 fn fix_inside(folder: &Path, who: &Sid, may: u32) -> io::Result<()> {
     let mut folders: Vec<PathBuf> = vec![folder.into()];
     while let Some(folder) = folders.pop() {

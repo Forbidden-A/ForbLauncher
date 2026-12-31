@@ -44,6 +44,8 @@ mod limits;
 mod nowhere;
 #[cfg(windows)]
 mod permissions;
+#[cfg(any(target_os = "linux", windows))]
+mod process;
 mod profile;
 mod reports;
 #[cfg(target_os = "macos")]
@@ -97,8 +99,8 @@ pub(crate) struct Sandbox {
 }
 
 impl Sandbox {
-    /// `folder` has to be prepared, and `shared` are folders of Forb that this game uses with
-    /// others, blocking.
+    /// Makes the sandbox for the game in `folder`, which has to be prepared, where `shared` are
+    /// folders of Forb that it uses with others, blocking.
     pub(crate) fn new(
         dir: &Dir,
         folder: &GameFolder,
@@ -113,42 +115,7 @@ impl Sandbox {
             fs::create_dir_all(path)?;
         }
 
-        let mut profile = Profile::default();
-        for path in [dir.java(), dir.libraries(), dir.assets(), folder.assets()] {
-            profile.read(&path);
-        }
-        if cfg!(target_os = "macos") {
-            for path in SHARED_PROGRAMS {
-                profile.read(Path::new(path));
-            }
-            for socket in discord_sockets(&env::temp_dir(), &own.temp) {
-                profile.write(&socket);
-            }
-        }
-        profile.read(&java_folder(java));
-        let anyway = &settings.sandbox.read_anyway;
-        let by_variables = needed_by_variables(&settings.environment);
-        for paths in [&by_variables, &settings.sandbox.read, anyway] {
-            for path in allowed(paths, anyway, dir)? {
-                profile.read(&path);
-            }
-        }
-        for path in allowed(&settings.sandbox.write, &[], dir)? {
-            profile.write(&path);
-        }
-        for path in [
-            folder.minecraft(),
-            folder.natives(),
-            folder.home(),
-            folder.skins(),
-        ] {
-            profile.write(&path);
-        }
-        // The player can't allow anything in Forb's own folder.
-        for path in own.all().chain(shared) {
-            profile.write(path);
-        }
-
+        let profile = files_for(dir, folder, settings, java, shared, &own)?;
         let tag = format!("forb-{}", InstanceId::random());
         let confinement = Confinement::new(&profile, &tag, id)?;
         info!("made a sandbox with {}", counted(profile.len(), "path"));
@@ -170,10 +137,9 @@ impl Sandbox {
         &self.home
     }
 
-    /// What the system says about this game while it runs, or `None` if the player isn't
-    /// allowed to know.
+    /// What the system says about this game while it runs, or `None` on systems other than macOS
+    /// or if Forb can't read it.
     pub(crate) fn reports(&self) -> Option<Reports> {
-        // Other systems don't have any.
         cfg!(target_os = "macos").then(|| Reports::listen(&self.tag))?
     }
 
@@ -279,6 +245,53 @@ pub(crate) fn forget(id: &InstanceId, folder: &GameFolder) -> ForbResult<()> {
     #[cfg(windows)]
     system::forget(id);
     Ok(())
+}
+
+/// Which files the game in `folder` can use, blocking.
+fn files_for(
+    dir: &Dir,
+    folder: &GameFolder,
+    settings: &GameSettings,
+    java: &Path,
+    shared: &[PathBuf],
+    own: &OwnFolders,
+) -> ForbResult<Profile> {
+    let mut profile = Profile::default();
+    for path in [dir.java(), dir.libraries(), dir.assets(), folder.assets()] {
+        profile.read(&path);
+    }
+    if cfg!(target_os = "macos") {
+        for path in SHARED_PROGRAMS {
+            profile.read(Path::new(path));
+        }
+        for socket in discord_sockets(&env::temp_dir(), &own.temp) {
+            profile.write(&socket);
+        }
+    }
+    profile.read(&java_folder(java));
+    let anyway = &settings.sandbox.read_anyway;
+    let by_variables = needed_by_variables(&settings.environment);
+    for paths in [&by_variables, &settings.sandbox.read, anyway] {
+        for path in allowed(paths, anyway, dir)? {
+            profile.read(&path);
+        }
+    }
+    for path in allowed(&settings.sandbox.write, &[], dir)? {
+        profile.write(&path);
+    }
+    for path in [
+        folder.minecraft(),
+        folder.natives(),
+        folder.home(),
+        folder.skins(),
+    ] {
+        profile.write(&path);
+    }
+    // The player can't allow anything in Forb's own folder.
+    for path in own.all().chain(shared) {
+        profile.write(path);
+    }
+    Ok(profile)
 }
 
 /// The ones of `paths` that a game may use, where the player insisted on what's in `anyway`,

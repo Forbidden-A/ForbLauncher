@@ -51,8 +51,8 @@ impl BlockedList {
                 Self::default()
             });
         if let Ok(home) = home_folder() {
-            for it in &mut list.blocked {
-                it.off_limits = is_off_limits(&it.path, &home, root);
+            for blocked in &mut list.blocked {
+                blocked.off_limits = is_off_limits(&blocked.path, &home, root);
             }
         }
         list.blocked
@@ -94,7 +94,8 @@ impl BlockedList {
     }
 }
 
-/// What to ask the player about, for a game that wanted `path`.
+/// What to ask the player about if a game wanted `path`, which is the folder that it's in,
+/// blocking.
 fn worth_asking(path: &Path, home: &Path) -> PathBuf {
     let folder = path.parent().filter(|_| !path.is_dir());
     // Their home folder has everything in it.

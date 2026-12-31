@@ -11,12 +11,12 @@ use std::{
 
 use forb_blackmagic::{administrator, appcontainer, permissions::Sid};
 use sha2::{Digest, Sha256};
-use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
 use tracing::{info, warn};
 
 use super::{
     OwnFolders,
     permissions::{grant, is_denied, sees_names, show_names},
+    process::started_by,
     profile::Profile,
 };
 use crate::{ForbError, ForbResult, InstanceId, game::GameFolder, hidden::hidden};
@@ -54,7 +54,7 @@ const PASSED_VARIABLES: [&str; 18] = [
     "windir",
 ];
 
-/// Windows doesn't care about small and capital letters.
+/// Whether a game gets the variable `name` from Forb, in small or capital letters.
 pub(super) fn is_passed(name: &str) -> bool {
     let mut passed = PASSED_VARIABLES.iter().chain(&super::PASSED_VARIABLES);
     passed.any(|it| it.eq_ignore_ascii_case(name))
@@ -120,11 +120,11 @@ impl Confinement {
             // A game gets only those of its rules, so nothing has to be taken back once the
             // player doesn't allow a folder anymore.
             let kind = if rule.write { "write" } else { "read" };
-            let own = capability(&format!("forb-{kind}-{}", rule.path.display()));
-            let who = Sid::new(&own).map_err(failed)?;
+            let own_id = capability(&format!("forb-{kind}-{}", rule.path.display()));
+            let who = Sid::new(&own_id).map_err(failed)?;
             grant(&rule.path, &who, rule.write).map_err(failed)?;
-            if !capabilities.contains(&own) {
-                capabilities.push(own);
+            if !capabilities.contains(&own_id) {
+                capabilities.push(own_id);
             }
         }
         let above = capability(FOLDERS_ABOVE);
@@ -231,23 +231,8 @@ pub fn run_as_helper() {
 /// The game that another Forb with the number `process` started, or `process` itself without
 /// a sandbox, blocking.
 pub(super) fn game_in(process: u32) -> Option<u32> {
-    let own = env::current_exe().ok()?;
-    let own = own.file_name()?;
-    let mut system = System::new().ok()?;
-    system.refresh_processes_specifics(
-        ProcessesToUpdate::All,
-        false,
-        ProcessRefreshKind::nothing().without_tasks(),
-    );
-    let mut id = sysinfo::Pid::from_u32(process);
-    while system.process(id)?.name() == own {
-        let mut processes = system.processes().values();
-        // Windows adds one for the output of programs without a window.
-        id = processes
-            .find(|it| it.parent() == Some(id) && it.name() != "conhost.exe")?
-            .pid();
-    }
-    Some(id.as_u32())
+    let forb = env::current_exe().ok()?;
+    started_by(process, forb.file_name()?)
 }
 
 #[cfg(test)]
