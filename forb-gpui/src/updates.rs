@@ -20,6 +20,7 @@ use crate::{
     ui, versions, widgets,
 };
 
+/// The dialog with the updates.
 struct Updates {
     id: InstanceId,
     updates: Vec<Update>,

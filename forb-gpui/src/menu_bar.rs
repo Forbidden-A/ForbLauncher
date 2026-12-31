@@ -11,6 +11,7 @@ use crate::menu_bar_icon::{Line, MenuBarIcon};
 /// What the icon is called, and what it says without a picture.
 const NAME: &str = "Forb";
 
+/// The icon that's shown now.
 struct Shown {
     item: Icon,
     lines: Vec<Line>,

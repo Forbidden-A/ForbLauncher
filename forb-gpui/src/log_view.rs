@@ -27,7 +27,7 @@ use crate::{
 
 /// How far lines are measured outside of the visible part while they're wrapped.
 const OVERDRAW: Pixels = px(600.);
-/// Older lines are forgotten.
+/// How many lines are kept.
 const MAX_LINES: usize = 20_000;
 
 /// One line on the screen, which can be one of several from an entry.
@@ -83,6 +83,7 @@ pub(crate) struct LogView {
     files: Vec<LogFile>,
     /// The one that's shown instead of the last game's.
     file: Option<LogFile>,
+    /// `Store::file_changes` when Forb looked for `files` last.
     file_changes: Option<u64>,
     _reading: Task<()>,
     _subscriptions: [Subscription; 2],
@@ -424,7 +425,7 @@ impl LogView {
         }
     }
 
-    /// "14:03:27".
+    /// The time of day of `time`, e.g., "14:03:27".
     fn time(&self, time: SystemTime) -> String {
         Timestamp::try_from(time)
             .map(|time| time.to_zoned_datetime(self.time_zone.clone()))

@@ -16,16 +16,13 @@ use ksni::{
 use tracing::info;
 
 use crate::{
-    menu_bar_icon::{Line, MenuBarIcon, in_square},
+    menu_bar_icon::{Line, MenuBarIcon, SHOW_FORB, TRAY_COLOR, in_square},
     ui::run_in_background,
 };
 
 const ID: &str = "io.github.forbidden-a.forb";
-/// Tells the picture apart from light and dark panels.
-const COLOR: [u8; 3] = [0x7d, 0xb4, 0x5f];
-/// The line of the menu that shows Forb's window.
-const SHOW_FORB: usize = 0;
 
+/// The icon as the library for trays wants it.
 struct ForbTray {
     lines: Vec<Line>,
     icon: MenuBarIcon,
@@ -102,7 +99,7 @@ impl Tray for ForbTray {
 
 /// The picture as trays want it.
 fn pixmap(picture: image::RgbaImage) -> Icon {
-    let [red, green, blue] = COLOR;
+    let [red, green, blue] = TRAY_COLOR;
     let (size, data) = in_square(&picture, |alpha| [alpha, red, green, blue]);
     Icon {
         width: size as i32,
@@ -111,11 +108,13 @@ fn pixmap(picture: image::RgbaImage) -> Icon {
     }
 }
 
+/// What the thread of the icon has to show.
 enum Change {
     Icon(MenuBarIcon),
     Lines(Vec<Line>),
 }
 
+/// The icon that's shown now, as the window sees it.
 struct Shown {
     change_sender: UnboundedSender<Change>,
     is_there: Arc<AtomicBool>,

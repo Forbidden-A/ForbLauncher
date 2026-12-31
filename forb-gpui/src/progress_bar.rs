@@ -20,7 +20,9 @@ use crate::{
     widgets,
 };
 
+/// How high the bar is.
 const HEIGHT: Pixels = px(60.);
+/// How wide the box with the details is.
 const DETAILS_WIDTH: Pixels = px(394.);
 /// How high the box with flowers is.
 const FLOWERS_HEIGHT: f32 = 40.;
@@ -34,7 +36,7 @@ const NAMED_FILES: usize = 3;
 const FILE_LINE: f32 = 18.;
 /// How long the bar says that everything's done.
 const DONE_TIME: Duration = Duration::from_millis(2500);
-
+/// How often the bar looks at the tasks by itself.
 const TICK: Duration = Duration::from_secs(1);
 
 /// What Forb is downloading or installing, at the bottom of the window.

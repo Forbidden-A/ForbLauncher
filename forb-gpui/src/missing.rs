@@ -11,6 +11,7 @@ use gpui_kit::{
 
 use crate::{store::Store, texts::texts, ui, widgets};
 
+/// The dialog with the missing mods.
 struct Missing {
     id: InstanceId,
     found: Option<ForbResult<Vec<Project>>>,

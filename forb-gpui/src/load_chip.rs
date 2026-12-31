@@ -18,9 +18,11 @@ use crate::{
 
 /// How long to wait until the next look.
 const PAUSE: Duration = Duration::from_secs(2);
+/// How long the first two looks are apart.
 const FIRST_PAUSE: Duration = Duration::from_millis(500);
 const GB: f64 = 1024. * 1024. * 1024.;
 
+/// The box with the load of the processor and the memory in use.
 #[derive(Default)]
 pub(crate) struct LoadChip {
     /// `None` until the first look, or if the OS doesn't say.

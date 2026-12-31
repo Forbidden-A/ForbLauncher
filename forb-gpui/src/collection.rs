@@ -17,6 +17,7 @@ use crate::{
     ui, widgets,
 };
 
+/// The dialog with the projects of a collection.
 struct CollectionView {
     id: InstanceId,
     /// `None` until it's there.
@@ -100,7 +101,7 @@ impl CollectionView {
 }
 
 impl Render for CollectionView {
-    /// Draws the field for the link, and what's in the collection.
+    /// Draws what's in the collection, and the buttons that add it.
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let page = div()

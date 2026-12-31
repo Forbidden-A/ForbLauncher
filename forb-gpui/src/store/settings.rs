@@ -199,17 +199,9 @@ impl Store {
                 return;
             };
             let _ = this.update(cx, |this, cx| {
-                let written = destination.clone();
-                this.run_command_then(
-                        cx,
-                        move |forb| async move {
-                            forb.export_theme(&name, background, &destination).await
-                        },
-                        move |_, (), cx| {
-                            ui::say(texts::texts(cx).common.exported, cx);
-                            cx.reveal_path(&written);
-                        },
-                    );
+                this.run_export(cx, destination, |forb, to| async move {
+                    forb.export_theme(&name, background, &to).await
+                });
             });
         })
         .detach();

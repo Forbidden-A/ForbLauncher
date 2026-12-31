@@ -21,6 +21,7 @@ use crate::{
     ui, widgets,
 };
 
+/// The dialog that asks what to export, and how.
 struct ExportDialog {
     id: InstanceId,
     kind: ExportKind,
@@ -73,7 +74,7 @@ pub(crate) fn show(id: &InstanceId, window: &mut Window, cx: &mut App) {
 }
 
 impl ExportDialog {
-    /// Everything for a whole instance, and only what packs usually have for a pack.
+    /// Chooses everything for a whole instance, and only what packs usually have for a pack.
     fn choose_usual(&mut self) {
         let parts = self.parts.iter().flat_map(|it| it.iter().flatten());
         let whole = self.kind == ExportKind::Instance;
@@ -104,15 +105,9 @@ impl ExportDialog {
             let _ = cx.update(|window, cx| {
                 window.close_dialog(cx);
                 Store::global(cx).update(cx, |store, cx| {
-                    let written = to.clone();
-                    store.run_command_then(
-                        cx,
-                        move |forb| async move { forb.export(&id, &export, &to).await },
-                        move |_, (), cx| {
-                            ui::say(texts(cx).common.exported, cx);
-                            cx.reveal_path(&written);
-                        },
-                    );
+                    store.run_export(cx, to, |forb, to| async move {
+                        forb.export(&id, &export, &to).await
+                    });
                 });
             });
         })

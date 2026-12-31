@@ -13,10 +13,11 @@ use gpui_kit::{
 
 use crate::{store::Store, texts::texts, theme::look, ui, widgets};
 
+/// The dialog with the suggested projects.
 struct Suggestions {
     id: InstanceId,
     found: Option<ForbResult<Vec<Suggested>>>,
-    /// The places of the ones that the player wanted.
+    /// The rows of the ones that the player installed.
     chosen: HashSet<usize>,
     _loading: Task<()>,
 }

@@ -25,6 +25,7 @@ mod browser;
 mod collection;
 mod copy_dialog;
 mod export_dialog;
+mod failed_window;
 mod from_website;
 mod full_text;
 mod give_packs;
@@ -66,11 +67,12 @@ mod website_text;
 mod widgets;
 mod window;
 
+use failed_window::FailedWindow;
 use http::Pictures;
 use icons::Icons;
 use store::Store;
 use texts::texts;
-use window::{FailedWindow, MainWindow};
+use window::MainWindow;
 
 /// What systems know Forb by.
 const APP_ID: &str = "io.github.forbidden-a.forb";

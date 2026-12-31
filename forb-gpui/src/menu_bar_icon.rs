@@ -6,9 +6,16 @@ use std::io;
 pub(crate) use forb_blackmagic::menu::Line;
 use image::RgbaImage;
 
+/// The window from Forb's icon.
 const IDLE: &[u8] = include_bytes!("../assets/menu-bar/usual.png");
 /// The same window with a dot next to it.
 const PLAYING: &[u8] = include_bytes!("../assets/menu-bar/playing.png");
+/// The colour of the icon in trays, which stands out on light and dark ones.
+#[cfg(not(target_os = "macos"))]
+pub(crate) const TRAY_COLOR: [u8; 3] = [0x7d, 0xb4, 0x5f];
+/// The line of the menu that shows Forb's window.
+#[cfg(not(target_os = "macos"))]
+pub(crate) const SHOW_FORB: usize = 0;
 /// How many pixels a point has in the pictures.
 const SCALE: u32 = 2;
 /// How wide the window is in both pictures, in points.
@@ -35,7 +42,7 @@ pub(crate) struct DrawnIcon {
 }
 
 impl MenuBarIcon {
-    /// With the progress from 0 to 1, if Forb knows it.
+    /// What the icon shows with the `progress` from 0 to 1, if Forb knows it.
     pub(crate) fn new(is_playing: bool, progress: Option<f64>) -> Self {
         let full_rows = progress.map(|it| (it.clamp(0., 1.) * f64::from(ROWS)) as u32);
         Self {

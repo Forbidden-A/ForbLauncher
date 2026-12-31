@@ -14,7 +14,7 @@ mod tabs;
 mod updates;
 mod windows;
 
-use std::{future::Future, mem, rc::Rc, time::Duration};
+use std::{future::Future, mem, path::PathBuf, rc::Rc, time::Duration};
 
 use forb_core::{
     AccountsSnapshot, BlockedDownload, Forb, ForbError, ForbResult, GameLink, GamesSnapshot,
@@ -282,6 +282,26 @@ impl Store {
         self.forget_end(id);
         let id = id.clone();
         self.run_file_command(cx, |forb| work(forb, id));
+    }
+
+    /// Runs `work`, which writes the file `to`, then shows that in the system's file manager.
+    pub(crate) fn run_export<F>(
+        &mut self,
+        cx: &mut Context<Self>,
+        to: PathBuf,
+        work: impl FnOnce(Forb, PathBuf) -> F,
+    ) where
+        F: Future<Output = ForbResult<()>> + Send + 'static,
+    {
+        let written = to.clone();
+        self.run_command_then(
+            cx,
+            |forb| work(forb, to),
+            move |_, (), cx| {
+                ui::say(texts(cx).common.exported, cx);
+                cx.reveal_path(&written);
+            },
+        );
     }
 
     /// Shows and logs what went wrong, or shows nothing anymore.

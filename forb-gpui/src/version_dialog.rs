@@ -28,6 +28,7 @@ use crate::{
 /// How long to wait for another choice before Forb looks at the mods.
 const LOOK_DELAY: Duration = Duration::from_millis(400);
 
+/// The dialog with the versions of Minecraft and mod loaders.
 struct VersionDialog {
     id: InstanceId,
     version: String,
@@ -73,7 +74,7 @@ pub(crate) fn show(id: &InstanceId, window: &mut Window, cx: &mut App) {
         let (versions, loader_versions) = (select(cx, window), select(cx, window));
         let subscriptions = [
             cx.observe_in(&store, window, |this, _, window, cx| {
-                this.list(window, cx);
+                this.fill_lists(window, cx);
                 cx.notify();
             }),
             cx.subscribe_in(
@@ -86,7 +87,7 @@ pub(crate) fn show(id: &InstanceId, window: &mut Window, cx: &mut App) {
                     this.version = version.to_string();
                     this.loader_version = None;
                     this.wanted = None;
-                    this.list(window, cx);
+                    this.fill_lists(window, cx);
                     cx.notify();
                 },
             ),
@@ -116,7 +117,7 @@ pub(crate) fn show(id: &InstanceId, window: &mut Window, cx: &mut App) {
             _looking: Task::ready(()),
             _subscriptions: subscriptions,
         };
-        dialog.list(window, cx);
+        dialog.fill_lists(window, cx);
         dialog
     });
     ui::show_view(texts(cx).common.change_version, px(460.), view, window, cx);
@@ -209,8 +210,8 @@ impl VersionDialog {
         )
     }
 
-    /// Fills both lists with what the store knows.
-    fn list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Fills both lists with what the store knows, loading what's missing.
+    fn fill_lists(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.look_at_mods(cx);
         let store = Store::global(cx);
         if let Some(versions) = &store.read(cx).making.versions {
@@ -309,7 +310,7 @@ impl VersionDialog {
             this.loader_version = None;
             this.listed = None;
             this.wanted = None;
-            this.list(window, cx);
+            this.fill_lists(window, cx);
         });
         let versions = self.loader.map(|kind| {
             if self.lacks_loader(cx) {
@@ -364,7 +365,7 @@ impl Render for VersionDialog {
         let texts = texts(cx);
         let include = ui::on_choice(cx, |this: &mut Self, included, window, cx| {
             this.included = included;
-            this.list(window, cx);
+            this.fill_lists(window, cx);
         });
         let included = widgets::included_versions(self.included, include, cx);
         let versions = div()

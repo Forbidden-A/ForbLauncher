@@ -19,6 +19,7 @@ use crate::{
 /// How often Forb looks for new files.
 const PAUSE: Duration = Duration::from_secs(1);
 
+/// The dialog with what the player downloaded.
 struct FromWebsite {
     id: InstanceId,
     /// What arrived so far, or why Forb can't look.

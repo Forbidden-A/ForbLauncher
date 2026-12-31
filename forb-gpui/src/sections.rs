@@ -15,6 +15,7 @@ const PADDING: Pixels = px(14.);
 /// How much of a section can be hidden while its link is the current one.
 const HIDDEN: Pixels = px(20.);
 
+/// Where the linked sections of a page are.
 #[derive(Default)]
 struct Places {
     /// How far each linked section is from the top.

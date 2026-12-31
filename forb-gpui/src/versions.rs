@@ -36,6 +36,7 @@ enum Purpose {
     AddPack(InstanceId),
 }
 
+/// The dialog with the versions of a project.
 struct Versions {
     purpose: Purpose,
     project: Option<Project>,

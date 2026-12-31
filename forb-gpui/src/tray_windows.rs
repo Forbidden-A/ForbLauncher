@@ -7,16 +7,12 @@ use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use tracing::warn;
 
 use crate::{
-    menu_bar_icon::{Line, MenuBarIcon, in_square},
+    menu_bar_icon::{Line, MenuBarIcon, SHOW_FORB, TRAY_COLOR, in_square},
     ui::run_in_background,
     widgets::is_rtl,
 };
 
-/// Tells the picture apart from light and dark taskbars.
-const COLOR: [u8; 3] = [0x7d, 0xb4, 0x5f];
-/// The line of the menu that shows Forb's window.
-const SHOW_FORB: usize = 0;
-
+/// The icon that's shown now.
 struct Shown {
     tray: Tray,
     icon: MenuBarIcon,
@@ -112,7 +108,7 @@ pub(crate) fn hide() {
 /// The picture as Windows wants it.
 fn drawn(icon: MenuBarIcon) -> Option<Picture> {
     let picture = icon.picture()?;
-    let [red, green, blue] = COLOR;
+    let [red, green, blue] = TRAY_COLOR;
     let (size, colors) = in_square(&picture, |alpha| [red, green, blue, alpha]);
     Picture::new(size, colors)
         .inspect_err(|error| warn!("can't draw the icon in the taskbar: {error}"))

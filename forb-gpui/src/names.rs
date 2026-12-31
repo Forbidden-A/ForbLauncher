@@ -6,7 +6,7 @@ use gpui_kit::{
     *,
 };
 
-/// Names where the ones that fit best come first in a search.
+/// A list of names where the ones that fit best come first in a search.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Names {
     all: Vec<SharedString>,

@@ -8,6 +8,7 @@ use gpui_kit::{
 
 use crate::{full_text::full_text, store::Store, texts::texts, theme::look, ui, widgets};
 
+/// The dialog with the instances of other launchers.
 struct Reimport {
     id: InstanceId,
     name: String,

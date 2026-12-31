@@ -14,6 +14,7 @@ use gpui_kit::{
 
 use crate::{full_text::full_text, texts::texts, ui, widgets};
 
+/// Where a picture is.
 #[derive(Debug, Clone)]
 pub(crate) enum Source {
     Website(String),
@@ -27,6 +28,7 @@ pub(crate) struct Shown {
     pub(crate) title: Option<String>,
 }
 
+/// The dialog with one of several pictures.
 struct Viewer {
     pictures: Vec<Shown>,
     current: usize,

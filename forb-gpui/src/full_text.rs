@@ -28,6 +28,7 @@ pub(crate) fn shortened(text: impl Into<SharedString>, all: impl Into<SharedStri
     }
 }
 
+/// Text on one line that knows whether it was cut off.
 pub(crate) struct FullText {
     inside: Stateful<Div>,
     layout: TextLayout,

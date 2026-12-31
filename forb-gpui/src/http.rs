@@ -8,6 +8,7 @@ use http_client::{
     http::{HeaderValue, Request, Response},
 };
 
+/// What GPUI loads pictures with.
 pub(crate) struct Pictures(pub(crate) Forb);
 
 impl HttpClient for Pictures {
