@@ -67,7 +67,7 @@ impl SettingsPage {
             (texts.free_storage_question)(name, &texts.file_size(size)),
             hint,
             texts.free_storage,
-            true,
+            ui::Risk::Dangerous,
             move |_, cx| {
                 let _ = page.update(cx, |page, cx| page.free(part, cx));
             },

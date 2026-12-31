@@ -45,7 +45,7 @@ pub(crate) use installs::{Install, InstallKey};
 pub(crate) use instances::{Creating, NewDetails};
 pub(crate) use itself::ForbUpdateState;
 pub(crate) use tabs::{Neighbor, NewFrom, Page};
-pub(crate) use updates::ModUpdates;
+pub(crate) use updates::{ModUpdates, SearchedBy};
 pub(crate) use windows::Place;
 
 /// How long to collect changes before drawing them.

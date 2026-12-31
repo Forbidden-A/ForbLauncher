@@ -230,7 +230,7 @@ impl WorldFiles {
                 texts.restore_question,
                 texts.restore_details,
                 texts.restore,
-                true,
+                ui::Risk::Dangerous,
                 move |_, cx| {
                     let (it, backup) = (files.clone(), backup.clone());
                     let work = |forb: Forb| async move {
@@ -300,7 +300,7 @@ impl WorldFiles {
                 (texts.delete_question)(&name),
                 texts.delete_world_details,
                 texts.move_to_trash,
-                true,
+                ui::Risk::Dangerous,
                 move |_, cx| {
                     files.change(cx, |forb, it| async move {
                         forb.delete_world(&it.id, &it.folder).await

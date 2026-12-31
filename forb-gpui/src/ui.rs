@@ -402,7 +402,7 @@ pub(crate) fn save_kit<T: Send + 'static, F>(
                 (texts(cx).replace_kit)(&name),
                 texts(cx).replace_kit_details,
                 texts(cx).replace,
-                true,
+                Risk::Dangerous,
                 move |_, cx| run_command_and_say(texts(cx).kit_saved, |forb| work(forb, true), cx),
                 window,
                 cx,
@@ -455,7 +455,7 @@ fn leave(title: &'static str, ok_label: &'static str, then: fn(&mut App), cx: &m
                 title,
                 texts(cx).quit_server_details,
                 ok_label,
-                true,
+                Risk::Dangerous,
                 move |_, cx| {
                     let store = Store::global(cx);
                     store.update(cx, |store, cx| store.stop_servers_and(then, cx));
@@ -511,12 +511,20 @@ pub(crate) fn dialog_height(window: &Window) -> Pixels {
     (widgets::content_size(window).height - px(240.)).min(px(520.))
 }
 
+/// Whether something can cost the player anything, which their questions show with the colour
+/// of the button.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Risk {
+    Harmless,
+    Dangerous,
+}
+
 /// Asks the player before running `work`.
 pub(crate) fn confirm(
     title: impl Into<SharedString>,
     details: impl Into<SharedString>,
     ok_label: impl Into<SharedString>,
-    is_dangerous: bool,
+    risk: Risk,
     work: impl Fn(&mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
@@ -532,10 +540,9 @@ pub(crate) fn confirm(
             .title(title.clone())
             .map(|it| described(it, details.clone(), cx))
             .ok_text(ok_label.clone())
-            .ok_variant(if is_dangerous {
-                ButtonVariant::Danger
-            } else {
-                ButtonVariant::Primary
+            .ok_variant(match risk {
+                Risk::Dangerous => ButtonVariant::Danger,
+                Risk::Harmless => ButtonVariant::Primary,
             })
             .cancel_text(texts(cx).cancel)
             .on_ok(move |_, window, cx| {
@@ -562,7 +569,7 @@ pub(crate) fn ask_to_trash(
         question,
         details,
         texts.move_to_trash,
-        true,
+        Risk::Dangerous,
         work,
         window,
         cx,
@@ -579,7 +586,15 @@ pub(crate) fn ask_to_remove(
     let texts = texts(cx);
     let question = (texts.remove_one_question)(name);
     let details = texts.remove_one_details;
-    confirm(question, details, texts.remove, true, work, window, cx);
+    confirm(
+        question,
+        details,
+        texts.remove,
+        Risk::Dangerous,
+        work,
+        window,
+        cx,
+    );
 }
 
 /// Puts `text` below the title of a dialog.

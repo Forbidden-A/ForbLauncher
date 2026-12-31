@@ -75,7 +75,7 @@ pub(crate) fn ask_to_remove(
         texts.remove_question,
         (texts.remove_needed)(&needing.join(", ")),
         texts.move_to_trash,
-        true,
+        ui::Risk::Dangerous,
         move |_, cx| work(cx),
         window,
         cx,

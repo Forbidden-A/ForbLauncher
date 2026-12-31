@@ -414,7 +414,7 @@ impl ServerPage {
                 texts.end_server,
                 texts.end_server_hint,
                 texts.end_server,
-                true,
+                ui::Risk::Dangerous,
                 move |_, cx| Store::global(cx).read(cx).forb.end_server(&id),
                 window,
                 cx,

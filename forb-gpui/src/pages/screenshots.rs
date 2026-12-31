@@ -726,7 +726,7 @@ fn screenshot_menu(
                 texts.upload_picture,
                 texts.upload_picture_details,
                 texts.upload,
-                false,
+                ui::Risk::Harmless,
                 move |_, cx| {
                     let path = path.clone();
                     Store::global(cx).update(cx, |store, cx| {

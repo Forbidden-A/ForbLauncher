@@ -20,7 +20,7 @@ use super::FilesPage;
 use crate::{
     full_text::full_text,
     pages::instance::panel::Space,
-    store::{ModUpdates, Store},
+    store::{ModUpdates, SearchedBy, Store},
     texts::texts,
     theme::text_size,
     ui::on_store,
@@ -111,7 +111,7 @@ impl FilesPage {
             })
             .tooltip(texts.search_updates)
             .on_click(on_store(move |store, cx| {
-                store.search_updates(&id, true, cx);
+                store.search_updates(&id, SearchedBy::Player, cx);
             }));
         buttons.child(search)
     }
@@ -187,7 +187,7 @@ impl FilesPage {
                     .label(texts(cx).search_updates)
                     .loading(is_searching)
                     .on_click(on_store(move |store, cx| {
-                        store.search_updates(&id, true, cx);
+                        store.search_updates(&id, SearchedBy::Player, cx);
                     }));
                 let rows = unchecked.iter().map(|(name, reason)| {
                     let name = div().min_w_0().truncate().child(full_text(name.clone()));

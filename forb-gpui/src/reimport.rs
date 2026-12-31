@@ -47,7 +47,7 @@ fn ask(id: InstanceId, from: ImportableInstance, window: &mut Window, cx: &mut A
         (texts.reimport_question)(&from.name),
         texts.reimport_details,
         texts.reimport,
-        true,
+        ui::Risk::Dangerous,
         move |window, cx| {
             window.close_all_dialogs(cx);
             let (id, launcher, folder) = (id.clone(), from.launcher, from.folder.clone());

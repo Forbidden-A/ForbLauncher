@@ -256,7 +256,7 @@ impl LogView {
             texts.upload_log,
             texts.upload_log_details,
             texts.upload,
-            false,
+            ui::Risk::Harmless,
             move |_, cx| {
                 let text = text.clone();
                 Store::global(cx).update(cx, |store, cx| {

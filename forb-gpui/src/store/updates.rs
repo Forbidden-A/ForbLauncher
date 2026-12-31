@@ -26,6 +26,15 @@ pub(crate) struct ModUpdates {
     install: Option<Task<()>>,
 }
 
+/// Who wants to know about updates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SearchedBy {
+    /// The player, who hears what went wrong.
+    Player,
+    /// Forb by itself, so nobody has to know that they're offline.
+    Forb,
+}
+
 impl ModUpdates {
     /// Whether a search for updates is going on.
     pub(crate) fn searching(&self) -> bool {
@@ -43,7 +52,7 @@ impl Store {
     pub(crate) fn search_updates_sometimes(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
         let searched_at = self.updates.get(id).and_then(|it| it.searched_at);
         if searched_at.is_none_or(|it| it.elapsed() > UPDATES_AGE) {
-            self.search_updates(id, false, cx);
+            self.search_updates(id, SearchedBy::Forb, cx);
         }
     }
 
@@ -67,8 +76,13 @@ impl Store {
         }
     }
 
-    /// Searches for updates, showing errors only if the player `asked` for it.
-    pub(crate) fn search_updates(&mut self, id: &InstanceId, asked: bool, cx: &mut Context<Self>) {
+    /// Searches for updates, showing errors only if the player asked for it.
+    pub(crate) fn search_updates(
+        &mut self,
+        id: &InstanceId,
+        searched_by: SearchedBy,
+        cx: &mut Context<Self>,
+    ) {
         let (forb, id) = (self.forb.clone(), id.clone());
         let command = {
             let id = id.clone();
@@ -84,8 +98,7 @@ impl Store {
                     Err(error) => {
                         // The next look tries again.
                         updates.searched_at = None;
-                        // Nobody needs to know that they're offline.
-                        if asked {
+                        if searched_by == SearchedBy::Player {
                             this.show_problem(error);
                         }
                     }
@@ -153,7 +166,7 @@ impl Store {
             move |this, result, cx| {
                 this.updates.entry(id.clone()).or_default().install = None;
                 this.reload_installed(&id, cx);
-                this.search_updates(&id, false, cx);
+                this.search_updates(&id, SearchedBy::Forb, cx);
                 if let Some(instance) = this.instances.get(&id) {
                     this.notify_if_ok(&instance.name, texts::texts(cx).now_updated, &result, cx);
                 }

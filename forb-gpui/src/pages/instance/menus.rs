@@ -454,7 +454,7 @@ fn ask_to_undo_pack(id: &InstanceId, window: &mut Window, cx: &mut App) {
         texts.undo_pack_question,
         texts.undo_pack_details,
         texts.go_back,
-        false,
+        ui::Risk::Harmless,
         move |_, cx| {
             let id = id.clone();
             Store::global(cx).update(cx, |store, cx| {
@@ -512,7 +512,7 @@ pub(crate) fn ask_to_delete(id: &InstanceId, window: &mut Window, cx: &mut App) 
         (texts.delete_question)(&name.unwrap_or_default()),
         texts.delete_details,
         texts.move_to_trash,
-        true,
+        ui::Risk::Dangerous,
         move |_, cx| Store::global(cx).update(cx, |store, cx| store.delete(&id, cx)),
         window,
         cx,

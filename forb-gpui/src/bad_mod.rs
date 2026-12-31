@@ -89,7 +89,7 @@ fn switch_off(id: &InstanceId, found: &NamedMod, window: &mut Window, cx: &mut A
             (texts.switch_off_question)(&found.name),
             (texts.switch_off_needing)(&names.join(", ")),
             texts.switch_off,
-            false,
+            ui::Risk::Harmless,
             move |_, cx| work(cx),
             window,
             cx,
@@ -108,7 +108,7 @@ pub(crate) fn ask_to_search(id: &InstanceId, window: &mut Window, cx: &mut App) 
             texts.find_bad_mod,
             (texts.find_bad_mod_details)(count, ProblemSearch::starts_for(count)),
             texts.start_search,
-            false,
+            ui::Risk::Harmless,
             move |_, cx| {
                 let id = searched.clone();
                 Store::global(cx).update(cx, |store, _| store.forget_end(&id));

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use forb_core::{FileKind, Forb, ForbResult, InstanceId, Platform, Project};
 use gpui_kit::*;
 
-use super::{NewFrom, Page, Store};
+use super::{NewFrom, Page, SearchedBy, Store};
 use crate::{
     texts,
     ui::{self, Wanted},
@@ -84,7 +84,7 @@ impl Store {
             move |this, result: ForbResult<Option<InstanceId>>, cx| {
                 if let Some(id) = &key.instance {
                     this.reload_installed(id, cx);
-                    this.search_updates(id, false, cx);
+                    this.search_updates(id, SearchedBy::Forb, cx);
                     this.files_changed(cx);
                 }
                 // This runs in that task and can't drop it.

@@ -58,7 +58,15 @@ fn ask_to_import(path: PathBuf, about: &PackAbout, cx: &mut App) {
         };
         let _ = window.update(cx, |_, window, cx| {
             let title = (texts.pack_question)(&name);
-            ui::confirm(title, details, texts.install, false, import, window, cx);
+            ui::confirm(
+                title,
+                details,
+                texts.install,
+                ui::Risk::Harmless,
+                import,
+                window,
+                cx,
+            );
         });
     });
 }

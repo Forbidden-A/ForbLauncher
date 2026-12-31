@@ -306,7 +306,7 @@ fn ask_to_restart(id: &InstanceId, window: &mut Window, cx: &mut App) {
         texts.restart_question,
         texts.restart_details,
         texts.restart,
-        false,
+        ui::Risk::Harmless,
         move |_, cx| Store::global(cx).update(cx, |store, cx| store.restart(&id, cx)),
         window,
         cx,

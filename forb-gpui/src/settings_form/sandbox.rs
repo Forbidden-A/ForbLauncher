@@ -209,7 +209,7 @@ fn ask_to_insist(
         (texts.private_folder_question)(&shown.join(", ")),
         texts.private_folder_risks,
         texts.allow_anyway,
-        true,
+        ui::Risk::Dangerous,
         move |_, cx| {
             let _ = form.update(cx, |form, cx| {
                 for path in &paths {
@@ -231,7 +231,7 @@ fn ask_to_switch_off(window: &mut Window, cx: &mut Context<SettingsForm>) {
         texts.sandbox_question,
         texts.sandbox_risks,
         texts.switch_off,
-        true,
+        ui::Risk::Dangerous,
         move |_, cx| {
             let _ = form.update(cx, |form, cx| form.switch_sandbox(false, cx));
         },

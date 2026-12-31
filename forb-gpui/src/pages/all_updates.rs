@@ -8,7 +8,7 @@ use gpui_kit::{
 
 use crate::{
     full_text::full_text,
-    store::{ModUpdates, Store},
+    store::{ModUpdates, SearchedBy, Store},
     texts::texts,
     theme::look,
     ui::on_store,
@@ -47,7 +47,7 @@ pub(crate) fn all_updates(store: &Store, cx: &App) -> impl IntoElement {
                 .map(|it| it.id.clone())
                 .collect();
             for id in modded {
-                store.search_updates(&id, true, cx);
+                store.search_updates(&id, SearchedBy::Player, cx);
             }
         }));
     let update = (outdated > 1).then(|| {
