@@ -227,7 +227,7 @@ impl ScreenshotsPage {
     /// Lets the player type what to search for.
     pub(crate) fn find(&self, window: &mut Window, cx: &mut Context<Self>) {
         if self.chosen.is_empty() && self.count() != Some(0) {
-            self.search.update(cx, |it, cx| it.focus(window, cx));
+            ui::focus(&self.search, window, cx);
         }
     }
 
@@ -355,13 +355,7 @@ impl ScreenshotsPage {
 
     /// The files that the page shows, in its order.
     fn shown_pictures(&self) -> Vec<PathBuf> {
-        let all = self.all.as_deref().unwrap_or_default();
-        let pictures = self.lines.iter().flat_map(|it| match it {
-            Line::Title(..) => &[],
-            Line::Pictures(pictures) => pictures.as_slice(),
-        });
-        let pictures = pictures.filter_map(|it| all.get(*it));
-        pictures.map(|(_, it)| it.path.clone()).collect()
+        self.pictures_in(0..self.lines.len())
     }
 
     /// The visible lines, loading the pictures around them.

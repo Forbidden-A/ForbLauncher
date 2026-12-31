@@ -41,16 +41,12 @@ impl Browser {
         self.chosen_categories.clear();
         let forb = self.store.read(cx).forb.clone();
         let (platform, kind) = (self.platform, self.kind);
-        let found = cx.background_spawn(async move { forb.categories(platform, kind).await });
-        cx.spawn(async move |this, cx| {
-            // Without them, there's only no filter.
-            let found = found.await.unwrap_or_default();
-            let _ = this.update(cx, |this, cx| {
-                if (this.platform, this.kind) == (platform, kind) {
-                    this.categories = found;
-                    cx.notify();
-                }
-            });
+        let load = async move { forb.categories(platform, kind).await };
+        ui::run(cx, load, move |this, categories, _| {
+            if (this.platform, this.kind) == (platform, kind) {
+                // Without them, there's only no filter.
+                this.categories = categories.unwrap_or_default();
+            }
         })
         .detach();
     }

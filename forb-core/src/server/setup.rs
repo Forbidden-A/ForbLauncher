@@ -8,7 +8,7 @@ use tracing::info;
 use super::DEFAULT_MEMORY;
 use crate::{
     Forb, ForbResult, InstanceId,
-    content::LEVEL,
+    content::{self, LEVEL},
     dir::ensure_is_relative,
     game::{GameFolder, copy_with_links_except},
     if_there::IfThere,
@@ -33,7 +33,7 @@ pub struct ServerStart {
 
 impl ServerStart {
     /// Where games look for a server.
-    pub const DEFAULT_PORT: u16 = 25565;
+    pub const DEFAULT_PORT: u16 = content::DEFAULT_PORT;
 }
 
 /// What a server started with the last time, or would without any changes.

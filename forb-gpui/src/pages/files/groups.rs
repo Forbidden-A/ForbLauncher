@@ -26,11 +26,9 @@ impl FilesPage {
 
     /// Moves mods into a group, or out of theirs without one.
     fn group_files(&mut self, paths: Vec<String>, group: Option<String>, cx: &mut Context<Self>) {
-        self.selected.clear();
-        let (forb, id) = (self.store.read(cx).forb.clone(), self.id.clone());
-        let command =
-            cx.background_spawn(async move { forb.group_mods(&id, paths, group.as_deref()).await });
-        self.read_after(command, cx);
+        self.change_files(cx, |forb, id| async move {
+            forb.group_mods(&id, paths, group.as_deref()).await
+        });
     }
 
     /// Puts the selected mods into a group.

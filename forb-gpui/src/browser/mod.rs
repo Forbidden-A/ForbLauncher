@@ -69,7 +69,7 @@ impl Browser {
     ) -> Self {
         let search = texts(cx).search;
         let text = cx.new(|cx| InputState::new(window, cx).placeholder(search));
-        text.update(cx, |text, cx| text.focus(window, cx));
+        ui::focus(&text, window, cx);
         let subscriptions = [
             cx.observe(store, |this, store, cx| {
                 this.look_for_key(&store, cx);
@@ -137,7 +137,7 @@ impl Browser {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.text.update(cx, |text, cx| text.focus(window, cx));
+        ui::focus(&self.text, window, cx);
         if self.kind != kind {
             self.kind = kind;
             self.details = None;
@@ -157,7 +157,7 @@ impl Browser {
 
     /// Lets the player type what to search for.
     pub(crate) fn find(&self, window: &mut Window, cx: &mut Context<Self>) {
-        self.text.update(cx, |it, cx| it.focus(window, cx));
+        ui::focus(&self.text, window, cx);
     }
 
     /// Asks what's already in the instance.

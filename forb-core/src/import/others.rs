@@ -17,7 +17,10 @@ use super::{
     Candidate, ImportProblem, ImportableInstance, OtherLauncher, ini::split_arguments,
     prism::Details,
 };
-use crate::{ForbError, ForbResult, GameSettings, Loader, LoaderKind, game::is_launchers};
+use crate::{
+    ForbError, ForbResult, GameSettings, Loader, LoaderKind, game::is_launchers,
+    metadata::parse_json,
+};
 
 /// What Mojang's launcher and its versions keep next to the game's files.
 const NOT_THE_GAMES: [&str; 9] = [
@@ -95,7 +98,7 @@ fn folders(
 
 /// Reads a JSON file, or returns `None` if that fails, blocking.
 fn json<T: DeserializeOwned>(path: &Path) -> Option<T> {
-    serde_json::from_slice(&fs::read(path).ok()?).ok()
+    parse_json(path).ok()
 }
 
 /// What a launcher's text with arguments says, or nothing.

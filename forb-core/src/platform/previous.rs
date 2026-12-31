@@ -13,6 +13,7 @@ use crate::{
     game::{GameFolder, copy_with_links},
     if_there::IfThere,
     instance::config::with_version,
+    metadata::parse_json,
 };
 
 const PREVIOUS_VERSION: u32 = 1;
@@ -74,8 +75,7 @@ impl About {
 
     /// Reads what was saved, blocking.
     fn load(folder: &GameFolder) -> ForbResult<Self> {
-        let bytes = fs::read(folder.previous().join(ABOUT))?;
-        Ok(serde_json::from_slice(&bytes)?)
+        parse_json(&folder.previous().join(ABOUT))
     }
 
     /// The mod loader from before, if there was one.

@@ -65,11 +65,7 @@ impl SettingsPage {
             }))
         });
         let import = button("import-theme", texts.import).on_click(on_store(|_, cx| {
-            ui::choose(Wanted::File, cx, |store: &mut Store, mut paths, cx| {
-                if let Some(path) = paths.pop() {
-                    store.import_theme(path, cx);
-                }
-            });
+            ui::choose_one(Wanted::File, cx, Store::import_theme);
         }));
         let title = widgets::row(cx)
             .h(px(28.))
@@ -489,12 +485,10 @@ impl SettingsPage {
 /// Lets the player choose a picture that's behind everything.
 fn choose_background(cx: &mut App) {
     Store::global(cx).update(cx, |_, cx| {
-        ui::choose(Wanted::File, cx, |store, mut paths, cx| {
-            if let Some(path) = paths.pop() {
-                store.change_settings(cx, |it| {
-                    it.appearance.background = Some(Background::Picture(path));
-                });
-            }
+        ui::choose_one(Wanted::File, cx, |store, path, cx| {
+            store.change_settings(cx, |it| {
+                it.appearance.background = Some(Background::Picture(path));
+            });
         });
     });
 }

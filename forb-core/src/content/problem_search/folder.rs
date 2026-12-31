@@ -26,6 +26,16 @@ const PROTECTED: [&str; 6] = [
     "servers.dat",
 ];
 
+/// Where something is that a search protects.
+struct Places {
+    /// The copy that the game gets.
+    copy: PathBuf,
+    /// Where the game looks.
+    here: PathBuf,
+    /// The player's own one during the search.
+    kept: PathBuf,
+}
+
 /// The folder of a search in an instance.
 pub(super) struct SearchFolder {
     folder: PathBuf,
@@ -99,15 +109,20 @@ impl SearchFolder {
         Ok(())
     }
 
+    /// Where `name` can be.
+    fn places(&self, name: &str) -> Places {
+        Places {
+            copy: self.copies().join(name),
+            here: self.minecraft.join(name),
+            kept: self.kept().join(name),
+        }
+    }
+
     /// Puts the copies in the place of the player's files, or carries on where that
     /// stopped.
     pub(super) fn protect(&self) -> ForbResult<()> {
         for name in PROTECTED {
-            let (copy, here, kept) = (
-                self.copies().join(name),
-                self.minecraft.join(name),
-                self.kept().join(name),
-            );
+            let Places { copy, here, kept } = self.places(name);
             if !copy.exists() {
                 continue;
             }
@@ -123,11 +138,7 @@ impl SearchFolder {
     /// folder.
     pub(super) fn put_back(&self) -> ForbResult<()> {
         for name in PROTECTED {
-            let (copy, here, kept) = (
-                self.copies().join(name),
-                self.minecraft.join(name),
-                self.kept().join(name),
-            );
+            let Places { copy, here, kept } = self.places(name);
             if fs::symlink_metadata(&kept).is_err() {
                 continue;
             }

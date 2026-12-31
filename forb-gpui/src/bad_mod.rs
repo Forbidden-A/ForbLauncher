@@ -1,6 +1,8 @@
 //! What crashed a game, and the search for the mod that causes a problem.
 
-use forb_core::{BadMod, CrashReason, Instance, InstanceId, NamedMod, PlayState, ProblemSearch};
+use forb_core::{
+    BadMod, CrashReason, Forb, ForbResult, Instance, InstanceId, NamedMod, PlayState, ProblemSearch,
+};
 use gpui_kit::{
     component::{Disableable, Sizable, button::Button},
     *,
@@ -211,35 +213,40 @@ fn answer_button(
     label: &'static str,
     still_there: bool,
 ) -> Button {
-    let id = id.clone();
-    Button::new(name)
-        .small()
-        .label(label)
-        .on_click(on_store(move |store, cx| {
-            let id = id.clone();
-            store.forget_end(&id);
-            store.run_file_command(cx, move |forb| async move {
-                forb.answer_problem_search(&id, still_there).await
-            });
-        }))
+    search_button(name, id, label, move |forb, id| async move {
+        forb.answer_problem_search(&id, still_there).await
+    })
 }
 
-/// Ends the search with the mods in `off` switched off.
+/// A button that ends the search with the mods in `off` switched off.
 fn end_button(
     name: impl Into<ElementId>,
     id: &InstanceId,
     label: String,
     off: Vec<String>,
 ) -> Button {
+    search_button(name, id, label, move |forb, id| {
+        let off = off.clone();
+        async move { forb.end_problem_search(&id, &off).await }
+    })
+}
+
+/// A button that runs `work` for the search in an instance.
+fn search_button<F>(
+    name: impl Into<ElementId>,
+    id: &InstanceId,
+    label: impl Into<SharedString>,
+    work: impl Fn(Forb, InstanceId) -> F + 'static,
+) -> Button
+where
+    F: Future<Output = ForbResult<()>> + Send + 'static,
+{
     let id = id.clone();
     Button::new(name)
         .small()
         .label(label)
         .on_click(on_store(move |store, cx| {
-            let (id, off) = (id.clone(), off.clone());
             store.forget_end(&id);
-            store.run_file_command(cx, move |forb| async move {
-                forb.end_problem_search(&id, &off).await
-            });
+            store.run_file_command(cx, |forb| work(forb, id.clone()));
         }))
 }

@@ -202,7 +202,7 @@ pub(super) fn edit_server(
     let (name, address) = old.map(|it| (it.name, it.address)).unwrap_or_default();
     let name = ui::line(name, "", window, cx);
     let address = ui::line(address, "play.example.net", window, cx);
-    name.update(cx, |name, cx| name.focus(window, cx));
+    ui::focus(&name, window, cx);
     let (shown_name, shown_address, shown_takes) = (name.clone(), address.clone(), takes.clone());
     let title = if server.is_some() {
         texts.edit

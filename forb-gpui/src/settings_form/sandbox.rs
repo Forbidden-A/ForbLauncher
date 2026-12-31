@@ -40,8 +40,8 @@ impl SettingsForm {
                 .small()
                 .label(texts.choose)
                 .on_click(cx.listener(move |_, _, _, cx| {
-                    ui::choose(Wanted::File, cx, move |this, mut paths, cx| {
-                        *field(&mut this.settings.libraries) = paths.pop();
+                    ui::choose_one(Wanted::File, cx, move |this, path, cx| {
+                        *field(&mut this.settings.libraries) = Some(path);
                         this.changed(cx);
                     });
                 }));

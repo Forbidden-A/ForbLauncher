@@ -78,10 +78,7 @@ impl SettingsPage {
 
     /// Lets the player choose where Forb's files go, and moves them there.
     fn choose_data_folder(&self, cx: &mut Context<Self>) {
-        ui::choose(Wanted::Folder, cx, |this, mut paths, cx| {
-            let Some(folder) = paths.pop() else {
-                return;
-            };
+        ui::choose_one(Wanted::Folder, cx, |this, folder, cx| {
             this.is_moving = true;
             cx.notify();
             let forb = this.store.read(cx).forb.clone();

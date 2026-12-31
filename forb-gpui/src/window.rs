@@ -618,10 +618,8 @@ impl FailedWindow {
         let choose = Button::new("choose-folder")
             .label(texts.choose_other_folder)
             .on_click(cx.listener(|_, _, _, cx| {
-                ui::choose(ui::Wanted::Folder, cx, |this, folders, cx| {
-                    if let Some(folder) = folders.first() {
-                        this.use_folder(Some(folder), cx);
-                    }
+                ui::choose_one(ui::Wanted::Folder, cx, |this, folder, cx| {
+                    this.use_folder(Some(&folder), cx);
                 });
             }));
         let start_fresh = Button::new("start-fresh")

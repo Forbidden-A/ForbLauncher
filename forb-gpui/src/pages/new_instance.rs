@@ -98,7 +98,7 @@ impl NewInstancePage {
     /// Creates the page with a random frame and flower.
     pub(crate) fn new(store: &Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let name = cx.new(|cx| InputState::new(window, cx));
-        name.update(cx, |name, cx| name.focus(window, cx));
+        ui::focus(&name, window, cx);
         let versions = cx
             .new(|cx| SelectState::new(Names::new(Vec::new()), None, window, cx).searchable(true));
         let loader_versions = cx
@@ -189,14 +189,9 @@ impl NewInstancePage {
     /// Reads the starter kits to choose from.
     fn read_kits(&self, cx: &mut Context<Self>) {
         let forb = self.store.read(cx).forb.clone();
-        let kits = cx.background_spawn(async move { forb.kits().await });
-        cx.spawn(async move |this, cx| {
+        ui::run(cx, async move { forb.kits().await }, |this, kits, _| {
             // Without them, the page just doesn't offer any.
-            let kits = kits.await.unwrap_or_default();
-            let _ = this.update(cx, |this, cx| {
-                this.kits = kits;
-                cx.notify();
-            });
+            this.kits = kits.unwrap_or_default();
         })
         .detach();
     }

@@ -525,20 +525,18 @@ impl SkinsPage {
 
     /// Lets the player add a skin from a file.
     fn choose_file(&self, cx: &mut Context<Self>) {
-        ui::choose(Wanted::File, cx, |this, mut paths, cx| {
-            if let Some(path) = paths.pop() {
-                let name = path.file_stem().unwrap_or_default().to_string_lossy();
-                // The collection notes slim skins in the name of their file.
-                let name = name
-                    .trim_end_matches(".slim")
-                    .replace(['.', ':', '\\'], " ");
-                let read = move |forb: Forb| async move {
-                    let skin = forb.read_skin(&path).await?;
-                    forb.save_skin(&name, &skin).await?;
-                    Ok(Some(skin))
-                };
-                this.find(read, cx);
-            }
+        ui::choose_one(Wanted::File, cx, |this, path, cx| {
+            let name = path.file_stem().unwrap_or_default().to_string_lossy();
+            // The collection notes slim skins in the name of their file.
+            let name = name
+                .trim_end_matches(".slim")
+                .replace(['.', ':', '\\'], " ");
+            let read = move |forb: Forb| async move {
+                let skin = forb.read_skin(&path).await?;
+                forb.save_skin(&name, &skin).await?;
+                Ok(Some(skin))
+            };
+            this.find(read, cx);
         });
     }
 
@@ -590,11 +588,7 @@ impl SkinsPage {
             let _ = view.update(cx, |this: &mut Self, cx| {
                 let forb = this.store.read(cx).forb.clone();
                 let work = async move { forb.save_skin(&name, &skin).await };
-                ui::run(cx, work, |this, saved, cx| match saved {
-                    Ok(()) => this.load_saved(cx),
-                    Err(error) => ui::show_problem(error, cx),
-                })
-                .detach();
+                this.change_saved(work, cx);
             });
         };
         ui::ask_text(texts.keep_skin, None, "", texts.save, save, window, cx);

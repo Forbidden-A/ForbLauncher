@@ -383,12 +383,10 @@ fn ask_offline_name(id: InstanceId, name: &str, window: &mut Window, cx: &mut Ap
 /// Lets the player choose a picture for the instance.
 fn choose_icon(id: InstanceId, cx: &mut App) {
     Store::global(cx).update(cx, |_, cx| {
-        ui::choose(Wanted::File, cx, |store, mut paths, cx| {
-            if let Some(path) = paths.pop() {
-                store.run_command(cx, move |forb| async move {
-                    forb.set_icon(&id, Some(&path)).await
-                });
-            }
+        ui::choose_one(Wanted::File, cx, |store, path, cx| {
+            store.run_command(cx, move |forb| async move {
+                forb.set_icon(&id, Some(&path)).await
+            });
         });
     });
 }

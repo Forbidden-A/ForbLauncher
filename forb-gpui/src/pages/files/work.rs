@@ -1,6 +1,6 @@
 //! What the buttons do with files.
 
-use forb_core::ForbResult;
+use forb_core::{Forb, ForbResult, InstanceId};
 use gpui_kit::*;
 
 use super::FilesPage;
@@ -20,18 +20,35 @@ impl FilesPage {
 
     /// Switches files on or off.
     pub(super) fn switch_files(&mut self, paths: Vec<String>, on: bool, cx: &mut Context<Self>) {
-        self.selected.clear();
-        let (forb, id) = (self.store.read(cx).forb.clone(), self.id.clone());
-        let command = cx.background_spawn(async move { forb.switch_files(&id, &paths, on).await });
-        self.read_after(command, cx);
+        self.change_files(cx, |forb, id| async move {
+            forb.switch_files(&id, &paths, on).await
+        });
     }
 
     /// Moves files to the Trash.
     pub(super) fn remove_files(&mut self, paths: Vec<String>, cx: &mut Context<Self>) {
+        self.change_files(cx, |forb, id| async move {
+            forb.remove_files(&id, &paths).await
+        });
+    }
+
+    /// Runs `work`, which changes the instance's files, without a selection anymore.
+    pub(super) fn change_files<F>(
+        &mut self,
+        cx: &mut Context<Self>,
+        work: impl FnOnce(Forb, InstanceId) -> F,
+    ) where
+        F: Future<Output = ForbResult<()>> + Send + 'static,
+    {
         self.selected.clear();
-        let (forb, id) = (self.store.read(cx).forb.clone(), self.id.clone());
-        let command = cx.background_spawn(async move { forb.remove_files(&id, &paths).await });
-        self.read_after(command, cx);
+        let command = work(self.store.read(cx).forb.clone(), self.id.clone());
+        ui::run(cx, command, |this, result, cx| {
+            if let Err(error) = result {
+                ui::show_problem(error, cx);
+            }
+            this.read(cx);
+        })
+        .detach();
     }
 
     /// Moves files to the Trash after a question.
@@ -75,19 +92,5 @@ impl FilesPage {
             self.selected.insert(path.to_owned());
         }
         cx.notify();
-    }
-
-    /// Waits for `command`, then looks at the instance's folder again.
-    pub(super) fn read_after(&self, command: Task<ForbResult<()>>, cx: &mut Context<Self>) {
-        cx.spawn(async move |this, cx| {
-            let result = command.await;
-            let _ = this.update(cx, |this, cx| {
-                if let Err(error) = result {
-                    ui::show_problem(error, cx);
-                }
-                this.read(cx);
-            });
-        })
-        .detach();
     }
 }

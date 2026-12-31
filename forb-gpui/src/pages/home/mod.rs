@@ -108,7 +108,7 @@ impl HomePage {
     /// Lets the player type what to search for.
     pub(crate) fn find(&self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.store.read(cx).instances.instances.is_empty() {
-            self.search.update(cx, |it, cx| it.focus(window, cx));
+            ui::focus(&self.search, window, cx);
         }
     }
 

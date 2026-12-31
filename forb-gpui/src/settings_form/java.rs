@@ -327,10 +327,7 @@ impl SettingsForm {
 
     /// Lets the player choose a Java, and uses it if it runs.
     fn choose_java(&self, cx: &mut Context<Self>) {
-        ui::choose(Wanted::FileOrFolder, cx, |_, mut paths, cx| {
-            let Some(path) = paths.pop() else {
-                return;
-            };
+        ui::choose_one(Wanted::FileOrFolder, cx, |_, path, cx| {
             let forb = Store::forb(cx);
             let java = async move { forb.look_at_java(&path).await };
             ui::run(cx, java, |this, java, cx| match java {

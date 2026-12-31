@@ -91,7 +91,7 @@ pub(crate) struct LogView {
 impl LogView {
     /// Lets the player type what to search for.
     pub(crate) fn find(&self, window: &mut Window, cx: &mut Context<Self>) {
-        self.search.update(cx, |it, cx| it.focus(window, cx));
+        ui::focus(&self.search, window, cx);
     }
 
     /// The log of `instance`.
@@ -160,13 +160,8 @@ impl LogView {
         }
         self.file_changes = Some(store.file_changes);
         let (forb, id) = (store.forb.clone(), self.instance.clone());
-        let files = cx.background_spawn(async move { forb.logs(&id).await });
-        cx.spawn(async move |this, cx| {
-            let files = files.await.unwrap_or_default();
-            let _ = this.update(cx, |this, cx| {
-                this.files = files;
-                cx.notify();
-            });
+        ui::run(cx, async move { forb.logs(&id).await }, |this, files, _| {
+            this.files = files.unwrap_or_default();
         })
         .detach();
     }

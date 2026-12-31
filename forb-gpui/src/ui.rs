@@ -92,6 +92,19 @@ pub(crate) fn choose<V: 'static>(
     .detach();
 }
 
+/// Like `choose`, for a single file or folder.
+pub(crate) fn choose_one<V: 'static>(
+    wanted: Wanted,
+    cx: &mut Context<V>,
+    done: impl FnOnce(&mut V, PathBuf, &mut Context<V>) + 'static,
+) {
+    choose(wanted, cx, |this, mut paths, cx| {
+        if let Some(path) = paths.pop() {
+            done(this, path, cx);
+        }
+    });
+}
+
 /// Opens a text file in the app for its type, or in the default text editor.
 #[cfg(target_os = "macos")]
 pub(crate) fn open_text(path: PathBuf, cx: &mut App) {
@@ -211,6 +224,11 @@ pub(crate) fn line(
             .placeholder(hint)
             .default_value(text)
     })
+}
+
+/// Puts the keyboard into a field.
+pub(crate) fn focus(input: &Entity<InputState>, window: &mut Window, cx: &mut App) {
+    input.update(cx, |input, cx| input.focus(window, cx));
 }
 
 /// What the player typed, without the spaces around it.
@@ -585,7 +603,7 @@ pub(crate) fn ask_text(
     cx: &mut App,
 ) {
     let input = line(initial_text.to_owned(), "", window, cx);
-    input.update(cx, |input, cx| input.focus(window, cx));
+    focus(&input, window, cx);
     let (shown_input, checked_input) = (input.clone(), input.clone());
     show_dialog_if(
         title,
