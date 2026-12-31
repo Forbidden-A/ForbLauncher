@@ -82,6 +82,7 @@ impl SettingsPage {
             let theme = appearance.system_theme(is_dark);
             self.look_of(theme).unwrap_or(look(cx))
         });
+        let shown = theme::shown(appearance, cx).clone();
         let every = self.every_theme();
         let count = every.len();
         let (mut others, mut light, mut dark) = (Vec::new(), Vec::new(), Vec::new());
@@ -93,8 +94,14 @@ impl SettingsPage {
                 None => self.preview(&system[0], &system[1]),
             };
             let is_chosen = theme == chosen;
+            // A second click stops following the system.
+            let next = if is_chosen && theme == Theme::System {
+                shown.clone()
+            } else {
+                theme
+            };
             let choose = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-                let theme = theme.clone();
+                let theme = next.clone();
                 change_settings(cx, |it| it.appearance.theme = Some(theme));
             };
             let button = theme_button(index, name, picture, is_chosen, cx).on_click(choose);
@@ -137,12 +144,16 @@ impl SettingsPage {
                 .child(self.system_theme(false, cx))
                 .child(self.system_theme(true, cx))
         });
+        let groups = (!follows_system).then(|| {
+            div()
+                .child(self.theme_group(false, light, cx))
+                .child(self.theme_group(true, dark, cx))
+        });
         let content = div()
             .child(title.mb(px(10.)))
             .child(tiles(others, cx).child(new))
             .children(system)
-            .child(self.theme_group(false, light, cx))
-            .child(self.theme_group(true, dark, cx));
+            .children(groups);
         self.sections.mark(texts.theme, content)
     }
 
