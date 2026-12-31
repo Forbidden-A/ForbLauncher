@@ -1050,7 +1050,8 @@ mod test_texts {
             let time = Duration::from_secs(seconds);
             assert_eq!((ENGLISH.ago)(time), english);
             assert_eq!((GERMAN.ago)(time), german);
-            assert_eq!((ARABIC.ago)(time).replace('\u{200f}', ""), arabic);
+            let found = (ARABIC.ago)(time).replace(['\u{200f}', '\u{202b}', '\u{202c}'], "");
+            assert_eq!(found, arabic);
         }
     }
 }

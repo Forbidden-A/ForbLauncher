@@ -1089,15 +1089,45 @@ fn from_left(text: impl Display) -> String {
 
 /// Keeps the order of a text without Arabic letters at its start.
 fn from_right(text: impl Display) -> String {
-    format!("\u{2067}{text}\u{2069}")
+    let text = format!("\u{2067}{text}\u{2069}");
+    if cfg!(windows) {
+        older_marks(&text)
+    } else {
+        text
+    }
 }
 
-/// For a text that can start with a number, which Linux wouldn't show otherwise.
+/// Replaces the marks around parts of `text` with older ones, as Windows ignores the others.
+fn older_marks(text: &str) -> String {
+    let older = text.chars().map(|it| match it {
+        '\u{2066}' => '\u{202a}',
+        '\u{2067}' => '\u{202b}',
+        '\u{2069}' => '\u{202c}',
+        _ => it,
+    });
+    older.collect()
+}
+
+/// For a text that can start with a number, which only macOS shows in the right order.
 fn at_start(text: String) -> String {
-    if cfg!(target_os = "linux") && text.starts_with(|c: char| c.is_ascii_digit()) {
+    if cfg!(windows) {
+        from_right(text)
+    } else if cfg!(target_os = "linux") && text.starts_with(|c: char| c.is_ascii_digit()) {
         // The invisible mark of text from right to left.
         format!("\u{200f}{text}")
     } else {
         text
+    }
+}
+
+#[cfg(test)]
+mod test_marks {
+    use super::{from_left, from_right, older_marks};
+
+    #[test]
+    fn older_marks_stay_in_pairs() {
+        let text = from_right(format!("4.7 من {}", from_left("16 GB")));
+        let expected = "\u{202b}4.7 من \u{202a}16 GB\u{202c}\u{202c}";
+        assert_eq!(older_marks(&text), expected);
     }
 }
