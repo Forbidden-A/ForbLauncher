@@ -253,6 +253,7 @@ mod test_container {
 
     /// Runs before the tests, so that their program can start games too.
     #[used]
+    #[expect(unsafe_code, reason = "nothing else can run before the tests")]
     #[unsafe(link_section = ".CRT$XCU")]
     static START: extern "C" fn() = {
         extern "C" fn start() {
