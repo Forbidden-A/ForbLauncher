@@ -344,8 +344,8 @@ fn driver_folder(manifest: &Path) -> Option<PathBuf> {
     let manifest_text = fs::read(manifest).ok()?;
     let content: Value = serde_json::from_slice(&manifest_text).ok()?;
     let mut parts = ["ICD", "layer"].iter().filter_map(|it| content.get(it));
-    let library = Path::new(parts.next()?.get("library_path")?.as_str()?);
-    let library = manifest.parent()?.join(library);
+    let relative_path = Path::new(parts.next()?.get("library_path")?.as_str()?);
+    let library = manifest.parent()?.join(relative_path);
     fs::canonicalize(library.parent()?).ok()
 }
 

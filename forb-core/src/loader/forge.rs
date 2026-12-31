@@ -130,8 +130,8 @@ fn short<'a>(full: &'a str, version_id: &str) -> &'a str {
 impl Forb {
     /// The versions of Forge for `version_id`, newest first.
     pub(super) async fn forge_versions(&self, version_id: &str) -> ForbResult<Vec<LoaderVersion>> {
-        let mut versions = self.load_metadata(&ForgeVersionsItem).await?;
-        let versions = versions.remove(version_id).unwrap_or_default();
+        let mut all_versions = self.load_metadata(&ForgeVersionsItem).await?;
+        let versions = all_versions.remove(version_id).unwrap_or_default();
         let promotions = self.load_metadata(&PromotionsItem).await?;
         let recommended = promotions.promos.get(&format!("{version_id}-recommended"));
         let versions = versions.iter().rev().map(|full| {

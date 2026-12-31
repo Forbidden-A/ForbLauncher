@@ -27,8 +27,8 @@ const PNG: [u8; 4] = [0x89, b'P', b'N', b'G'];
 /// Whether it's a PNG with a size that Minecraft takes.
 pub(super) fn is_skin(png: &[u8]) -> bool {
     // The size is the first thing after the name of the first part.
-    let size = |at: usize| Some(u32::from_be_bytes(png.get(at..at + 4)?.try_into().ok()?));
-    let size = (size(16), size(20));
+    let number_at = |at: usize| Some(u32::from_be_bytes(png.get(at..at + 4)?.try_into().ok()?));
+    let size = (number_at(16), number_at(20));
     png.starts_with(&PNG) && [(Some(64), Some(64)), (Some(64), Some(32))].contains(&size)
 }
 
@@ -285,8 +285,8 @@ impl Forb {
         else {
             return Ok(None);
         };
-        let textures = BASE64_STANDARD.decode(textures.value).unwrap_or_default();
-        let textures: Textures = serde_json::from_slice(&textures)?;
+        let textures_json = BASE64_STANDARD.decode(textures.value).unwrap_or_default();
+        let textures: Textures = serde_json::from_slice(&textures_json)?;
         let Some(skin) = textures.textures.skin else {
             return Ok(None);
         };

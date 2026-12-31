@@ -88,9 +88,9 @@ impl SettingsForm {
         cx: &mut Context<Self>,
     ) -> Self {
         let inherited = global.as_ref().and_then(|global| global.memory_mb);
-        let memory = settings.memory_mb.or(inherited).unwrap_or(DEFAULT_MEMORY);
-        let memory = memory_slider(memory, cx);
-        let arguments = settings
+        let megabytes = settings.memory_mb.or(inherited).unwrap_or(DEFAULT_MEMORY);
+        let memory = memory_slider(megabytes, cx);
+        let argument_lines = settings
             .java_arguments
             .iter()
             .flatten()
@@ -100,9 +100,9 @@ impl SettingsForm {
         let arguments = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .placeholder("-XX:+UseZGC")
-                .default_value(arguments)
+                .default_value(argument_lines)
         });
-        let variables: Vec<_> = settings
+        let variable_lines: Vec<_> = settings
             .environment
             .iter()
             .map(|(name, value)| format!("{name}={value}"))
@@ -110,7 +110,7 @@ impl SettingsForm {
         let variables = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .placeholder("NAME=value")
-                .default_value(variables.join("\n"))
+                .default_value(variable_lines.join("\n"))
         });
 
         let size = settings.window.size;
@@ -119,9 +119,9 @@ impl SettingsForm {
         let height = ui::line(number(size.map(|it| it.1)), "480", window, cx);
         let commands = settings.commands.clone();
         let before = ui::line(commands.before.unwrap_or_default(), "", window, cx);
-        let wrapper = commands.wrapper.unwrap_or_default();
+        let wrapper_command = commands.wrapper.unwrap_or_default();
         let wrapper = ui::line(
-            wrapper,
+            wrapper_command,
             (texts(cx).settings.example)("nice -n 5"),
             window,
             cx,

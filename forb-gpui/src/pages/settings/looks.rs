@@ -405,9 +405,9 @@ impl SettingsPage {
                 let choice = (*on != system).then_some(*on);
                 change_settings(cx, |it| it.appearance.less_motion = choice);
             });
-        let load = &self.store.read(cx).settings.appearance;
+        let look_settings = &self.store.read(cx).settings.appearance;
         let load = Switch::new("computer-load")
-            .checked(load.shows_computer_load())
+            .checked(look_settings.shows_computer_load())
             .accessibility_label(texts.settings.show_load)
             .on_change(|on: &bool, _, cx| {
                 let shown = (!on).then_some(false);

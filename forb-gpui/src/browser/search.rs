@@ -382,9 +382,9 @@ impl Browser {
     pub(super) fn project(&self, index: usize, project: &Project, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let look = look(cx);
-        let icon = project.icon.as_ref().and_then(|it| self.icons.get(it));
-        let icon = icon.map(|icon| {
-            img(icon.clone())
+        let picture = project.icon.as_ref().and_then(|it| self.icons.get(it));
+        let icon = picture.map(|picture| {
+            img(picture.clone())
                 .size_full()
                 .rounded(RADIUS)
                 .object_fit(ObjectFit::Cover)

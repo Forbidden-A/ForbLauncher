@@ -47,8 +47,8 @@ pub(super) fn in_fabric_range(version: &str, range: &str) -> Option<bool> {
         fits &= match (operator, wildcard) {
             (_, Some(0)) => true,
             (_, Some(count)) => {
-                let start: Vec<_> = wanted.split('.').take(count).collect();
-                let start = start.join(".");
+                let parts: Vec<_> = wanted.split('.').take(count).collect();
+                let start = parts.join(".");
                 is_from_to(&start, &next(&start, count)?)?
             }
             (">=", _) => compare(version, wanted)?.is_ge(),

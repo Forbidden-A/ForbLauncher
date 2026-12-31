@@ -46,8 +46,8 @@ impl MenuBarIcon {
 
     /// The picture with its rows as full as the progress.
     pub(crate) fn picture(self) -> Option<RgbaImage> {
-        let picture = if self.is_playing { PLAYING } else { IDLE };
-        let mut picture = image::load_from_memory(picture).ok()?.into_rgba8();
+        let file = if self.is_playing { PLAYING } else { IDLE };
+        let mut picture = image::load_from_memory(file).ok()?.into_rgba8();
         if let Some(rows) = self.full_rows {
             dim(&mut picture, ROWS.saturating_sub(rows));
         }

@@ -132,11 +132,11 @@ impl SettingsPage {
         let (form, form_changed) = Self::form(settings.game, &sections, window, cx);
 
         let network = settings.network;
-        let proxy = network.proxy.unwrap_or_default();
-        let proxy = ui::line(proxy, texts(cx).settings.proxy_none, window, cx);
-        let downloads = network.downloads.map(|it| it.to_string());
+        let proxy_address = network.proxy.unwrap_or_default();
+        let proxy = ui::line(proxy_address, texts(cx).settings.proxy_none, window, cx);
+        let download_count = network.downloads.map(|it| it.to_string());
         let downloads = ui::line(
-            downloads.unwrap_or_default(),
+            download_count.unwrap_or_default(),
             texts(cx).settings.downloads_automatic,
             window,
             cx,
@@ -384,8 +384,8 @@ impl Render for SettingsPage {
             page.flex_row_dir(cx).child(self.navigation(cx)).child(body)
         } else {
             let choose = ui::on_choice(cx, |this: &mut Self, part, _, cx| this.show_part(part, cx));
-            let parts = Part::ALL.map(|it| (it, it.name(cx).into()));
-            let parts = widgets::choices("settings-part", parts, self.part, choose, cx);
+            let names = Part::ALL.map(|it| (it, it.name(cx).into()));
+            let parts = widgets::choices("settings-part", names, self.part, choose, cx);
             page.flex_col().child(parts).child(body)
         };
         widgets::fixed_page(header).child(page)

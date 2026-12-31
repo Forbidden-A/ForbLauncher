@@ -170,11 +170,11 @@ fn graph(session: &Session, height: Pixels, cx: &App) -> impl IntoElement + use<
     let (line, area, bad) = (look.accent, look.card.opacity(0.7), look.coral);
     let most = most_cpu(session);
     let values: Vec<_> = session.samples.iter().map(|it| it.cpu / most).collect();
-    let length = match session.samples.len() {
+    let last_sample = match session.samples.len() {
         0 => Duration::ZERO,
         count => session.time_of(count - 1),
     };
-    let length = length.max(session.length()).as_secs_f32().max(1.);
+    let length = last_sample.max(session.length()).as_secs_f32().max(1.);
     let spikes = session.spikes.iter();
     let spikes: Vec<_> = spikes.map(|it| it.at().as_secs_f32() / length).collect();
     canvas(

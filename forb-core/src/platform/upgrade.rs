@@ -115,8 +115,8 @@ impl Forb {
         };
         let content = self.instance_content(id).await?;
         let files = self.installed_files(id).await?;
-        let there = self.installed_projects(id).await?;
-        let there: HashSet<_> = there.iter().map(InstalledProject::key).collect();
+        let installed = self.installed_projects(id).await?;
+        let there: HashSet<_> = installed.iter().map(InstalledProject::key).collect();
         let mut names = HashMap::new();
         let (mut versions, mut numbers) = (Vec::new(), Vec::new());
         for it in content.mods.iter().filter(|it| it.on) {

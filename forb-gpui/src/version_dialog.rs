@@ -250,8 +250,9 @@ impl VersionDialog {
             }
             Some(None) => {}
             Some(Some(found)) => {
-                let own = self.loader_version.as_ref();
-                let own = own.and_then(|own| found.iter().position(|it| it.version == *own));
+                let own_version = self.loader_version.as_ref();
+                let own = own_version
+                    .and_then(|own_version| found.iter().position(|it| it.version == *own_version));
                 let index = own.or(LoaderVersion::best(&found));
                 let chosen = index.and_then(|it| found.get(it));
                 self.loader_version = chosen.map(|it| it.version.clone());

@@ -129,8 +129,8 @@ mod test_steps {
     fn shadows_have_the_shape_of_a_card() {
         let (width, height) = (100, 60);
         let bounds = Bounds::new(point(px(0.), px(0.)), size(px(100.), px(60.)));
-        let parts = stepped_shadows(black(), px(8.));
-        let parts = parts.iter();
+        let shadows = stepped_shadows(black(), px(8.));
+        let parts = shadows.iter();
         let parts: Vec<_> = parts
             .map(|it| (bounds + it.offset).dilate(it.spread_radius))
             .collect();

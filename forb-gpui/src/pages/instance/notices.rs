@@ -98,16 +98,16 @@ impl InstancePage {
         let store = self.store.read(cx);
         let state = store.state_beside(&self.id, account);
         let mut games = store.games.beside(&self.id);
-        let since = games.find(|it| it.beside.as_ref() == Some(account));
-        let since = since.and_then(|it| it.started_at);
+        let game = games.find(|it| it.beside.as_ref() == Some(account));
+        let since = game.and_then(|it| it.started_at);
         let about = match (state, since) {
             (PlayState::Running, Some(since)) => {
                 (texts.instance.playing_for)(&(texts.common.duration)(widgets::since(since)))
             }
             _ => widgets::play_action(state, cx).1,
         };
-        let folder = store.instances.get(&self.id);
-        let folder = folder.map(|it| it.folder_beside(account));
+        let instance = store.instances.get(&self.id);
+        let folder = instance.map(|it| it.folder_beside(account));
         let folder = folder.filter(|_| since.is_some()).map(|folder| {
             Button::new(("beside-folder", index))
                 .small()
@@ -128,8 +128,8 @@ impl InstancePage {
                 store.stop_beside(&id, &stopped, cx);
             }));
         let accounts = &store.accounts.accounts;
-        let head = accounts.iter().find(|it| it.id == *account);
-        let head = head.map(|it| widgets::player_head(it, px(28.), cx));
+        let found_account = accounts.iter().find(|it| it.id == *account);
+        let head = found_account.map(|it| widgets::player_head(it, px(28.), cx));
         widgets::notice(look(cx).selected)
             .flex_row_dir(cx)
             .items_center()
@@ -168,13 +168,13 @@ impl InstancePage {
         let anyway = error
             .is_some_and(ForbError::can_be_ignored)
             .then(|| button("beside-anyway", texts.instance.start_anyway).on_click(start(true)));
-        let folder = store.instances.get(&self.id);
-        let folder = folder.map(|it| it.folder_beside(account));
+        let instance = store.instances.get(&self.id);
+        let folder = instance.map(|it| it.folder_beside(account));
         let log = folder.map(|folder| folder.join("logs/latest.log"));
-        let log = log.filter(|log| error.is_none() && log.is_file());
-        let log = log.map(|log| {
+        let log_file = log.filter(|log| error.is_none() && log.is_file());
+        let log = log_file.map(|log_file| {
             button("beside-log", texts.instance.show_log)
-                .on_click(move |_, _, cx| ui::open_text(log.clone(), cx))
+                .on_click(move |_, _, cx| ui::open_text(log_file.clone(), cx))
         });
         let (id, forgotten) = (self.id.clone(), account.clone());
         let dismiss = button("beside-dismiss", texts.instance.dismiss).on_click(on_store(

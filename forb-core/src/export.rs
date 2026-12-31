@@ -331,8 +331,8 @@ fn write_manifest(
     to: &Path,
 ) -> ForbResult<()> {
     let loader = instance.loader.as_ref();
-    let loader = loader.map(|it| format!("{}-{}", it.kind.id(), it.version));
-    let loader = loader.map(|id| json!({ "id": id, "primary": true }));
+    let loader_id = loader.map(|it| format!("{}-{}", it.kind.id(), it.version));
+    let loader = loader_id.map(|id| json!({ "id": id, "primary": true }));
     let numbers = |it: &InstalledProject| {
         let is_theirs = it.platform == Platform::CurseForge;
         let numbers = (it.project.parse::<u64>().ok()?, it.version.parse::<u64>());

@@ -283,11 +283,11 @@ impl ScreenshotsPage {
     fn pictures_in(&self, lines: Range<usize>) -> Vec<PathBuf> {
         let all = self.all.as_deref().unwrap_or_default();
         let lines = self.lines.get(lines).unwrap_or_default().iter();
-        let pictures = lines.flat_map(|line| match line {
+        let indexes = lines.flat_map(|line| match line {
             Line::Title(..) => &[][..],
             Line::Pictures(pictures) => pictures,
         });
-        let pictures = pictures.filter_map(|it| all.get(*it));
+        let pictures = indexes.filter_map(|it| all.get(*it));
         pictures.map(|(_, it)| it.path.clone()).collect()
     }
 
@@ -755,12 +755,12 @@ impl Render for ScreenshotsPage {
                 .update(cx, |it, cx| it.set_value(chosen_size, window, cx));
         }
         let sizes = self.arrange(window, cx);
-        let empty = match self.count() {
+        let message = match self.count() {
             Some(0) => Some(texts.screenshots.no_screenshots),
             Some(_) if self.lines.is_empty() => Some(texts.common.no_matches),
             _ => None,
         };
-        let empty = empty.map(|it| widgets::quiet(it, cx).pt(px(4.)));
+        let empty = message.map(|it| widgets::quiet(it, cx).pt(px(4.)));
         let lines = v_virtual_list(
             cx.entity(),
             "gallery",

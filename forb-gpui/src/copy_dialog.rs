@@ -12,9 +12,9 @@ use crate::{store::Store, texts::texts, ui, widgets};
 pub(crate) fn show(id: &InstanceId, window: &mut Window, cx: &mut App) {
     let texts = texts(cx);
     let store = Store::global(cx).read(cx);
-    let name = store.instances.get(id).map(|it| it.name.clone());
-    let name = (texts.common.copy_of)(&name.unwrap_or_default());
-    let name = ui::line(name, "", window, cx);
+    let original_name = store.instances.get(id).map(|it| it.name.clone());
+    let proposed_name = (texts.common.copy_of)(&original_name.unwrap_or_default());
+    let name = ui::line(proposed_name, "", window, cx);
     let parts = cx.new(|_| CopyParts::default());
     let (shown_name, shown_parts, id) = (name.clone(), parts.clone(), id.clone());
     ui::show_dialog(

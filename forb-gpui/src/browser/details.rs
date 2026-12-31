@@ -315,11 +315,11 @@ impl Browser {
                 this.load_changelog(cx);
             }
         });
-        let parts = [
+        let names = [
             (false, texts.browser.about.into()),
             (true, texts.common.whats_new.into()),
         ];
-        let parts = widgets::choices("page-part", parts, details.shows_changelog, choose, cx);
+        let parts = widgets::choices("page-part", names, details.shows_changelog, choose, cx);
         let close = Button::new("close-project")
             .ghost()
             .small()
@@ -366,12 +366,12 @@ impl Browser {
 fn links(project: &Project, page: Option<&ProjectPage>, cx: &App) -> Div {
     let texts = texts(cx);
     let links = page.into_iter().flat_map(|it| &it.links).enumerate();
-    let website = project.page.clone();
+    let address = project.page.clone();
     let website = Button::new("website")
         .link()
         .xsmall()
         .label(project.platform.to_string())
-        .on_click(move |_, _, cx| cx.open_url(&website));
+        .on_click(move |_, _, cx| cx.open_url(&address));
     let links = links.map(|(index, (kind, address))| {
         let name = match kind {
             LinkKind::Issues => texts.browser.link_issues.into(),

@@ -421,8 +421,8 @@ impl Forb {
 
         match loader.kind {
             LoaderKind::Fabric => {
-                let installers = self.fetch(&format!("{FABRIC}/installer")).await?;
-                let installers: Vec<FabricInstaller> = serde_json::from_str(&installers)?;
+                let installers_json = self.fetch(&format!("{FABRIC}/installer")).await?;
+                let installers: Vec<FabricInstaller> = serde_json::from_str(&installers_json)?;
                 let newest = installers
                     .iter()
                     .find(|it| it.stable)
@@ -513,8 +513,8 @@ async fn copy_from_instance(instance: &Instance, folder: &GameFolder) -> ForbRes
 /// blocking.
 fn copy_mods(from: &Path, to: &Path, list: &Path) -> ForbResult<()> {
     fs::create_dir_all(to)?;
-    let copied = fs::read(list).if_there()?;
-    let copied: BTreeMap<String, String> = copied
+    let saved_list = fs::read(list).if_there()?;
+    let copied: BTreeMap<String, String> = saved_list
         .and_then(|it| serde_json::from_slice(&it).ok())
         .unwrap_or_default();
     for (name, sha1) in copied {
@@ -555,8 +555,8 @@ fn has_link(folder: &Path, path: &Path) -> bool {
 /// Gives a server the settings of the instance's mods, keeping every file that the server or
 /// the player changed there since Forb wrote its path and hash to `list`, blocking.
 fn copy_settings(from: &Path, to: &Path, list: &Path) -> ForbResult<()> {
-    let copied = fs::read(list).if_there()?;
-    let mut copied: BTreeMap<String, String> = copied
+    let saved_list = fs::read(list).if_there()?;
+    let mut copied: BTreeMap<String, String> = saved_list
         .and_then(|it| serde_json::from_slice(&it).ok())
         .unwrap_or_default();
     for folder in SETTINGS {

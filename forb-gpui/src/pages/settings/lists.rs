@@ -53,17 +53,17 @@ impl SettingsPage {
     fn preset(&self, index: usize, preset: &Preset, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let store = self.store.read(cx);
-        let users: Vec<_> = store
+        let user_names: Vec<_> = store
             .instances
             .instances
             .iter()
             .filter(|it| it.preset.as_ref() == Some(&preset.name))
             .map(|it| it.name.clone())
             .collect();
-        let users = if users.is_empty() {
+        let users = if user_names.is_empty() {
             texts.settings.preset_unused.to_owned()
         } else {
-            users.join(", ")
+            user_names.join(", ")
         };
         let conflict = texts.preset_conflict(preset, &store.instances.instances);
         let warning = conflict.map(|it| {

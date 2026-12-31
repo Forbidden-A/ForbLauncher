@@ -112,8 +112,8 @@ impl Prism {
 
     /// The launcher whose files are in `root`, blocking.
     pub(super) fn at(root: PathBuf, config: &str) -> Self {
-        let config = fs::read_to_string(root.join(config)).unwrap_or_default();
-        let config = ini::parse(&config);
+        let config_text = fs::read_to_string(root.join(config)).unwrap_or_default();
+        let config = ini::parse(&config_text);
         Self { root, config }
     }
 

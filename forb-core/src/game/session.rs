@@ -227,11 +227,11 @@ impl JavaLine {
         }
         // Tags can have more letters and spaces after them.
         let (_, text) = rest.split_once(']')?;
-        let took = text
+        let millis = text
             .contains(" Pause ")
             .then(|| text.rsplit(' ').next()?.strip_suffix("ms")?.parse().ok())
             .flatten();
-        let took = took.and_then(|it: f64| Duration::try_from_secs_f64(it / 1000.).ok());
+        let took = millis.and_then(|it: f64| Duration::try_from_secs_f64(it / 1000.).ok());
         Some(took.map_or(Self::Other, Self::Pause))
     }
 }

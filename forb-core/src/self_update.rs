@@ -105,8 +105,8 @@ impl Forb {
         let assets = &release.assets;
         let file = assets.iter().find_map(|it| {
             let sha256 = it.digest.as_ref()?.strip_prefix("sha256:")?.to_owned();
-            let signature = format!("{}.minisig", it.name);
-            let signature = assets.iter().find(|it| it.name == signature)?;
+            let signature_name = format!("{}.minisig", it.name);
+            let signature = assets.iter().find(|it| it.name == signature_name)?;
             it.name.ends_with(&wanted).then(|| UpdateFile {
                 name: it.name.clone(),
                 url: it.browser_download_url.clone(),

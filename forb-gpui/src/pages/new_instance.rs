@@ -294,10 +294,10 @@ impl NewInstancePage {
             .iter()
             .find(|it| loader.is_some() && self.kit.as_ref() == Some(&it.name))
             .cloned();
-        let name = self.name.read(cx).value();
-        let name = match name.trim() {
+        let typed_name = self.name.read(cx).value();
+        let name = match typed_name.trim() {
             "" => Instance::default_name(&version),
-            name => name.to_owned(),
+            typed_name => typed_name.to_owned(),
         };
         self.store.update(cx, |store, cx| {
             let details = NewDetails {
@@ -384,7 +384,7 @@ impl NewInstancePage {
     /// Choosing a modpack that's somewhere else.
     fn file_form(&self, cx: &App) -> Div {
         let texts = texts(cx);
-        let choose = Button::new("choose-file")
+        let button = Button::new("choose-file")
             .h(CONTROL_HEIGHT)
             .icon(assets::IconName::FileArchive)
             .label(texts.new_instance.choose_file)
@@ -393,7 +393,7 @@ impl NewInstancePage {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(widgets::row(cx).child(choose))
+            .child(widgets::row(cx).child(button))
             .child(widgets::hint(texts.new_instance.modpack_file_hint, cx));
         let has_link = ui::typed(&self.link, cx).is_some();
         let link = self.link.clone();
@@ -525,8 +525,8 @@ impl NewInstancePage {
     fn kits(&self, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let names = self.kits.iter().map(|it| it.name.clone());
-        let choices = names.map(|it| (Some(it.clone()), it.into()));
-        let choices = iter::once((None, texts.new_instance.no_kit.into())).chain(choices);
+        let kits = names.map(|it| (Some(it.clone()), it.into()));
+        let choices = iter::once((None, texts.new_instance.no_kit.into())).chain(kits);
         let choose = ui::on_choice(cx, |this: &mut Self, kit, _, _| {
             this.kit = kit;
         });
@@ -609,10 +609,10 @@ impl NewInstancePage {
             .absolute()
             .top(px(152.))
             .left(px(8.));
-        let version = self.version.as_deref().unwrap_or_default();
+        let version_id = self.version.as_deref().unwrap_or_default();
         let version = match self.loader {
-            Some(loader) => format!("{loader} · {version}"),
-            None => version.to_owned(),
+            Some(loader) => format!("{loader} · {version_id}"),
+            None => version_id.to_owned(),
         };
         let text = div()
             .flex_1()
@@ -702,8 +702,8 @@ impl NewInstancePage {
             });
             let is_chosen = flower == self.flower;
             // Six parts are the side, and the flower leans to the left.
-            let drawn = one_flower(flower, 4., &look(cx).flower_box);
-            let drawn = widgets::blocks(drawn).size(px(24.)).ml(px(4.));
+            let petals = one_flower(flower, 4., &look(cx).flower_box);
+            let drawn = widgets::blocks(petals).size(px(24.)).ml(px(4.));
             swatch(
                 ("flower", flower as usize),
                 texts.flower_color(flower),

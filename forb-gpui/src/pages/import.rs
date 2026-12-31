@@ -53,8 +53,8 @@ fn group(index: usize, launcher: OtherLauncher, store: &Store, cx: &App) -> Opti
         return None;
     }
 
-    let ready = instances.iter().filter(|(_, it)| store.can_import(it));
-    let ready = ready.count();
+    let importable = instances.iter().filter(|(_, it)| store.can_import(it));
+    let ready = importable.count();
     let name = if ready == instances.len() {
         texts(cx).new_instance.import_all.into()
     } else {

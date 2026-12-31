@@ -91,8 +91,8 @@ impl Frame {
 /// `share` says how much of `other` is in the result.
 fn mixed(color: u32, other: u32, share: f32) -> u32 {
     [16, 8, 0].into_iter().fold(0, |mixed, shift| {
-        let part = |color: u32| (color >> shift & 0xff) as f32;
-        let part = part(color) * (1. - share) + part(other) * share;
+        let channel = |color: u32| (color >> shift & 0xff) as f32;
+        let part = channel(color) * (1. - share) + channel(other) * share;
         mixed | (part.round() as u32) << shift
     })
 }

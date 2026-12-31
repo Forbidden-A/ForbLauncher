@@ -179,8 +179,8 @@ impl HomePage {
             return Vec::new();
         }
         let all = store.instances.instances.len();
-        let chips = folders.into_iter().map(|(name, count)| (Some(name), count));
-        let chips: Vec<_> = [(None, all)].into_iter().chain(chips).collect();
+        let folder_chips = folders.into_iter().map(|(name, count)| (Some(name), count));
+        let chips: Vec<_> = [(None, all)].into_iter().chain(folder_chips).collect();
         let chips = chips.into_iter().enumerate();
         chips
             .map(|(index, (folder, count))| self.chip(index, folder, count, cx))

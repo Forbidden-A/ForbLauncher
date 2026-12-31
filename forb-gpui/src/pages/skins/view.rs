@@ -349,8 +349,8 @@ impl SkinsPage {
 
         let texts = texts(cx);
         let saved = &self.saved[index];
-        let frame = Frame::ALL[index % Frame::ALL.len()];
-        let frame = FrameLook::quiet(frame, cx);
+        let chosen_frame = Frame::ALL[index % Frame::ALL.len()];
+        let frame = FrameLook::quiet(chosen_frame, cx);
         let is_shown = self.chosen == Some(index);
         let player = saved.picture.clone().map(|picture| {
             // It only shows down to the waist.
@@ -476,11 +476,11 @@ impl SkinsPage {
 
         let worn = self.worn_cape();
         let capes = looks.capes.iter();
-        let capes = capes.map(|it| (Some(it.id.clone()), SharedString::from(&it.name)));
-        let capes = [(None, texts.skins.no_cape.into())]
+        let cape_names = capes.map(|it| (Some(it.id.clone()), SharedString::from(&it.name)));
+        let cape_choices = [(None, texts.skins.no_cape.into())]
             .into_iter()
-            .chain(capes);
-        let capes = capes.enumerate().map(|(index, (id, name))| {
+            .chain(cape_names);
+        let capes = cape_choices.enumerate().map(|(index, (id, name))| {
             let look = look(cx);
             let is_shown = self.cape == id;
             let side = match &id {

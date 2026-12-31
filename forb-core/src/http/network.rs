@@ -267,8 +267,8 @@ fn call_with_key(
         }
         let request = request(&address).header(CURSEFORGE_HEADER, key.expose());
         let response = request.config().max_redirects(0).build().call()?;
-        let next = response.headers().get("Location");
-        let next = next.filter(|_| response.status().is_redirection());
+        let location = response.headers().get("Location");
+        let next = location.filter(|_| response.status().is_redirection());
         let Some(next) = next else {
             return Ok(response);
         };

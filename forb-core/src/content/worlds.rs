@@ -78,8 +78,8 @@ pub(super) fn list(minecraft: &Path) -> ForbResult<Vec<World>> {
         let level = nbt::read(&path.join(LEVEL)).ok();
         let data = level.as_ref().and_then(|it| get(it, "Data"));
         // Since 26.1.
-        let generator = path.join("data/minecraft/world_gen_settings.dat");
-        let generator = nbt::read(&generator).ok();
+        let generator_file = path.join("data/minecraft/world_gen_settings.dat");
+        let generator = nbt::read(&generator_file).ok();
         let in_data = |name: &str| data.and_then(|it| get(it, name));
         let seed = generator
             .as_ref()

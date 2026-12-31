@@ -36,13 +36,15 @@ fn query(search: &ProjectSearch) -> String {
         facets.push(vec![format!("versions:{version}")]);
     }
     if matches!(search.kind, ProjectKind::Mod | ProjectKind::Modpack) {
-        let wanted = match search.loader {
+        let loader_names = match search.loader {
             // Unlike a mod, a modpack for another loader brings that one along.
             Some(loader) if search.kind == ProjectKind::Mod => names_of(loader),
             Some(loader) => vec![loader.id()],
             None => LoaderKind::ALL.map(LoaderKind::id).to_vec(),
         };
-        let wanted = wanted.into_iter().map(|it| format!("categories:{it}"));
+        let wanted = loader_names
+            .into_iter()
+            .map(|it| format!("categories:{it}"));
         facets.push(wanted.collect());
     }
 

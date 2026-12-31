@@ -152,8 +152,8 @@ fn telling_line(text: &str) -> Option<&str> {
 /// The library in "# C  [libopenal.dylib+0x4c2f0]  alcOpenDevice+0x10", which Java writes
 /// when something outside of it fails.
 fn library(lines: &[&str]) -> Option<String> {
-    let frame = lines.iter().position(|it| *it == "# Problematic frame:")?;
-    let frame = lines.get(frame + 1)?.strip_prefix("# C")?;
+    let title_index = lines.iter().position(|it| *it == "# Problematic frame:")?;
+    let frame = lines.get(title_index + 1)?.strip_prefix("# C")?;
     let (name, _) = frame.trim_start().strip_prefix('[')?.split_once('+')?;
     Some(name.to_owned())
 }

@@ -45,8 +45,8 @@ impl PlacesPage {
             ),
             None => (texts.common.day)(day),
         };
-        let packs = world.data_packs.len();
-        let packs = (packs > 0).then(|| format!("{}: {packs}", texts.common.data_packs));
+        let pack_count = world.data_packs.len();
+        let packs = (pack_count > 0).then(|| format!("{}: {pack_count}", texts.common.data_packs));
         let version = world.version_id.clone();
         let is_newer = self.is_from_newer_version(world, cx);
         let newer = is_newer.then(|| {

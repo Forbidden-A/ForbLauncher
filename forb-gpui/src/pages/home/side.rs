@@ -177,8 +177,8 @@ fn updates(store: &Store, cx: &App) -> Option<Div> {
             (texts.home.updates_in)(count, found.len()),
             cx,
         ));
-    let rows = found.iter().take(SHOWN_UPDATES).enumerate();
-    let rows = rows.map(|(index, (instance, count))| {
+    let first_found = found.iter().take(SHOWN_UPDATES).enumerate();
+    let rows = first_found.map(|(index, (instance, count))| {
         widgets::list_row(cx)
             .id(("instance-updates", index))
             .cursor_pointer()

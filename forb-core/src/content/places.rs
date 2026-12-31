@@ -57,8 +57,8 @@ pub(crate) fn next_note(minecraft: &Path) -> ForbResult<String> {
         fs::remove_file(path).if_there()?;
     }
     fs::create_dir_all(&folder)?;
-    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
-    let now = now.unwrap_or_default().as_millis();
+    let since_epoch = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+    let now = since_epoch.unwrap_or_default().as_millis();
     Ok(format!("{NOTES}/{NOTE_PREFIX}{now}.json"))
 }
 

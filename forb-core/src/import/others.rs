@@ -327,8 +327,8 @@ fn modrinth(root: &Path) -> ForbResult<Vec<Candidate>> {
         row.get::<_, Option<String>>(0)
     });
     let elsewhere = elsewhere.ok().flatten().map(PathBuf::from);
-    let folder = elsewhere.filter(|it| it.is_absolute());
-    let folder = folder.unwrap_or_else(|| root.to_path_buf());
+    let chosen_folder = elsewhere.filter(|it| it.is_absolute());
+    let folder = chosen_folder.unwrap_or_else(|| root.to_path_buf());
     let mut query = database
         .prepare(NEW)
         .or_else(|_| database.prepare(OLD))

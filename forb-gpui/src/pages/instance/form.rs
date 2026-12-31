@@ -125,8 +125,8 @@ impl InstancePage {
         let notes = div().child(Textarea::new(&form.notes).h(px(120.)));
         let notes = self.sections.section(texts.instance.notes, [notes]);
         let name = widgets::setting(texts.common.name, None, name, cx);
-        let general = [name, self.organisation(cx)];
-        let general = self.sections.section(texts.instance.general, general);
+        let general_rows = [name, self.organisation(cx)];
+        let general = self.sections.section(texts.instance.general, general_rows);
         let settings = div()
             .child(form.settings.clone())
             .children(sandboxed.then(|| self.dismissed(cx)).flatten());
@@ -175,10 +175,10 @@ impl InstancePage {
         if accounts.len() < 2 {
             return None;
         }
-        let names = accounts
+        let account_names = accounts
             .iter()
             .map(|it| (Some(it.id.clone()), (&it.name).into()));
-        let names = iter::once((None, texts.instance.default_account.into())).chain(names);
+        let names = iter::once((None, texts.instance.default_account.into())).chain(account_names);
         let choose = self.change(|forb, id, account: Option<AccountId>| async move {
             forb.set_account(&id, account.as_ref()).await
         });
@@ -233,11 +233,11 @@ impl InstancePage {
         if self.presets.is_empty() {
             return None;
         }
-        let names = self
+        let preset_names = self
             .presets
             .iter()
             .map(|it| (Some(it.name.clone()), (&it.name).into()));
-        let names = iter::once((None, texts.instance.no_preset.into())).chain(names);
+        let names = iter::once((None, texts.instance.no_preset.into())).chain(preset_names);
         let choose = self.change(|forb, id, preset: Option<String>| async move {
             forb.set_preset(&id, preset.as_deref()).await
         });

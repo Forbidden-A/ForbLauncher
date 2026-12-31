@@ -732,8 +732,8 @@ mod test_figure {
 
     #[test]
     fn shows_the_cape_from_behind_only() {
-        let cape = RgbaImage::from_pixel(64, 32, Rgba([0, 200, 0, 255]));
-        let cape = png_of(&cape);
+        let picture = RgbaImage::from_pixel(64, 32, Rgba([0, 200, 0, 255]));
+        let cape = png_of(&picture);
         for (yaw, is_visible) in [(0., false), (PI, true)] {
             let picture = draw_player(None, Some(Back::Cape(&cape)), from_side(yaw)).unwrap();
             let [blue, green, ..] = *middle(&picture) else {
@@ -745,14 +745,14 @@ mod test_figure {
 
     #[test]
     fn an_elytra_has_its_own_part_of_the_picture() {
-        let cape = RgbaImage::from_fn(64, 32, |x, _| {
+        let picture = RgbaImage::from_fn(64, 32, |x, _| {
             if x < 22 {
                 Rgba([200, 0, 0, 255])
             } else {
                 Rgba([0, 200, 0, 255])
             }
         });
-        let cape = png_of(&cape);
+        let cape = png_of(&picture);
         let colors = |back, yaw| {
             let picture = draw_player(None, Some(back), from_side(yaw)).unwrap();
             let solid = picture.pixels.chunks(4).filter(|it| it[3] == 255);
@@ -805,11 +805,11 @@ mod test_figure {
     fn the_underside_of_a_wing_is_at_its_edge() {
         // Only one row of the underside isn't empty.
         let start = |row| {
-            let cape = RgbaImage::from_fn(64, 32, |x, y| {
+            let picture = RgbaImage::from_fn(64, 32, |x, y| {
                 let is_filled = (34..44).contains(&x) && y == row;
                 Rgba([0, 200, 0, if is_filled { 255 } else { 0 }])
             });
-            let cape = png_of(&cape);
+            let cape = png_of(&picture);
             let picture =
                 draw_player(None, Some(Back::Elytra(Some(&cape))), from_side(PI / 2.)).unwrap();
             let is_green = |x: &usize| {
@@ -847,8 +847,8 @@ mod test_figure {
                 ..from_side(0.)
             };
             let picture = draw_player(None, None, camera).unwrap();
-            let line = if pitch > 0. { 235 } else { 165 };
-            let line = picture.pixels.chunks(picture.width as usize * 4).nth(line);
+            let row = if pitch > 0. { 235 } else { 165 };
+            let line = picture.pixels.chunks(picture.width as usize * 4).nth(row);
             line.unwrap().chunks(4).filter(|it| it[3] == 255).count()
         };
         let (above, below) = (width(PI / 2.), width(-PI / 2.));
@@ -859,13 +859,13 @@ mod test_figure {
     #[test]
     fn solid_parts_have_every_side() {
         // Only the outer layers are empty.
-        let skin = RgbaImage::from_fn(64, 64, |x, y| {
+        let picture = RgbaImage::from_fn(64, 64, |x, y| {
             let is_base = (y < 16 && x < 32) || (16..32).contains(&y) || (y >= 48 && x < 48);
             let is_base = is_base && !(y >= 48 && x < 16);
             Rgba([0, 200, 0, if is_base { 255 } else { 0 }])
         });
         let skin = Skin {
-            png: png_of(&skin),
+            png: png_of(&picture),
             slim: false,
         };
         let sides = [

@@ -101,8 +101,8 @@ impl Forb {
         let forb = self.clone();
         blocking::unblock(move || {
             game.while_unused(|| {
-                let mods = game.minecraft().join("mods");
-                let mods = read_mods(&mods, &forb.inner.mods, &instance)?;
+                let mods_folder = game.minecraft().join("mods");
+                let mods = read_mods(&mods_folder, &forb.inner.mods, &instance)?;
                 let search = Search::new(sorted(&mods));
                 if search.mods.is_empty() {
                     return Err(ForbError::NoModsToSearch);

@@ -175,8 +175,8 @@ impl FilesPage {
             .description
             .as_deref()
             .filter(|_| self.space == Space::Large);
-        let about = about.filter(|it| !it.trim().is_empty());
-        let about = about.map(|it| {
+        let description = about.filter(|it| !it.trim().is_empty());
+        let about = description.map(|it| {
             widgets::first_line(it, cx)
                 .flex_1()
                 .min_w_0()

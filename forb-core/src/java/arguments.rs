@@ -136,8 +136,8 @@ fn ask(java: &Path, arguments: &[&str]) -> Vec<(String, bool)> {
             return Vec::new();
         }
     };
-    let text = [output.stdout, output.stderr].concat();
-    let text = String::from_utf8_lossy(&text);
+    let bytes = [output.stdout, output.stderr].concat();
+    let text = String::from_utf8_lossy(&bytes);
     if !output.status.success() {
         return vec![(message(&text), true)];
     }

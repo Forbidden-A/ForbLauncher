@@ -356,8 +356,11 @@ pub(super) fn beside_menu(
 ) -> PopupMenu {
     let texts = texts(cx);
     let store = Store::global(cx).read(cx);
-    let own = store.instances.get(id).and_then(|it| it.account.clone());
-    let own = store.accounts.choose(own.as_ref()).map(|it| it.id.clone());
+    let own_account = store.instances.get(id).and_then(|it| it.account.clone());
+    let own = store
+        .accounts
+        .choose(own_account.as_ref())
+        .map(|it| it.id.clone());
     let others = store.accounts.accounts.iter();
     let others: Vec<_> = others
         .filter(|it| Some(&it.id) != own.as_ref())
