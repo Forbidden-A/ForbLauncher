@@ -14,7 +14,7 @@ use gpui_kit::{
 use crate::{
     full_text::full_text,
     store::Store,
-    texts::texts,
+    texts::{Texts, texts},
     theme::{RADIUS, look, text_size},
     ui::on_store,
     widgets,
@@ -234,17 +234,7 @@ impl Render for ProgressBar {
         let is_done = tasks.tasks.is_empty();
         let fraction = if is_done { Some(1.) } else { tasks.fraction() };
         let title = self.last.clone().unwrap_or_default();
-        let facts = match tasks.tasks.first() {
-            Some(task) => {
-                let speed = texts.speed(task);
-                if speed.is_empty() {
-                    vec![texts.progress(task.phase, task.fraction())]
-                } else {
-                    speed
-                }
-            }
-            None => vec![texts.done.to_owned()],
-        };
+        let facts = current_facts(tasks.tasks.first(), texts);
         let percent = fraction.map(|it| texts.share(it));
         let count = tasks.tasks.len();
         let details = (self.shows_details && !is_done).then(|| self.details(cx));
@@ -259,22 +249,6 @@ impl Render for ProgressBar {
                 .w(px(width))
                 .h(px(FLOWERS_HEIGHT))
         });
-        let icon = div()
-            .flex_none()
-            .size(px(36.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(RADIUS)
-            .bg(look(cx).card)
-            .child(
-                Icon::new(if is_done {
-                    IconName::Check
-                } else {
-                    IconName::Download
-                })
-                .with_size(px(16.)),
-            );
         let label = percent.clone().unwrap_or_else(|| texts.starting.into());
 
         let bar = widgets::stepped(look(cx).panel, px(4.))
@@ -287,7 +261,7 @@ impl Render for ProgressBar {
             .id("progress")
             .role(Role::ProgressIndicator)
             .aria_label(SharedString::from(format!("{title}: {label}")))
-            .child(icon)
+            .child(progress_icon(is_done, cx))
             .child(
                 div()
                     .map(|it| {
@@ -331,6 +305,41 @@ impl Render for ProgressBar {
             .child(bar)
             .children(details)
     }
+}
+
+/// What the bar says about the first task, or that everything's done.
+fn current_facts(task: Option<&Task>, texts: &Texts) -> Vec<String> {
+    match task {
+        Some(task) => {
+            let speed = texts.speed(task);
+            if speed.is_empty() {
+                vec![texts.progress(task.phase, task.fraction())]
+            } else {
+                speed
+            }
+        }
+        None => vec![texts.done.to_owned()],
+    }
+}
+
+/// The icon at the start of the bar.
+fn progress_icon(is_done: bool, cx: &App) -> Div {
+    div()
+        .flex_none()
+        .size(px(36.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(RADIUS)
+        .bg(look(cx).card)
+        .child(
+            Icon::new(if is_done {
+                IconName::Check
+            } else {
+                IconName::Download
+            })
+            .with_size(px(16.)),
+        )
 }
 
 /// A task's title, speed and one row for each of its parts.

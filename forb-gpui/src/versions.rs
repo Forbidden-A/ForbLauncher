@@ -259,33 +259,8 @@ impl Render for Versions {
         let rows = cx.processor(move |_, range: Range<usize>, _, cx| {
             let rows = range.map(|index| {
                 let version = &versions[index];
-                let is_here = Some(&version.id) == installed.as_ref();
-                let game = version.game_versions.last().cloned();
-                let ago = version.released.map(|it| (texts.ago)(widgets::since(it)));
-                let here = is_here.then(|| texts.installed.to_owned());
-                let name = if version.stable {
-                    version.name.clone()
-                } else {
-                    (texts.beta)(&version.name)
-                };
-                div()
-                    .id(("version", index))
-                    .w_full()
-                    .px(px(10.))
-                    .py(px(5.))
-                    .rounded(RADIUS)
-                    .cursor_pointer()
-                    .when(current == Some(index), |it| it.bg(look(cx).selected))
-                    .tab_index(0)
-                    .role(Role::Button)
-                    .aria_label(SharedString::from(&name))
-                    .aria_selected(current == Some(index))
-                    .border_1()
-                    .border_color(transparent_black())
-                    .focus_visible(|it| it.border_color(look(cx).green))
-                    .on_click(cx.listener(move |this, _, _, cx| this.choose(index, cx)))
-                    .child(div().truncate().child(full_text(name)))
-                    .child(widgets::facts(here.into_iter().chain(game).chain(ago), cx))
+                let is_installed = Some(&version.id) == installed.as_ref();
+                version_row(index, version, is_installed, current == Some(index), cx)
             });
             rows.collect::<Vec<_>>()
         });
@@ -334,4 +309,41 @@ impl Render for Versions {
             ),
         )
     }
+}
+
+/// One version in the list, which a click chooses.
+fn version_row(
+    index: usize,
+    version: &ProjectVersion,
+    is_installed: bool,
+    is_chosen: bool,
+    cx: &mut Context<Versions>,
+) -> impl IntoElement + use<> {
+    let texts = texts(cx);
+    let game = version.game_versions.last().cloned();
+    let ago = version.released.map(|it| (texts.ago)(widgets::since(it)));
+    let here = is_installed.then(|| texts.installed.to_owned());
+    let name = if version.stable {
+        version.name.clone()
+    } else {
+        (texts.beta)(&version.name)
+    };
+    div()
+        .id(("version", index))
+        .w_full()
+        .px(px(10.))
+        .py(px(5.))
+        .rounded(RADIUS)
+        .cursor_pointer()
+        .when(is_chosen, |it| it.bg(look(cx).selected))
+        .tab_index(0)
+        .role(Role::Button)
+        .aria_label(SharedString::from(&name))
+        .aria_selected(is_chosen)
+        .border_1()
+        .border_color(transparent_black())
+        .focus_visible(|it| it.border_color(look(cx).green))
+        .on_click(cx.listener(move |this, _, _, cx| this.choose(index, cx)))
+        .child(div().truncate().child(full_text(name)))
+        .child(widgets::facts(here.into_iter().chain(game).chain(ago), cx))
 }

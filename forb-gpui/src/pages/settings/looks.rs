@@ -42,11 +42,10 @@ impl SettingsPage {
         ui::run(cx, draw, |this, pictures, _| this.pictures.extend(pictures)).detach();
     }
 
-    /// The themes to choose from, and what can be done with own ones.
-    pub(super) fn themes(&self, cx: &mut Context<Self>) -> Div {
+    /// The title above the themes, with what can be done with own ones.
+    fn theme_title(&self, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let appearance = &self.store.read(cx).settings.appearance;
-        let chosen = appearance.theme.clone().unwrap_or(theme::DEFAULT_THEME);
         let own = match theme::shown(appearance, cx) {
             Theme::Own(name) => Some(name.clone()),
             _ => None,
@@ -67,14 +66,20 @@ impl SettingsPage {
         let import = button("import-theme", texts.import).on_click(on_store(|_, cx| {
             ui::choose_one(Wanted::File, cx, Store::import_theme);
         }));
-        let title = widgets::row(cx)
+        widgets::row(cx)
             .h(px(28.))
             .gap(px(8.))
             .child(widgets::subtitle(texts.theme))
             .children(edit)
             .children(export)
-            .child(import);
+            .child(import)
+    }
 
+    /// The themes to choose from, and what can be done with own ones.
+    pub(super) fn themes(&self, cx: &mut Context<Self>) -> Div {
+        let texts = texts(cx);
+        let appearance = &self.store.read(cx).settings.appearance;
+        let chosen = appearance.theme.clone().unwrap_or(theme::DEFAULT_THEME);
         let system = [false, true].map(|is_dark| {
             let theme = appearance.system_theme(is_dark);
             self.look_of(theme).unwrap_or(look(cx))
@@ -108,32 +113,7 @@ impl SettingsPage {
                 None => others.push(button),
             }
         }
-        let look = look(cx);
-        let plus = Icon::new(IconName::Plus).with_size(px(22.));
-        let plus = div()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(CORNER)
-            .bg(look.card)
-            .child(plus);
-        let new = theme_button(count, texts.new_theme.into(), plus, false, cx).on_click(
-            cx.listener(|_, _, window, cx| {
-                let view = cx.weak_entity();
-                ui::ask_text(
-                    texts.new_theme,
-                    Some(texts.new_theme_hint.into()),
-                    "",
-                    texts.create,
-                    move |name, _, cx| {
-                        let _ = view.update(cx, |this: &mut Self, cx| this.make_theme(name, cx));
-                    },
-                    window,
-                    cx,
-                );
-            }),
-        );
+        let new_theme = new_theme_button(count, cx);
         let follows_system = chosen == Theme::System;
         let system = follows_system.then(|| {
             div()
@@ -147,8 +127,8 @@ impl SettingsPage {
                 .child(self.theme_group(true, dark, cx))
         });
         let content = div()
-            .child(title.mb(px(10.)))
-            .child(tiles(others, cx).child(new))
+            .child(self.theme_title(cx).mb(px(10.)))
+            .child(tiles(others, cx).child(new_theme))
             .children(system)
             .children(groups);
         self.sections.mark(texts.theme, content)
@@ -480,6 +460,38 @@ impl SettingsPage {
         ];
         self.sections.section(texts.home, rows)
     }
+}
+
+/// The button after the last theme that makes a new one.
+fn new_theme_button(index: usize, cx: &mut Context<SettingsPage>) -> Stateful<Div> {
+    let texts = texts(cx);
+    let look = look(cx);
+    let plus = Icon::new(IconName::Plus).with_size(px(22.));
+    let plus = div()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(CORNER)
+        .bg(look.card)
+        .child(plus);
+    theme_button(index, texts.new_theme.into(), plus, false, cx).on_click(cx.listener(
+        |_, _, window, cx| {
+            let view = cx.weak_entity();
+            ui::ask_text(
+                texts.new_theme,
+                Some(texts.new_theme_hint.into()),
+                "",
+                texts.create,
+                move |name, _, cx| {
+                    let _ =
+                        view.update(cx, |this: &mut SettingsPage, cx| this.make_theme(name, cx));
+                },
+                window,
+                cx,
+            );
+        },
+    ))
 }
 
 /// Lets the player choose a picture that's behind everything.

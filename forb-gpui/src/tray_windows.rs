@@ -7,7 +7,7 @@ use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use tracing::warn;
 
 use crate::{
-    menu_bar_icon::{Line, MenuBarIcon},
+    menu_bar_icon::{Line, MenuBarIcon, in_square},
     ui::run_in_background,
     widgets::is_rtl,
 };
@@ -109,18 +109,11 @@ pub(crate) fn hide() {
     }
 }
 
-/// The picture in the middle of a square, with the same space on every side.
+/// The picture as Windows wants it.
 fn drawn(icon: MenuBarIcon) -> Option<Picture> {
     let picture = icon.picture()?;
-    let (width, height) = picture.dimensions();
-    let size = width.max(height);
-    let (left, top) = ((size - width) / 2, (size - height) / 2);
-    let mut colors = vec![0; (size * size * 4) as usize];
-    for (x, y, pixel) in picture.enumerate_pixels() {
-        let start = (((y + top) * size + x + left) * 4) as usize;
-        let [red, green, blue] = COLOR;
-        colors[start..start + 4].copy_from_slice(&[red, green, blue, pixel.0[3]]);
-    }
+    let [red, green, blue] = COLOR;
+    let (size, colors) = in_square(&picture, |alpha| [red, green, blue, alpha]);
     Picture::new(size, colors)
         .inspect_err(|error| warn!("can't draw the icon in the taskbar: {error}"))
         .ok()

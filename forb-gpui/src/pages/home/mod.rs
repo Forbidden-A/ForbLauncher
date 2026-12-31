@@ -416,43 +416,13 @@ fn empty(store: &Store, cx: &App) -> impl IntoElement + use<> {
         .child(widgets::narrow(px(560.), card, cx))
 }
 
-impl Render for HomePage {
-    /// Draws the instances, and what's next to them if there's space.
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let is_wide = widgets::is_wide(window);
-        let header = self.header(is_wide, cx);
-        let search = ui::text_of(&self.search, cx);
-        let store = self.store.read(cx);
-        let page = div().size_full().flex().flex_col().child(header);
-        let strips = deleted(store, cx).into_iter();
-        let strips = strips.chain(
-            store
-                .instances
-                .broken
-                .iter()
-                .enumerate()
-                .map(|(index, it)| broken(index, it, cx)),
-        );
-        let strips: Vec<_> = strips.collect();
-        let strips = (!strips.is_empty()).then(|| {
-            div()
-                .flex_none()
-                .pb(px(10.))
-                .flex()
-                .flex_col()
-                .gap(px(8.))
-                .children(strips)
-        });
-        if store.instances.instances.is_empty() {
-            return page
-                .children(strips.map(|it| it.mx(widgets::MARGIN)))
-                .child(empty(store, cx));
-        }
-
+impl HomePage {
+    /// The instances that match the search and the folder, as cards or a list.
+    fn instances(&self, search: &str, store: &Store, cx: &App) -> Div {
         let is_known = |folder: &String| store.instances.folders().contains_key(folder);
         let folder = self.folder.as_ref().filter(|it| is_known(it));
         let mut shown = store.sorted();
-        shown.retain(|it| it.matches(&search));
+        shown.retain(|it| it.matches(search));
         shown.retain(|it| folder.is_none() || it.group.as_ref() == folder);
         let last = store.instances.last_played().map(|it| &it.id);
         let nothing = shown
@@ -465,7 +435,7 @@ impl Render for HomePage {
             .enumerate()
             .map(|(index, it)| part(index, it, last == Some(&it.id), store, cx))
             .collect();
-        let cards = if is_list {
+        if is_list {
             let list = (!parts.is_empty()).then(|| widgets::card(cx).py(px(6.)).children(parts));
             div().w_full().children(nothing).children(list)
         } else {
@@ -475,7 +445,49 @@ impl Render for HomePage {
                 .gap(widgets::GAP)
                 .children(nothing)
                 .children(parts)
-        };
+        }
+    }
+}
+
+/// The messages above the instances, if there are any.
+fn strips(store: &Store, cx: &App) -> Option<Div> {
+    let strips = deleted(store, cx).into_iter();
+    let strips = strips.chain(
+        store
+            .instances
+            .broken
+            .iter()
+            .enumerate()
+            .map(|(index, it)| broken(index, it, cx)),
+    );
+    let strips: Vec<_> = strips.collect();
+    (!strips.is_empty()).then(|| {
+        div()
+            .flex_none()
+            .pb(px(10.))
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .children(strips)
+    })
+}
+
+impl Render for HomePage {
+    /// Draws the instances, and what's next to them if there's space.
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let is_wide = widgets::is_wide(window);
+        let header = self.header(is_wide, cx);
+        let search = ui::text_of(&self.search, cx);
+        let store = self.store.read(cx);
+        let page = div().size_full().flex().flex_col().child(header);
+        let strips = strips(store, cx);
+        if store.instances.instances.is_empty() {
+            return page
+                .children(strips.map(|it| it.mx(widgets::MARGIN)))
+                .child(empty(store, cx));
+        }
+
+        let cards = self.instances(&search, store, cx);
         let side = self.side(store, cx);
 
         let scrolling = div()

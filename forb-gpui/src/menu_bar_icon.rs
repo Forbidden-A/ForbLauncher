@@ -70,6 +70,21 @@ impl MenuBarIcon {
     }
 }
 
+/// The picture in the middle of a square, with the side of that and `bytes_of` how solid each
+/// pixel is, for trays.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn in_square(picture: &RgbaImage, bytes_of: impl Fn(u8) -> [u8; 4]) -> (u32, Vec<u8>) {
+    let (width, height) = picture.dimensions();
+    let side = width.max(height);
+    let (left, top) = ((side - width) / 2, (side - height) / 2);
+    let mut bytes = vec![0; (side * side * 4) as usize];
+    for (x, y, pixel) in picture.enumerate_pixels() {
+        let start = (((y + top) * side + x + left) * 4) as usize;
+        bytes[start..start + 4].copy_from_slice(&bytes_of(pixel.0[3]));
+    }
+    (side, bytes)
+}
+
 /// Makes the first rows of the window weaker.
 fn dim(picture: &mut RgbaImage, rows: u32) {
     for (x, y, pixel) in picture.enumerate_pixels_mut() {

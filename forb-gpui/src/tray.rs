@@ -16,7 +16,7 @@ use ksni::{
 use tracing::info;
 
 use crate::{
-    menu_bar_icon::{Line, MenuBarIcon},
+    menu_bar_icon::{Line, MenuBarIcon, in_square},
     ui::run_in_background,
 };
 
@@ -100,17 +100,10 @@ impl Tray for ForbTray {
     }
 }
 
-/// The picture as trays want it, with the same space on every side.
+/// The picture as trays want it.
 fn pixmap(picture: image::RgbaImage) -> Icon {
-    let (width, height) = picture.dimensions();
-    let size = width.max(height);
-    let (left, top) = ((size - width) / 2, (size - height) / 2);
-    let mut data = vec![0; (size * size * 4) as usize];
-    for (x, y, pixel) in picture.enumerate_pixels() {
-        let start = (((y + top) * size + x + left) * 4) as usize;
-        let [red, green, blue] = COLOR;
-        data[start..start + 4].copy_from_slice(&[pixel.0[3], red, green, blue]);
-    }
+    let [red, green, blue] = COLOR;
+    let (size, data) = in_square(&picture, |alpha| [alpha, red, green, blue]);
     Icon {
         width: size as i32,
         height: size as i32,
@@ -124,7 +117,7 @@ enum Change {
 }
 
 struct Shown {
-    changes: UnboundedSender<Change>,
+    change_sender: UnboundedSender<Change>,
     is_there: Arc<AtomicBool>,
     icon: MenuBarIcon,
     lines: Vec<Line>,
@@ -163,7 +156,7 @@ pub(crate) fn show() -> Option<UnboundedReceiver<usize>> {
         };
         run_in_background("tray", move || block_on(keep(tray, change_receiver)));
         *shown = Some(Shown {
-            changes,
+            change_sender,
             is_there,
             icon: MenuBarIcon::default(),
             lines: Vec::new(),
@@ -203,7 +196,7 @@ pub(crate) fn set_icon(icon: MenuBarIcon) {
             && shown.icon != icon
         {
             shown.icon = icon;
-            let _ = shown.changes.unbounded_send(Change::Icon(icon));
+            let _ = shown.change_sender.unbounded_send(Change::Icon(icon));
         }
     });
 }
@@ -215,7 +208,7 @@ pub(crate) fn set_lines(lines: Vec<Line>) {
             && shown.lines != lines
         {
             shown.lines.clone_from(&lines);
-            let _ = shown.changes.unbounded_send(Change::Lines(lines));
+            let _ = shown.change_sender.unbounded_send(Change::Lines(lines));
         }
     });
 }
