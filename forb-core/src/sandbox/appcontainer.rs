@@ -3,58 +3,20 @@
 
 use std::{
     env,
-    ffi::{OsStr, OsString, c_void},
+    ffi::{OsStr, OsString},
     io,
-    os::windows::ffi::OsStrExt,
     path::Path,
     process::{self, Command},
-    ptr,
 };
 
+use forb_blackmagic::{administrator, appcontainer, permissions::Sid};
 use sha2::{Digest, Sha256};
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
-use tracing::info;
-use windows::{
-    Win32::{
-        Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, HANDLE},
-        Security::{
-            FreeSid,
-            Isolation::{
-                CreateAppContainerProfile, DeleteAppContainerProfile,
-                DeriveAppContainerSidFromAppContainerName,
-            },
-            SECURITY_CAPABILITIES, SID_AND_ATTRIBUTES,
-        },
-        System::{
-            Console::{GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE},
-            JobObjects::{
-                AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-                JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
-                SetInformationJobObject,
-            },
-            SystemServices::SE_GROUP_ENABLED,
-            Threading::{
-                CREATE_NO_WINDOW, CREATE_SUSPENDED, CreateProcessW, EXTENDED_STARTUPINFO_PRESENT,
-                GetExitCodeProcess, INFINITE, InitializeProcThreadAttributeList,
-                LPPROC_THREAD_ATTRIBUTE_LIST, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-                PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, PROCESS_INFORMATION, ResumeThread,
-                STARTF_USESTDHANDLES, STARTUPINFOEXW, TerminateProcess, UpdateProcThreadAttribute,
-                WaitForSingleObject,
-            },
-        },
-        UI::{
-            Shell::{
-                SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
-            },
-            WindowsAndMessaging::SW_HIDE,
-        },
-    },
-    core::{HSTRING, PCWSTR, PWSTR, Result, w},
-};
+use tracing::{info, warn};
 
 use super::{
     OwnFolders,
-    permissions::{Sid, grant, is_denied, sees_names, show_names},
+    permissions::{grant, is_denied, sees_names, show_names},
     profile::Profile,
 };
 use crate::{ForbError, ForbResult, InstanceId, game::GameFolder, hidden::hidden};
@@ -112,8 +74,10 @@ pub(super) fn own_folders(id: &InstanceId, folder: &GameFolder) -> ForbResult<Ow
 
 /// Deletes what Windows keeps for the container of an instance.
 pub(super) fn forget(id: &InstanceId) {
-    // SAFETY: The system only reads the name.
-    let _ = unsafe { DeleteAppContainerProfile(&HSTRING::from(container(id))) };
+    let container = container(id);
+    if let Err(error) = appcontainer::delete(&container) {
+        warn!("can't delete the container '{container}': {error}");
+    }
 }
 
 fn container(id: &InstanceId) -> String {
@@ -146,7 +110,7 @@ impl Confinement {
     pub(super) fn new(profile: &Profile, _tag: &str, id: &InstanceId) -> ForbResult<Self> {
         let failed = |error: io::Error| ForbError::Sandbox(error.to_string());
         let container = container(id);
-        make(&container).map_err(|error| failed(error.into()))?;
+        appcontainer::create(&container, "Forb").map_err(failed)?;
 
         let mut capabilities: Vec<_> = NETWORK.map(String::from).into();
         capabilities.push(capability(MICROPHONE));
@@ -155,7 +119,7 @@ impl Confinement {
             // player doesn't allow a folder anymore.
             let kind = if rule.write { "write" } else { "read" };
             let own = capability(&format!("forb-{kind}-{}", rule.path.display()));
-            let who = Sid::new(&own).map_err(|error| failed(error.into()))?;
+            let who = Sid::new(&own).map_err(failed)?;
             grant(&rule.path, &who, rule.write).map_err(failed)?;
             if !capabilities.contains(&own) {
                 capabilities.push(own);
@@ -223,45 +187,10 @@ fn show_folders_above(profile: &Profile, who: &str) -> io::Result<()> {
 
 /// Starts another Forb with `arguments` as an administrator, waiting until it's done.
 fn run_as_administrator(arguments: &[OsString]) -> io::Result<()> {
-    let program = HSTRING::from(env::current_exe()?.as_os_str());
-    let line = command_line(arguments);
-    let mut about = SHELLEXECUTEINFOW {
-        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
-        fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
-        lpVerb: w!("runas"),
-        lpFile: PCWSTR(program.as_ptr()),
-        lpParameters: PCWSTR(line.as_ptr()),
-        nShow: SW_HIDE.0,
-        ..SHELLEXECUTEINFOW::default()
-    };
-    // SAFETY: The texts live until the other Forb is gone.
-    unsafe {
-        ShellExecuteExW(&raw mut about)?;
-        let process = Owned(about.hProcess);
-        WaitForSingleObject(process.0, INFINITE);
-        let mut code = 1;
-        GetExitCodeProcess(process.0, &raw mut code)?;
-        if code == 0 {
-            Ok(())
-        } else {
-            Err(io::Error::other(format!("the helper ended with {code}")))
-        }
+    match administrator::run(&env::current_exe()?, arguments)? {
+        0 => Ok(()),
+        code => Err(io::Error::other(format!("the helper ended with {code}"))),
     }
-}
-
-/// Makes the container, unless it's there.
-fn make(name: &str) -> Result<()> {
-    let name = HSTRING::from(name);
-    let about = HSTRING::from("Forb");
-    // SAFETY: The system only reads the texts, and its answer is freed once.
-    unsafe {
-        match CreateAppContainerProfile(&name, &about, &about, None) {
-            Ok(sid) => drop(FreeSid(sid)),
-            Err(error) if error.code() == ERROR_ALREADY_EXISTS.to_hresult() => {}
-            Err(error) => return Err(error),
-        }
-    }
-    Ok(())
 }
 
 /// Runs a sandboxed game or prepares the folders above it as an administrator if another Forb
@@ -276,7 +205,10 @@ pub fn run_as_helper() {
             let (container, capabilities) = (text(), text());
             let command: Vec<_> = arguments.collect();
             let capabilities = capabilities.to_string_lossy();
-            run(&container, capabilities.split(','), &command)
+            let capabilities = capabilities.split(',').map(Sid::new);
+            capabilities
+                .collect::<io::Result<Vec<_>>>()
+                .and_then(|it| appcontainer::run(&container, &it, &command))
         }
         Some(MARK_ABOVE) => Sid::new(&capability(FOLDERS_ABOVE)).and_then(|who| {
             for folder in arguments {
@@ -291,147 +223,6 @@ pub fn run_as_helper() {
         eprintln!("can't start the game in its sandbox: {error}");
         1
     }));
-}
-
-/// Closes a handle on drop.
-struct Owned(HANDLE);
-
-impl Drop for Owned {
-    fn drop(&mut self) {
-        // SAFETY: Nothing uses it afterwards.
-        let _ = unsafe { CloseHandle(self.0) };
-    }
-}
-
-/// Runs `command` in `container` until it ends, returning its exit code.
-fn run<'a>(
-    container: &OsStr,
-    capabilities: impl Iterator<Item = &'a str>,
-    command: &[OsString],
-) -> Result<u32> {
-    let capabilities: Vec<_> = capabilities.map(Sid::new).collect::<Result<_>>()?;
-    let mut raw: Vec<_> = capabilities
-        .iter()
-        .map(|it| SID_AND_ATTRIBUTES {
-            Sid: it.raw(),
-            Attributes: SE_GROUP_ENABLED as u32,
-        })
-        .collect();
-    let mut line = command_line(command);
-    let program: Vec<u16> = command
-        .first()
-        .map(|it| it.encode_wide().chain([0]).collect())
-        .unwrap_or_default();
-
-    // SAFETY: Everything that the system gets lives until the game is gone, and has the size
-    // that it's told.
-    unsafe {
-        let sid = DeriveAppContainerSidFromAppContainerName(&HSTRING::from(container))?;
-        let about = SECURITY_CAPABILITIES {
-            AppContainerSid: sid,
-            Capabilities: raw.as_mut_ptr(),
-            CapabilityCount: raw.len() as u32,
-            Reserved: 0,
-        };
-        let mut start = STARTUPINFOEXW::default();
-        start.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
-        start.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-        start.StartupInfo.hStdInput = GetStdHandle(STD_INPUT_HANDLE)?;
-        start.StartupInfo.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE)?;
-        start.StartupInfo.hStdError = GetStdHandle(STD_ERROR_HANDLE)?;
-        let info = &start.StartupInfo;
-        let mut handles = vec![info.hStdInput, info.hStdOutput, info.hStdError];
-        handles.sort_by_key(|it| it.0);
-        handles.dedup();
-        handles.retain(|it| !it.is_invalid());
-
-        let mut size = 0;
-        // It fails, but says how much it needs.
-        let _ = InitializeProcThreadAttributeList(None, 2, None, &raw mut size);
-        let mut space = vec![0_usize; size.div_ceil(size_of::<usize>())];
-        let list = LPPROC_THREAD_ATTRIBUTE_LIST(space.as_mut_ptr().cast());
-        InitializeProcThreadAttributeList(Some(list), 2, None, &raw mut size)?;
-        let add = |what: u32, value: *const c_void, size: usize| {
-            UpdateProcThreadAttribute(list, 0, what as usize, Some(value), size, None, None)
-        };
-        add(
-            PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,
-            (&raw const about).cast(),
-            size_of_val(&about),
-        )?;
-        add(
-            PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-            handles.as_ptr().cast(),
-            size_of_val(handles.as_slice()),
-        )?;
-        start.lpAttributeList = list;
-
-        // The game ends with this Forb, however that ends.
-        let job = Owned(CreateJobObjectW(None, PCWSTR::null())?);
-        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        SetInformationJobObject(
-            job.0,
-            JobObjectExtendedLimitInformation,
-            (&raw const limits).cast(),
-            size_of_val(&limits) as u32,
-        )?;
-
-        let mut game = PROCESS_INFORMATION::default();
-        CreateProcessW(
-            PCWSTR(program.as_ptr()),
-            Some(PWSTR(line.as_mut_ptr())),
-            None,
-            None,
-            true,
-            EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW | CREATE_SUSPENDED,
-            None,
-            PCWSTR::null(),
-            ptr::from_ref(&start).cast(),
-            &raw mut game,
-        )?;
-        let (process, thread) = (Owned(game.hProcess), Owned(game.hThread));
-        if let Err(error) = AssignProcessToJobObject(job.0, process.0) {
-            let _ = TerminateProcess(process.0, 1);
-            return Err(error);
-        }
-        ResumeThread(thread.0);
-        WaitForSingleObject(process.0, INFINITE);
-        let mut code = 1;
-        GetExitCodeProcess(process.0, &raw mut code)?;
-        FreeSid(sid);
-        Ok(code)
-    }
-}
-
-/// One text for all of `command`, which programs split the way that Microsoft describes, with
-/// a zero at the end.
-fn command_line(command: &[OsString]) -> Vec<u16> {
-    let (quote, backslash) = (u16::from(b'"'), u16::from(b'\\'));
-    let mut line = Vec::new();
-    for argument in command {
-        if !line.is_empty() {
-            line.push(u16::from(b' '));
-        }
-        line.push(quote);
-        let mut backslashes = 0;
-        for unit in argument.encode_wide() {
-            if unit == quote {
-                // Twice as many before a quote, and one for the quote itself.
-                line.extend(vec![backslash; backslashes + 1]);
-            }
-            backslashes = if unit == backslash {
-                backslashes + 1
-            } else {
-                0
-            };
-            line.push(unit);
-        }
-        line.extend(vec![backslash; backslashes]);
-        line.push(quote);
-    }
-    line.push(0);
-    line
 }
 
 /// The game that another Forb with the number `process` started, or `process` itself without
@@ -458,9 +249,7 @@ pub(super) fn game_in(process: u32) -> Option<u32> {
 
 #[cfg(test)]
 mod test_container {
-    use std::{ffi::OsString, os::windows::ffi::OsStringExt};
-
-    use super::{capability, command_line, run_as_helper};
+    use super::{capability, run_as_helper};
 
     /// Runs before the tests, so that their program can start games too.
     #[used]
@@ -479,14 +268,5 @@ mod test_container {
             "S-1-15-3-1024-1065365936-1281604716-3511738428-1654721687-432734479-3232135806-\
              4053264122-3456934681"
         );
-    }
-
-    #[test]
-    fn quotes_what_a_program_gets() {
-        let command = [r"C:\a b\java.exe", r#"say "hi""#, r"ends\", r#"\""#, ""];
-        let line = command_line(&command.map(OsString::from));
-        let line = OsString::from_wide(&line[..line.len() - 1]);
-        let expected = r#""C:\a b\java.exe" "say \"hi\"" "ends\\" "\\\"" """#;
-        assert_eq!(line, expected);
     }
 }
