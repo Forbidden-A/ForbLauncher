@@ -51,17 +51,17 @@ impl Forb {
             return Ok(value);
         }
 
-        let etag = sidecar.and_then(|it| it.etag);
+        let saved_etag = sidecar.and_then(|it| it.etag);
         let file = RemoteFile {
-            etag: etag.clone(),
+            etag: saved_etag.clone(),
             validate: Some(|path| parse_json::<I::Output>(path).is_ok()),
             ..file
         };
 
-        let fetched = match self.ensure(&file).await {
+        let new_sidecar = match self.ensure(&file).await {
             Ok(Ensured::Downloaded { etag }) => Some(Sidecar::now(etag)),
-            Ok(Ensured::NotModified) => Some(Sidecar::now(etag)),
-            Ok(Ensured::AlreadyValid) => None, // Its hash matched, no fetch happened.
+            Ok(Ensured::NotModified) => Some(Sidecar::now(saved_etag)),
+            Ok(Ensured::AlreadyValid) => None, // Its hash matched, so nobody was asked.
             Err(error) => {
                 let Ok(value) = read_json(cache_file).await else {
                     return Err(error);
@@ -71,8 +71,8 @@ impl Forb {
             }
         };
 
-        // After the file, a crash in between only costs another fetch.
-        if let Some(sidecar) = fetched
+        // After the file, so that a crash in between only costs another fetch.
+        if let Some(sidecar) = new_sidecar
             && let Err(error) = sidecar.write(dir, &cache_file).await
         {
             warn!("can't save when the {kind} was fetched: {error}");
@@ -82,7 +82,7 @@ impl Forb {
     }
 }
 
-/// Marks `cache_file` as fetched just now.
+/// Marks `cache_file` as fetched just now, so that a test doesn't need the internet.
 #[cfg(all(test, unix))]
 pub(crate) fn mark_fresh(dir: &crate::Dir, cache_file: &Path) {
     futures::executor::block_on(Sidecar::now(None).write(dir, cache_file)).unwrap();

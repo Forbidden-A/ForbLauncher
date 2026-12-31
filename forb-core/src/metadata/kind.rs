@@ -4,10 +4,12 @@ use std::fmt;
 
 use crate::{JavaVendor, LoaderKind};
 
-/// Which metadata something is about.
+/// Which list something is about, for messages.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MetadataKind {
+    /// Every version of Minecraft.
     VersionManifest,
+    /// Mojang's own Javas.
     JavaRuntimes,
     /// Javas that someone else than Mojang made.
     Javas(JavaVendor),

@@ -1,4 +1,4 @@
-//! What a list that Forb gets from a server has to tell.
+//! What Forb has to know about a list from a server to load and save it.
 
 use std::time::Duration;
 
@@ -6,7 +6,7 @@ use serde::de::DeserializeOwned;
 
 use crate::{Dir, MetadataKind, download::RemoteFile};
 
-/// A remote JSON that Forb caches.
+/// A list from a server that `load_metadata` saves in the cache.
 pub(crate) trait MetadataItem: Sync {
     /// What the JSON parses into.
     type Output: DeserializeOwned + Send + 'static;
@@ -14,7 +14,7 @@ pub(crate) trait MetadataItem: Sync {
     /// What it is, for messages about it.
     fn kind(&self) -> MetadataKind;
 
-    /// Where it comes from and where it's cached, while the manager sets `etag` and
+    /// Where it comes from and where it's cached, though `load_metadata` replaces `etag` and
     /// `validate`.
     fn remote_file(&self, dir: &Dir) -> RemoteFile;
 
