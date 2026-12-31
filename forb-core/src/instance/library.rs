@@ -1,4 +1,4 @@
-//! What a library shows, and in what order.
+//! Finding and sorting instances for the window, e.g., for the library.
 
 use std::{cmp::Reverse, collections::BTreeMap};
 
@@ -21,7 +21,7 @@ pub enum LibrarySort {
 impl LibrarySort {
     pub const ALL: [Self; 4] = [Self::LastPlayed, Self::Name, Self::Playtime, Self::Version];
 
-    /// Its name in the settings file.
+    /// The order's name in the settings file.
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Name => "name",
@@ -38,12 +38,12 @@ impl LibrarySort {
 }
 
 impl Instance {
-    /// Its name if the player doesn't choose one.
+    /// The name of a new instance if the player doesn't choose one.
     pub fn default_name(version_id: &str) -> String {
         format!("Minecraft {version_id}")
     }
 
-    /// Whether its name, version or mod loader has `text` in it, in any case.
+    /// Whether its name, version or mod loader has `text` in it, in upper or lower case.
     pub fn matches(&self, text: &str) -> bool {
         let text = text.to_lowercase();
         let has = |it: &str| it.to_lowercase().contains(&text);
@@ -58,13 +58,13 @@ impl InstancesSnapshot {
         self.instances.iter().find(|it| it.id == *id)
     }
 
-    /// The instance that was played last.
+    /// The instance that was played last, or `None` if none was.
     pub fn last_played(&self) -> Option<&Instance> {
         let played = self.instances.iter().filter(|it| it.last_played.is_some());
         played.max_by_key(|it| it.last_played)
     }
 
-    /// The ones that run come first, then the ones played last.
+    /// Every instance, first the ones whose own game runs, then the ones played last.
     pub fn recent(&self, games: &GamesSnapshot) -> Vec<&Instance> {
         let mut instances: Vec<_> = self.instances.iter().collect();
         instances.sort_by_key(|instance| {
@@ -84,19 +84,19 @@ impl InstancesSnapshot {
         played
     }
 
-    /// The player's folders by their names, with how many instances are in each.
-    pub fn folders(&self) -> BTreeMap<String, usize> {
-        let mut folders = BTreeMap::new();
-        for folder in self.instances.iter().filter_map(|it| it.group.clone()) {
-            *folders.entry(folder).or_default() += 1;
+    /// How many instances are in each of the player's groups, by the names of those.
+    pub fn groups(&self) -> BTreeMap<String, usize> {
+        let mut counts = BTreeMap::new();
+        for group in self.instances.iter().filter_map(|it| it.group.clone()) {
+            *counts.entry(group).or_default() += 1;
         }
-        folders
+        counts
     }
 
-    /// Every instance in the order of `sort`, where the versions of Minecraft need `versions`.
+    /// Every instance in the order of `sort`, where `LibrarySort::Version` needs `versions`.
     pub fn sorted(&self, sort: LibrarySort, versions: Option<&GameVersions>) -> Vec<&Instance> {
-        let versions = versions.map_or(&[][..], |it| &it.versions);
-        let age = |version_id: &str| versions.iter().position(|it| it.id == version_id);
+        let newest_first = versions.map_or(&[][..], |it| &it.versions);
+        let age = |version_id: &str| newest_first.iter().position(|it| it.id == version_id);
         let mut sorted: Vec<_> = self.instances.iter().collect();
         match sort {
             LibrarySort::Name => sorted.sort_by_cached_key(|it| it.name.to_lowercase()),

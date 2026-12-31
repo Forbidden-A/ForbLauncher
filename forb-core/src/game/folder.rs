@@ -286,6 +286,12 @@ impl GameFolder {
         Ok(ids.map(|id| (id.clone(), self.of_account(&id))).collect())
     }
 
+    /// The folder's own name, without where it is.
+    pub(crate) fn name(&self) -> String {
+        let name = self.root.file_name().unwrap_or_default();
+        name.to_string_lossy().into_owned()
+    }
+
     /// The instance's folder itself.
     pub(crate) fn root(&self) -> &Path {
         &self.root
@@ -406,8 +412,7 @@ impl GameFolder {
 
     /// The error for an instance that can't be changed while its game runs.
     pub(crate) fn in_use(&self) -> ForbError {
-        let name = self.root.file_name().unwrap_or_default();
-        ForbError::InstanceInUse(name.to_string_lossy().into_owned())
+        ForbError::InstanceInUse(self.name())
     }
 
     /// Copies everything the player would miss to a new folder at `to`, but not the config,

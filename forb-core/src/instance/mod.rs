@@ -46,30 +46,33 @@ mod test_instance;
 mod version;
 mod window;
 
-/// The new instance's folder inside its staged folder.
+/// The name of a new instance's folder inside its staged one.
 const STAGED_NAME: &str = "instance";
 
 /// One way to play, with its own worlds and settings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Instance {
     pub id: InstanceId,
-    /// Can be anything, two instances can share one.
+    /// Any text on one line, which other instances can have too.
     pub name: String,
     pub version_id: String,
     /// What runs its mods, or `None` for Minecraft as Mojang made it.
     pub loader: Option<Loader>,
-    /// A picture for it, if the player has one.
+    /// Its picture, if the player chose one.
     pub icon: Option<PathBuf>,
     pub last_played: Option<SystemTime>,
     pub time_played: Duration,
     /// What the sandbox blocked, the oldest first.
     pub blocked: Vec<Blocked>,
-    /// What the player keeps it together with.
+    /// The group that the player put it into, which the window calls a folder.
     pub group: Option<String>,
+    /// Whether the time that it's played is added up.
     pub counts_playtime: bool,
+    /// The newest version that it moves to by itself, if any.
     pub follows: Option<Follows>,
     /// Whose account plays it, instead of the selected one.
     pub account: Option<AccountId>,
+    /// How finished the updates of its mods and packs have to be.
     pub channel: Channel,
     /// The preset that it shares files with.
     pub preset: Option<String>,
@@ -87,12 +90,12 @@ pub struct Instance {
     pub previous_pack: Option<PreviousPack>,
     /// The search for a mod that causes a problem, if the player started one.
     pub problem_search: Option<ProblemSearch>,
-    /// How long it was played on each of the last days.
+    /// How long it was played on each day.
     pub days: BTreeMap<NaiveDate, Duration>,
 }
 
 impl Instance {
-    /// Where its worlds, mods and screenshots are once it was played.
+    /// Where its worlds, mods and screenshots are, which can be missing before the first start.
     pub fn minecraft_folder(&self) -> PathBuf {
         self.game_folder().minecraft()
     }
@@ -102,23 +105,23 @@ impl Instance {
         self.path.join("server")
     }
 
-    /// Where the worlds and screenshots of a game are that `account` plays next to the
-    /// instance's own one.
+    /// Like `minecraft_folder`, for the game that `account` plays next to the instance's own one.
     pub fn folder_beside(&self, account: &AccountId) -> PathBuf {
         self.game_folder().of_account(account).minecraft()
     }
 
-    /// The folder to show to the player, which has one before the first start too.
+    /// The folder to show to the player, which is the instance's own one while there's no
+    /// `minecraft_folder`.
     pub fn shown_folder(&self) -> PathBuf {
-        let folder = self.minecraft_folder();
-        if folder.exists() {
-            folder
+        let minecraft = self.minecraft_folder();
+        if minecraft.exists() {
+            minecraft
         } else {
             self.path.clone()
         }
     }
 
-    /// The folder with everything that the game can write.
+    /// The instance's folder, which knows where everything in it is.
     pub(crate) fn game_folder(&self) -> GameFolder {
         GameFolder::new(self.path.clone())
     }
@@ -148,7 +151,7 @@ pub struct InstancesSnapshot {
     pub deleted: Option<String>,
 }
 
-/// Every known instance.
+/// What Forb knows about the instances, shared by every copy of `Forb`.
 #[derive(Debug, Default)]
 pub(crate) struct Instances {
     snapshot: Mutex<InstancesSnapshot>,
@@ -158,7 +161,7 @@ pub(crate) struct Instances {
 }
 
 /// The instance that was deleted last.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Deleted {
     name: String,
     /// Where it was.
@@ -168,16 +171,14 @@ struct Deleted {
 }
 
 impl Instances {
-    /// The instance that was deleted last, locked.
+    /// The lock on the instance that was deleted last.
     fn deleted(&self) -> MutexGuard<'_, Option<Deleted>> {
         lock(&self.deleted)
     }
 
-    /// Where the deleted instance is, and where it was.
-    fn last_deleted(&self) -> Option<(PathBuf, PathBuf)> {
-        let deleted = self.deleted();
-        let deleted = deleted.as_ref()?;
-        Some((deleted.trashed.clone(), deleted.path.clone()))
+    /// A copy of what's known about the instance that was deleted last.
+    fn last_deleted(&self) -> Option<Deleted> {
+        self.deleted().clone()
     }
 
     /// Forgets the deleted instance, once it's back.
@@ -198,7 +199,8 @@ impl Forb {
         self.read_instances().await.map(drop)
     }
 
-    /// Creates an instance once everything it needs is downloaded.
+    /// Creates an instance with the player's default files, once everything it needs is
+    /// downloaded.
     pub async fn create_instance(
         &self,
         name: &str,
@@ -211,7 +213,7 @@ impl Forb {
 
         let settings = GameSettings::default();
         let (dir, version) = (self.inner.dir.clone(), version_id.to_owned());
-        let fill = move |to: &GameFolder| defaults::apply(&dir, &to.minecraft(), &version);
+        let fill = move |new: &GameFolder| defaults::apply(&dir, &new.minecraft(), &version);
         self.add_filled_instance(name, version_id, loader, &settings, fill)
             .await
     }
@@ -227,39 +229,41 @@ impl Forb {
         fill: impl FnOnce(&GameFolder) -> ForbResult<()> + Send + 'static,
     ) -> ForbResult<Instance> {
         let id = InstanceId::random();
-        let text = config::new_config(&id, name, version_id, loader);
-        let text = config::with_settings(&text, settings)?;
+        let basic_config = config::new_config(&id, name, version_id, loader);
+        let config = config::with_settings(&basic_config, settings)?;
         let staging = self.inner.dir.staging();
         let staged = blocking::unblock(move || {
             let staged = staged_folder(&staging)?;
             let folder = GameFolder::new(staged.path().join(STAGED_NAME));
-            fs::create_dir(staged.path().join(STAGED_NAME))?;
+            fs::create_dir(folder.root())?;
             fill(&folder)?;
             ForbResult::Ok(staged)
         })
         .await?;
 
-        self.add_instance(staged, text, id, name).await
+        self.add_instance(staged, config, id, name).await
     }
 
-    /// Makes a copied folder, whose ID another one has, an instance of its own.
+    /// Makes an instance of its own out of a copied folder, which is `broken` because another
+    /// instance has the same ID.
     pub async fn give_new_id(&self, broken: &BrokenInstance) -> ForbResult<()> {
         let _folders = self.inner.instances.folders.lock().await;
-        let text = async_fs::read_to_string(&broken.file).await?;
+        let copied_config = async_fs::read_to_string(&broken.file).await?;
         let id = InstanceId::random();
-        let text = config::changed(&text, [("id", Some(quoted(&id.to_string())))])?;
-        write_safe(&self.inner.dir, &broken.file, text.into_bytes()).await?;
+        let new_id = ("id", Some(quoted(&id.to_string())));
+        let config = config::changed(&copied_config, [new_id])?;
+        write_safe(&self.inner.dir, &broken.file, config.into_bytes()).await?;
         info!("'{}' is an instance of its own now, '{id}'", broken.folder);
         self.read_instances().await.map(drop)
     }
 
-    /// Changes only the shown name, also while a game runs.
+    /// Changes the shown name and not the folder's, also while a game runs.
     pub async fn rename_instance(&self, id: &InstanceId, name: &str) -> ForbResult<()> {
         let name = name::checked(name)?;
         self.change_line(id, "name", Some(quoted(name))).await
     }
 
-    /// Changes the text of an instance's config.
+    /// Replaces the text of an instance's config with what `change` makes of it.
     pub(crate) async fn change_config(
         &self,
         id: &InstanceId,
@@ -269,14 +273,14 @@ impl Forb {
         let instance = find(self.read_instances().await?, id)?;
 
         let path = instance.game_folder().config();
-        let text = async_fs::read_to_string(&path).await?;
-        let text = change(&text)?;
-        write_safe(&self.inner.dir, &path, text.into_bytes()).await?;
+        let current = async_fs::read_to_string(&path).await?;
+        let changed = change(&current)?;
+        write_safe(&self.inner.dir, &path, changed.into_bytes()).await?;
 
         self.read_instances().await.map(drop)
     }
 
-    /// Changes one line of an instance's config, or removes it.
+    /// Sets the value `name` in an instance's config, or removes its line for `None`.
     pub(crate) async fn change_line(
         &self,
         id: &InstanceId,
@@ -296,10 +300,11 @@ impl Forb {
         Ok(config.settings)
     }
 
-    /// What a game of this instance uses, with the settings for every game.
+    /// What a game of this instance uses: its own settings, and the ones for every game where it
+    /// has none.
     pub(crate) async fn merged_settings(&self, id: &InstanceId) -> ForbResult<GameSettings> {
-        let own = self.instance_settings(id).await?;
-        Ok(own.or(self.settings().await?.game))
+        let of_instance = self.instance_settings(id).await?;
+        Ok(of_instance.or(self.settings().await?.game))
     }
 
     /// Changes what's set for this instance alone, from the next start on.
@@ -319,7 +324,8 @@ impl Forb {
         self.note_played_until(id, time, SystemTime::now()).await
     }
 
-    /// Remembers that the instance was played for `time` until `end`.
+    /// Remembers that the instance was played for `time` until `end`, or only when that was if
+    /// its playtime doesn't count.
     pub(crate) async fn note_played_until(
         &self,
         id: &InstanceId,
@@ -343,7 +349,8 @@ impl Forb {
         self.read_instances().await.map(drop)
     }
 
-    /// Changes what the sandbox blocked, and saves it if `change` says that it did something.
+    /// Changes the list of what the sandbox blocked, and saves it if `change` returns whether it
+    /// did something with `true`.
     pub(crate) async fn change_blocked(
         &self,
         id: &InstanceId,
@@ -360,7 +367,7 @@ impl Forb {
         Ok(())
     }
 
-    /// Copies the `parts` of an instance, failing while a game runs in it.
+    /// Copies the `parts` of an instance to a new one, failing while a game runs in it.
     pub async fn duplicate_instance(
         &self,
         id: &InstanceId,
@@ -371,7 +378,7 @@ impl Forb {
         let folder = self.find_instance(id).await?.game_folder();
 
         let staging = self.inner.dir.staging();
-        let (staged, text) = blocking::unblock(move || {
+        let (staged, config) = blocking::unblock(move || {
             folder.while_unused(|| {
                 let staged = staged_folder(&staging)?;
                 folder.copy_to(&staged.path().join(STAGED_NAME), parts)?;
@@ -380,11 +387,13 @@ impl Forb {
         })
         .await?;
 
-        let id = InstanceId::random();
-        let changes = [("id", id.to_string()), ("name", name.to_owned())];
-        let changes = changes.map(|(name, value)| (name, Some(quoted(&value))));
-        let text = config::changed(&text, changes)?;
-        self.add_instance(staged, text, id, name).await
+        let new_id = InstanceId::random();
+        let changes = [
+            ("id", Some(quoted(&new_id.to_string()))),
+            ("name", Some(quoted(name))),
+        ];
+        let new_config = config::changed(&config, changes)?;
+        self.add_instance(staged, new_config, new_id, name).await
     }
 
     /// Moves an instance to the Trash, worlds included, failing while a game or server runs in
@@ -394,32 +403,9 @@ impl Forb {
         let instance = find(self.read_instances().await?, id)?;
 
         let folder = instance.game_folder();
-        let path = instance.path.clone();
         let server = GameFolder::new(instance.server_folder());
         let id = id.clone();
-        let trashed = blocking::unblock(move || {
-            if server.root().is_dir() {
-                // Its lock would name the server's folder.
-                server.while_no_game(|| Ok(())).map_err(|it| match it {
-                    ForbError::InstanceInUse(_) => folder.in_use(),
-                    other => other,
-                })?;
-            }
-            let beside = folder.beside()?;
-            let trashed = if cfg!(windows) {
-                // The lock is a file in there, and Windows only moves folders without open ones.
-                folder.while_no_game(|| Ok(()))?;
-                move_to_trash(&path)?
-            } else {
-                folder.while_no_game(|| move_to_trash(&path))?
-            };
-            for (account, folder) in beside {
-                sandbox::forget(&id.beside(&account), &folder)?;
-            }
-            sandbox::forget(&id, &folder)?;
-            ForbResult::Ok(trashed)
-        })
-        .await?;
+        let trashed = blocking::unblock(move || trash_folder(&id, &folder, &server)).await?;
         info!("instance '{}' deleted", instance.folder);
         *self.inner.instances.deleted() = trashed.map(|trashed| Deleted {
             name: instance.name,
@@ -436,27 +422,27 @@ impl Forb {
         find(self.read_instances().await?, id)
     }
 
-    /// Moves a staged folder into place, with `text` as its config.
+    /// Moves a staged folder into place, with `config` as the text of its `instance.kdl`.
     async fn add_instance(
         &self,
         staged: TempDir,
-        text: String,
+        config: String,
         id: InstanceId,
         name: &str,
     ) -> ForbResult<Instance> {
         let _folders = self.inner.instances.folders.lock().await;
-        let base = name::folder_name(name, &id);
+        let wanted_folder = name::folder_name(name, &id);
         let instances = self.inner.dir.instances();
         blocking::unblock(move || {
             let path = staged.path().join(STAGED_NAME);
             let mut file = File::create_new(GameFolder::new(path.clone()).config())?;
-            file.write_all(text.as_bytes())?;
+            file.write_all(config.as_bytes())?;
             file.sync_all()?;
             // Windows can't move a folder with an open file.
             drop(file);
 
             fs::create_dir_all(&instances)?;
-            let folder = name::free_name(&instances, &base)?;
+            let folder = name::free_name(&instances, &wanted_folder)?;
             fs::rename(path, instances.join(&folder))?;
             sync_folder(&instances)?;
             info!("instance '{folder}' created");
@@ -467,7 +453,8 @@ impl Forb {
         find(self.read_instances().await?, &id)
     }
 
-    /// Reads every instance into the snapshot, needing the `folders` lock.
+    /// Reads every instance again and puts them into the snapshot, returning a copy, where the
+    /// caller has to hold the `folders` lock.
     async fn read_instances(&self) -> ForbResult<InstancesSnapshot> {
         let dir = self.inner.dir.clone();
         let mut folders = vec![dir.instances()];
@@ -477,7 +464,7 @@ impl Forb {
         let mut new = blocking::unblock(move || {
             let mut snapshot = InstancesSnapshot::default();
             for folder in &folders {
-                read_all(folder, &dir, &mut snapshot)?;
+                read_instances_in(folder, &dir, &mut snapshot)?;
             }
             ForbResult::Ok(snapshot)
         })
@@ -490,14 +477,14 @@ impl Forb {
     }
 }
 
-/// A folder in `staging`, deleted on drop, blocking.
+/// A new folder in `staging`, deleted on drop, blocking.
 fn staged_folder(staging: &Path) -> io::Result<TempDir> {
     tempfile::Builder::new()
         .prefix("instance.")
         .tempdir_in(staging)
 }
 
-/// The instance with this ID, failing if it's gone.
+/// The instance with this ID out of `snapshot`, failing if it's gone.
 fn find(snapshot: InstancesSnapshot, id: &InstanceId) -> ForbResult<Instance> {
     snapshot
         .instances
@@ -506,13 +493,38 @@ fn find(snapshot: InstancesSnapshot, id: &InstanceId) -> ForbResult<Instance> {
         .ok_or_else(|| ForbError::UnknownInstance(id.clone()))
 }
 
-/// The folder that an instance's folder is in.
-fn parent(path: &Path) -> PathBuf {
-    path.parent().unwrap_or(path).to_path_buf()
+/// Moves an instance's `folder` to the Trash and forgets its sandboxes, failing while a game or
+/// its `server` runs, and returning where it is now if the system tells, blocking.
+fn trash_folder(
+    id: &InstanceId,
+    folder: &GameFolder,
+    server: &GameFolder,
+) -> ForbResult<Option<PathBuf>> {
+    if server.root().is_dir() {
+        // Its lock would name the server's folder.
+        server.while_no_game(|| Ok(())).map_err(|it| match it {
+            ForbError::InstanceInUse(_) => folder.in_use(),
+            other => other,
+        })?;
+    }
+    let games_beside = folder.beside()?;
+    let trashed = if cfg!(windows) {
+        // The lock is a file in there, and Windows only moves folders without open ones.
+        folder.while_no_game(|| Ok(()))?;
+        move_to_trash(folder.root())?
+    } else {
+        folder.while_no_game(|| move_to_trash(folder.root()))?
+    };
+    for (account, folder_beside) in games_beside {
+        sandbox::forget(&id.beside(&account), &folder_beside)?;
+    }
+    sandbox::forget(id, folder)?;
+    Ok(trashed)
 }
 
-/// Reads the config of every folder in `folder` that has one, blocking.
-fn read_all(folder: &Path, dir: &Dir, snapshot: &mut InstancesSnapshot) -> ForbResult<()> {
+/// Adds every instance in `folder` to `snapshot`, and the ones that can't be used to its broken
+/// ones, blocking.
+fn read_instances_in(folder: &Path, dir: &Dir, snapshot: &mut InstancesSnapshot) -> ForbResult<()> {
     let Some(entries) = fs::read_dir(folder).if_there()? else {
         return Ok(());
     };
@@ -523,64 +535,64 @@ fn read_all(folder: &Path, dir: &Dir, snapshot: &mut InstancesSnapshot) -> ForbR
     paths.sort();
 
     for path in paths {
-        let folder = path
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned();
-        let root = path.clone();
         let game_folder = GameFolder::new(path);
         let config_path = game_folder.config();
         if !config_path.exists() {
-            debug!("'{folder}' has no config, so it's no instance");
+            debug!(
+                "'{}' has no config, so it's no instance",
+                game_folder.name()
+            );
             continue;
         }
 
+        let is_taken = |id: &InstanceId| snapshot.instances.iter().any(|it| it.id == *id);
         match InstanceConfig::load(&config_path) {
-            Ok(config) if snapshot.instances.iter().any(|it| it.id == config.id) => {
-                let error = ForbError::RepeatedInstance(config.id);
-                snapshot.broken.push(BrokenInstance {
-                    folder,
-                    file: config_path,
-                    error,
-                });
+            Ok(config) if !is_taken(&config.id) => {
+                let instance = read_instance(config, &game_folder, dir);
+                snapshot.instances.push(instance);
             }
-            Ok(config) => {
-                let played = Played::load(&game_folder.played());
-                snapshot.instances.push(Instance {
-                    frame: config.window.frame(&config.id),
-                    flower: config.window.flower(&config.id),
-                    scenery: config.window.scenery,
-                    panels: config.window.panels,
-                    id: config.id,
-                    name: config.name,
-                    version_id: config.version_id,
-                    loader: config.loader,
-                    icon: game_folder.icon(),
-                    last_played: played.last,
-                    time_played: played.time,
-                    days: played.days,
-                    blocked: BlockedList::load(&game_folder.blocked(), dir.root()),
-                    group: config.group,
-                    counts_playtime: config.counts_playtime,
-                    follows: config.follows,
-                    account: config.account,
-                    channel: config.channel,
-                    preset: config.preset,
-                    is_modpack: is_modpack(&game_folder),
-                    previous_pack: previous_pack(&game_folder),
-                    problem_search: problem_search(&game_folder),
-                    path: root,
-                    folder,
-                });
-            }
-            Err(error) => snapshot.broken.push(BrokenInstance {
-                folder,
+            unusable => snapshot.broken.push(BrokenInstance {
+                folder: game_folder.name(),
                 file: config_path,
-                error,
+                error: match unusable {
+                    Ok(config) => ForbError::RepeatedInstance(config.id),
+                    Err(error) => error,
+                },
             }),
         }
     }
 
     Ok(())
+}
+
+/// The instance in `folder`, from its `config` and the other files that Forb keeps there,
+/// blocking.
+fn read_instance(config: InstanceConfig, folder: &GameFolder, dir: &Dir) -> Instance {
+    let played = Played::load(&folder.played());
+    Instance {
+        frame: config.window.frame(&config.id),
+        flower: config.window.flower(&config.id),
+        scenery: config.window.scenery,
+        panels: config.window.panels,
+        id: config.id,
+        name: config.name,
+        version_id: config.version_id,
+        loader: config.loader,
+        icon: folder.icon(),
+        last_played: played.last,
+        time_played: played.time,
+        days: played.days,
+        blocked: BlockedList::load(&folder.blocked(), dir.root()),
+        group: config.group,
+        counts_playtime: config.counts_playtime,
+        follows: config.follows,
+        account: config.account,
+        channel: config.channel,
+        preset: config.preset,
+        is_modpack: is_modpack(folder),
+        previous_pack: previous_pack(folder),
+        problem_search: problem_search(folder),
+        folder: folder.name(),
+        path: folder.root().to_path_buf(),
+    }
 }

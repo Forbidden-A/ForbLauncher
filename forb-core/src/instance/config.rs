@@ -20,7 +20,7 @@ use crate::{
 
 const INSTANCE_VERSION: i128 = 1;
 
-/// Names one instance for good, even if its name or folder changes.
+/// Names one instance for good, even if its shown name or folder changes.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct InstanceId(String);
 
@@ -34,7 +34,7 @@ impl InstanceId {
         Self(letters.take(Self::LENGTH).map(char::from).collect())
     }
 
-    /// An ID from a file, or `None` if it isn't one.
+    /// An ID from a file or an argument, or `None` if `text` isn't one.
     pub(super) fn from_text(text: String) -> Option<Self> {
         let valid = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
         (text.len() == Self::LENGTH && text.bytes().all(valid)).then_some(Self(text))
@@ -47,7 +47,7 @@ impl InstanceId {
         Self(hex::encode(hash)[..Self::LENGTH].to_owned())
     }
 
-    /// Short enough for a folder name.
+    /// The start of the ID, which is short enough for a folder name.
     pub(super) fn short(&self) -> &str {
         &self.0[..8]
     }
@@ -60,7 +60,7 @@ impl fmt::Display for InstanceId {
     }
 }
 
-/// What's in an `instance.kdl`.
+/// What's in an `instance.kdl`, where `Instance` explains most of the values.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct InstanceConfig {
     pub(crate) id: InstanceId,
@@ -70,12 +70,11 @@ pub(crate) struct InstanceConfig {
     pub(crate) group: Option<String>,
     pub(crate) counts_playtime: bool,
     pub(crate) follows: Option<Follows>,
-    /// Whose account plays it.
     pub(crate) account: Option<AccountId>,
     pub(crate) channel: Channel,
-    /// The name of the preset that it shares files with.
     pub(crate) preset: Option<String>,
     pub(crate) window: WindowChoices,
+    /// The settings of its games that differ from the ones for every game.
     pub(crate) settings: GameSettings,
 }
 
@@ -91,7 +90,7 @@ impl InstanceConfig {
     }
 }
 
-/// Reads every value, failing if one that's needed isn't there.
+/// Reads every value, failing if one is unknown or wrong, or if one that's needed isn't there.
 fn read(document: &KdlDocument) -> Found<InstanceConfig> {
     let mut id = None;
     let mut name = None;
@@ -155,7 +154,7 @@ fn read(document: &KdlDocument) -> Found<InstanceConfig> {
     })
 }
 
-/// The text of a new `instance.kdl`.
+/// The text of a new `instance.kdl`, with only what every instance needs.
 pub(super) fn new_config(
     id: &InstanceId,
     name: &str,
@@ -167,14 +166,14 @@ pub(super) fn new_config(
     let mut document = KdlDocument::new();
     document.nodes_mut().push(version);
 
-    let loader = loader.map(|loader| (loader.kind.id(), loader.version.as_str()));
-    let basics = [
+    let loader_line = loader.map(|it| (it.kind.id(), it.version.as_str()));
+    let needed_lines = [
         ("id", id.0.as_str()),
         ("name", name),
         ("minecraft", version_id),
     ];
-    for (setting, value) in basics.into_iter().chain(loader) {
-        let mut node = KdlNode::new(setting);
+    for (name, value) in needed_lines.into_iter().chain(loader_line) {
+        let mut node = KdlNode::new(name);
         node.push(quoted(value));
         document.nodes_mut().push(node);
     }
@@ -182,46 +181,51 @@ pub(super) fn new_config(
     document.to_string()
 }
 
-/// Changes or removes values in `text`, a valid `instance.kdl`, leaving everything else as
-/// the player wrote it.
+/// The `text` of a valid `instance.kdl` after `change`, leaving everything else as the player
+/// wrote it.
+fn edited(text: &str, change: impl FnOnce(&mut KdlDocument)) -> ForbResult<String> {
+    let mut document = writer::open(text, INSTANCE_VERSION)?;
+    change(&mut document);
+    Ok(document.to_string())
+}
+
+/// The `text` of an `instance.kdl` with other values, where `None` removes one.
 pub(super) fn changed(
     text: &str,
     changes: impl IntoIterator<Item = (&'static str, Option<KdlEntry>)>,
 ) -> ForbResult<String> {
-    let mut document = writer::open(text, INSTANCE_VERSION)?;
-    for (setting, value) in changes {
-        writer::set(&mut document, setting, value.map(|it| vec![it]), 0);
-    }
-    Ok(document.to_string())
+    edited(text, |document| {
+        for (name, value) in changes {
+            writer::set(document, name, value.map(|it| vec![it]), 0);
+        }
+    })
 }
 
-/// Like `changed`, for the version of Minecraft and its mod loader.
+/// Like `changed`, for the version of Minecraft and the mod loader, replacing any other loader.
 pub(crate) fn with_version(
     text: &str,
     version_id: &str,
     loader: Option<&Loader>,
 ) -> ForbResult<String> {
-    let loaders = LoaderKind::ALL.map(|kind| {
+    let loader_lines = LoaderKind::ALL.map(|kind| {
         let chosen = loader.filter(|it| it.kind == kind);
         (kind.id(), chosen.map(|it| quoted(&it.version)))
     });
-    let minecraft = ("minecraft", Some(quoted(version_id)));
-    changed(text, iter::once(minecraft).chain(loaders))
+    let version_line = ("minecraft", Some(quoted(version_id)));
+    changed(text, iter::once(version_line).chain(loader_lines))
 }
 
-/// Like `changed`, for what the instance's page shows.
+/// Like `changed`, for the panels of the instance's page.
 pub(super) fn with_panels(text: &str, panels: Panels) -> ForbResult<String> {
-    let mut document = writer::open(text, INSTANCE_VERSION)?;
     let names = panels.all().map(|it| quoted(it.name()));
-    writer::set(&mut document, "panels", Some(names.into()), 0);
-    Ok(document.to_string())
+    edited(text, |document| {
+        writer::set(document, "panels", Some(names.into()), 0);
+    })
 }
 
-/// Like `changed`, for the game's settings.
+/// Like `changed`, for the settings of the instance's games.
 pub(super) fn with_settings(text: &str, settings: &GameSettings) -> ForbResult<String> {
-    let mut document = writer::open(text, INSTANCE_VERSION)?;
-    settings.write(&mut document);
-    Ok(document.to_string())
+    edited(text, |document| settings.write(document))
 }
 
 #[cfg(test)]

@@ -51,7 +51,7 @@ pub(crate) fn instance_menu(
     let Some(instance) = store.instances.get(id).cloned() else {
         return menu;
     };
-    let folders = store.instances.folders();
+    let folders = store.instances.groups();
     let is_modpack = instance.is_modpack;
     let has_others = !store.importing.importable.is_empty();
     let (folder, server, shortcut) = (id.clone(), id.clone(), id.clone());

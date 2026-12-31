@@ -174,7 +174,7 @@ impl HomePage {
     /// One for every folder, if there's any.
     fn chips(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let store = self.store.read(cx);
-        let folders = store.instances.folders();
+        let folders = store.instances.groups();
         if folders.is_empty() {
             return Vec::new();
         }
@@ -405,7 +405,7 @@ fn empty(store: &Store, cx: &App) -> impl IntoElement + use<> {
 impl HomePage {
     /// The instances that match the search and the folder, as cards or a list.
     fn instances(&self, search: &str, store: &Store, cx: &App) -> Div {
-        let is_known = |folder: &String| store.instances.folders().contains_key(folder);
+        let is_known = |folder: &String| store.instances.groups().contains_key(folder);
         let folder = self.folder.as_ref().filter(|it| is_known(it));
         let mut shown = store.sorted();
         shown.retain(|it| it.matches(search));

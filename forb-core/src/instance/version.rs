@@ -27,21 +27,25 @@ impl Forb {
         Ok(())
     }
 
-    /// The version of a mod loader that Forb would choose, or `None` if there's none.
+    /// The mod loader in the version that Forb would choose for `version_id`, or `None` if it has
+    /// none for that.
     pub async fn best_loader(
         &self,
         kind: LoaderKind,
         version_id: &str,
     ) -> ForbResult<Option<Loader>> {
         let versions = self.loader_versions(kind, version_id).await?;
-        let best = LoaderVersion::best(&versions).and_then(|it| versions.into_iter().nth(it));
-        Ok(best.map(|best| Loader {
+        let index = LoaderVersion::best(&versions);
+        let best = index.and_then(|it| versions.into_iter().nth(it));
+        Ok(best.map(|it| Loader {
             kind,
-            version: best.version,
+            version: it.version,
         }))
     }
 
-    /// Moves an instance that follows the newest version there, if that can work.
+    /// Moves an instance that follows the newest version to it, returning the instance as it is
+    /// then, or unchanged if that version or its mod loader can't be found or a game runs, failing
+    /// if a download does.
     pub(crate) async fn newest_version_of(&self, instance: Instance) -> ForbResult<Instance> {
         let Some(follows) = instance.follows else {
             return Ok(instance);
@@ -71,8 +75,8 @@ impl Forb {
             },
             None => None,
         };
-        let changed = self.change_version(&instance.id, &newest, loader.as_ref());
-        if let Err(error) = changed.await {
+        let change = self.change_version(&instance.id, &newest, loader.as_ref());
+        if let Err(error) = change.await {
             // Another account plays next to it with the same mods.
             if matches!(error, ForbError::InstanceInUse(_)) {
                 info!("'{}' stays at its version for now", instance.folder);

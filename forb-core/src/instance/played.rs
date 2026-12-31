@@ -25,13 +25,14 @@ pub(crate) struct Played {
 }
 
 impl Forb {
-    /// How long the player played on each of the last `count` days, e.g., "2026-12-25".
+    /// How long the player played on each of the last `count` days, today last, without the games
+    /// that are running now.
     pub fn playtime_by_day(&self, count: usize) -> Vec<(Day, Duration)> {
         let instances = self.instances().instances;
         let today = Local::now().date_naive();
         let days = (0..count as u64)
             .rev()
-            .filter_map(|it| today.checked_sub_days(Days::new(it)));
+            .filter_map(|ago| today.checked_sub_days(Days::new(ago)));
         days.map(|day| {
             let times = instances.iter().filter_map(|it| it.days.get(&day));
             (Day::date(day), times.sum())
@@ -39,17 +40,17 @@ impl Forb {
         .collect()
     }
 
-    /// How long the player has played today, once a day, if a game runs and that's at least
-    /// `minutes`.
+    /// How long the player has played today if it's time to remind them of a break, which is once
+    /// a day, while a game runs and after at least `minutes`.
     pub fn take_break_reminder(&self, minutes: u32) -> Option<Duration> {
         let today = Local::now().date_naive();
         let played = self.played_today();
-        let mut last = lock(&self.inner.last_break);
+        let mut last_reminder = lock(&self.inner.last_break);
         let is_time = played >= Duration::from_secs(u64::from(minutes) * 60)
-            && *last != Some(today)
+            && *last_reminder != Some(today)
             && self.games().is_playing();
         is_time.then(|| {
-            *last = Some(today);
+            *last_reminder = Some(today);
             played
         })
     }
@@ -57,47 +58,48 @@ impl Forb {
     /// How long the player has played today, with the games that are running now.
     pub fn played_today(&self) -> Duration {
         let now = Local::now();
-        let midnight = now
-            .date_naive()
+        let today = now.date_naive();
+        let midnight = today
             .and_time(NaiveTime::MIN)
             .and_local_timezone(Local)
             .earliest();
         let since_midnight = midnight.and_then(|it| (now - it).to_std().ok());
-        let instances = self.instances().instances;
-        let before = instances
+        let snapshot = self.instances();
+        let finished = snapshot
+            .instances
             .iter()
-            .filter_map(|it| it.days.get(&now.date_naive()));
+            .filter_map(|it| it.days.get(&today));
         // Nobody plays for two hours in one, with two accounts.
         let counted = self.games().games.into_iter().filter(|game| {
-            let mut own = instances.iter().filter(|_| game.beside.is_none());
-            own.any(|it| it.id == game.instance_id && it.counts_playtime)
+            let instance = snapshot.get(&game.instance_id);
+            game.beside.is_none() && instance.is_some_and(|it| it.counts_playtime)
         });
         let running = counted
             .filter_map(|it| it.started_at?.elapsed().ok())
             .map(|it| it.min(since_midnight.unwrap_or(it)));
-        before.sum::<Duration>() + running.sum()
+        finished.sum::<Duration>() + running.sum()
     }
 }
 
-/// `played.json`.
+/// What's in a `played.json`.
 #[derive(Serialize, Deserialize)]
 struct PlayedFile {
     version: u32,
     /// In seconds since 1970.
     last_played: u64,
     seconds_played: u64,
-    /// Seconds by day.
+    /// The seconds on each day.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     days: BTreeMap<NaiveDate, u64>,
 }
 
 impl Played {
-    /// Reads `played.json`, where a missing or broken one means never, blocking.
+    /// Reads the `played.json` at `path`, where a missing or broken one means never, blocking.
     pub(crate) fn load(path: &Path) -> Self {
-        let Some(read) = fs::read(path).if_there().transpose() else {
+        let Some(text) = fs::read(path).if_there().transpose() else {
             return Self::default();
         };
-        match read.and_then(|it| Ok(serde_json::from_slice::<PlayedFile>(&it)?)) {
+        match text.and_then(|it| Ok(serde_json::from_slice::<PlayedFile>(&it)?)) {
             Ok(file) => Self {
                 last: Some(SystemTime::UNIX_EPOCH + Duration::from_secs(file.last_played)),
                 time: Duration::from_secs(file.seconds_played),
@@ -117,10 +119,10 @@ impl Played {
     /// The text of `played.json`.
     pub(crate) fn to_json(&self) -> serde_json::Result<Vec<u8>> {
         let last = self.last.unwrap_or(SystemTime::UNIX_EPOCH);
-        let since = last.duration_since(SystemTime::UNIX_EPOCH);
+        let since_1970 = last.duration_since(SystemTime::UNIX_EPOCH);
         serde_json::to_vec_pretty(&PlayedFile {
             version: PLAYED_VERSION,
-            last_played: since.unwrap_or_default().as_secs(),
+            last_played: since_1970.unwrap_or_default().as_secs(),
             seconds_played: self.time.as_secs(),
             days: self
                 .days

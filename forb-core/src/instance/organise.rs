@@ -1,4 +1,5 @@
-//! How the player keeps their instances in order.
+//! What the player can change about an instance besides its game: its group, picture, notes,
+//! shortcut and so on, and bringing back a deleted one.
 
 use std::{
     fs, io, iter,
@@ -8,7 +9,7 @@ use std::{
 use directories::UserDirs;
 use tracing::info;
 
-use super::{name, parent};
+use super::name;
 use crate::{
     AccountId, Forb, ForbError, ForbResult, Instance, InstanceId,
     if_there::IfThere,
@@ -18,13 +19,13 @@ use crate::{
 };
 
 /// How the names of shortcuts end.
-const SHORTCUT: &str = if cfg!(target_os = "linux") {
+const SHORTCUT_ENDING: &str = if cfg!(target_os = "linux") {
     "desktop"
 } else {
     "forbplay"
 };
-/// What an argument starts with that has the ID of an instance to play.
-const PLAY: &str = "play:";
+/// What stands before the ID in an argument that plays an instance, e.g., "play:abc".
+const PLAY_PREFIX: &str = "play:";
 
 /// Which newest version an instance always moves to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,10 +51,10 @@ impl Follows {
     }
 }
 
-/// How finished the updates are that an instance gets.
+/// How finished the updates of mods and packs have to be that an instance gets.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Channel {
-    /// Whatever the installed version is.
+    /// As finished as the installed version is.
     #[default]
     Same,
     Release,
@@ -80,7 +81,8 @@ impl Channel {
     }
 }
 
-/// What a copy of an instance takes along besides the settings of mods.
+/// What a copy of an instance takes along, besides what it always has, e.g., the settings of
+/// mods.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CopyParts {
     pub worlds: bool,
@@ -94,7 +96,7 @@ pub struct CopyParts {
 }
 
 impl Default for CopyParts {
-    /// Everything, but nobody played the copy yet.
+    /// Everything except the playtime, as nobody played the copy.
     fn default() -> Self {
         Self {
             worlds: true,
@@ -116,11 +118,13 @@ impl Forb {
         self.change_line(id, "group", group.map(quoted)).await
     }
 
-    /// Gives a group another name.
+    /// Moves every instance of the group `old` to `new`, failing with the first error after all
+    /// were tried.
     pub async fn rename_group(&self, old: &str, new: &str) -> ForbResult<()> {
         let mut result = Ok(());
-        let instances = self.instances().instances.into_iter();
-        for instance in instances.filter(|it| it.group.as_deref() == Some(old)) {
+        let mut instances = self.instances().instances;
+        instances.retain(|it| it.group.as_deref() == Some(old));
+        for instance in instances {
             // One that fails doesn't keep the others from moving.
             let moved = self.set_group(&instance.id, Some(new)).await;
             result = result.and(moved);
@@ -128,14 +132,14 @@ impl Forb {
         result
     }
 
-    /// Says whether playing the instance counts.
+    /// Chooses whether the time that the instance is played is added up.
     pub async fn set_counts_playtime(&self, id: &InstanceId, counts: bool) -> ForbResult<()> {
         // It counts unless the file says no.
         let line = (!counts).then(|| boolean(false));
         self.change_line(id, "count-playtime", line).await
     }
 
-    /// Lets the instance move to each new version, before it starts.
+    /// Chooses which new versions the instance moves to before it starts, if any.
     pub async fn set_follows(&self, id: &InstanceId, follows: Option<Follows>) -> ForbResult<()> {
         let line = follows.map(|it| quoted(it.name()));
         self.change_line(id, "follow", line).await
@@ -157,7 +161,7 @@ impl Forb {
         self.change_line(id, "updates", line).await
     }
 
-    /// Gives the instance a copy of `picture`, or its flower back.
+    /// Gives the instance a copy of `picture`, or takes its own one away for `None`.
     pub async fn set_icon(&self, id: &InstanceId, picture: Option<&Path>) -> ForbResult<()> {
         let folder = self.find_instance(id).await?.game_folder();
         let picture = picture.map(Path::to_path_buf);
@@ -166,7 +170,7 @@ impl Forb {
         self.refresh_instances().await
     }
 
-    /// What the player wrote about the instance.
+    /// What the player wrote about the instance, which is empty if there's nothing.
     pub async fn notes(&self, id: &InstanceId) -> ForbResult<String> {
         let path = self.find_instance(id).await?.game_folder().notes();
         let notes = blocking::unblock(move || fs::read_to_string(path)).await;
@@ -181,21 +185,22 @@ impl Forb {
         Ok(())
     }
 
-    /// Makes a file on the desktop that starts the instance when it's opened.
+    /// Makes a file on the desktop, or in the home folder without one, that starts the instance
+    /// when it's opened, returning its path.
     pub async fn make_shortcut(&self, id: &InstanceId) -> ForbResult<PathBuf> {
         let instance = self.find_instance(id).await?;
         let dirs = UserDirs::new().ok_or(ForbError::NoHomeDir)?;
         let desktop = dirs.desktop_dir().unwrap_or(dirs.home_dir()).to_path_buf();
         let name = name::file_name(&instance.name);
         let path = blocking::unblock(move || {
-            // Another instance can have the same name.
-            let is_free = |path: &PathBuf| {
-                let there = fs::read_to_string(path);
-                !path.exists() || there.is_ok_and(|it| it.contains(&instance.id.to_string()))
+            // Another instance can have the same name, but its own old shortcut can go.
+            let is_usable = |path: &PathBuf| {
+                let old = fs::read_to_string(path);
+                !path.exists() || old.is_ok_and(|it| it.contains(&instance.id.to_string()))
             };
             let names = iter::once(name.clone()).chain((2..).map(|it| format!("{name}-{it}")));
-            let mut paths = names.map(|it| desktop.join(format!("{it}.{SHORTCUT}")));
-            let path = paths.find(is_free).unwrap_or_default();
+            let mut paths = names.map(|it| desktop.join(format!("{it}.{SHORTCUT_ENDING}")));
+            let path = paths.find(is_usable).unwrap_or_default();
             write_shortcut(&path, &instance)?;
             ForbResult::Ok(path)
         })
@@ -204,32 +209,34 @@ impl Forb {
         Ok(path)
     }
 
-    /// The instance that a shortcut or an argument like "play:abc" starts.
+    /// The instance that a shortcut or an argument like "play:abc" starts, or `None` if `path` is
+    /// neither, blocking.
     pub fn read_shortcut(&self, path: &Path) -> ForbResult<Option<InstanceId>> {
-        if let Some(id) = path.to_str().and_then(|it| it.strip_prefix(PLAY)) {
+        if let Some(id) = path.to_str().and_then(|it| it.strip_prefix(PLAY_PREFIX)) {
             return Ok(InstanceId::from_text(id.to_owned()));
         }
-        if path.extension().is_none_or(|it| it != SHORTCUT) {
+        if path.extension().is_none_or(|it| it != SHORTCUT_ENDING) {
             return Ok(None);
         }
-        Ok(InstanceId::from_text(
-            fs::read_to_string(path)?.trim().to_owned(),
-        ))
+        let text = fs::read_to_string(path)?;
+        Ok(InstanceId::from_text(text.trim().to_owned()))
     }
 
-    /// Brings back the instance that was deleted last, failing if it isn't in the Trash
-    /// anymore.
+    /// Brings back the instance that was deleted last, if there's one, failing if it isn't in the
+    /// Trash anymore.
     pub async fn undo_delete(&self) -> ForbResult<()> {
         let _folders = self.inner.instances.folders.lock().await;
-        let Some((trashed, path)) = self.inner.instances.last_deleted() else {
+        let Some(deleted) = self.inner.instances.last_deleted() else {
             return Ok(());
         };
 
         blocking::unblock(move || {
-            let instances = parent(&path);
+            let path = deleted.path;
+            let instances = path.parent().unwrap_or(&path);
             let folder = path.file_name().unwrap_or_default().to_string_lossy();
-            let name = name::free_name(&instances, &folder)?;
-            take_out(&trashed, &instances.join(name)).map_err(|error| match error.kind() {
+            // Another one can have the folder's name now.
+            let new_path = instances.join(name::free_name(instances, &folder)?);
+            take_out(&deleted.trashed, &new_path).map_err(|error| match error.kind() {
                 io::ErrorKind::PermissionDenied => ForbError::StaysInTrash(folder.into_owned()),
                 _ => error.into(),
             })
@@ -241,13 +248,13 @@ impl Forb {
     }
 }
 
-/// Writes a file that plays the instance when it's opened with Forb.
+/// Writes a file with the instance's ID, which plays it when it's opened with Forb, blocking.
 #[cfg(not(target_os = "linux"))]
 fn write_shortcut(path: &Path, instance: &Instance) -> io::Result<()> {
     fs::write(path, instance.id.to_string())
 }
 
-/// Writes what Linux calls a desktop entry.
+/// Writes what Linux calls a desktop entry, which starts Forb to play the instance, blocking.
 #[cfg(target_os = "linux")]
 fn write_shortcut(path: &Path, instance: &Instance) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
@@ -261,11 +268,11 @@ fn write_shortcut(path: &Path, instance: &Instance) -> io::Result<()> {
     fs::set_permissions(path, fs::Permissions::from_mode(0o755))
 }
 
-/// The text of a shortcut for Linux desktops.
+/// The text of a desktop entry that starts `app` to play the instance.
 #[cfg(target_os = "linux")]
 fn desktop_entry(app: &Path, instance: &Instance) -> String {
-    let icon = instance.game_folder().icon();
-    let icon = icon.unwrap_or_else(|| "io.github.forbidden-a.forb".into());
+    let own_icon = instance.game_folder().icon();
+    let icon = own_icon.unwrap_or_else(|| "io.github.forbidden-a.forb".into());
     let mut program = String::new();
     for c in app.to_string_lossy().chars() {
         match c {
@@ -277,11 +284,11 @@ fn desktop_entry(app: &Path, instance: &Instance) -> String {
         }
     }
     let id = &instance.id;
-    let text = |text: &str| text.replace('\\', r"\\");
-    let (name, icon) = (text(&instance.name), text(&icon.to_string_lossy()));
+    let escaped = |text: &str| text.replace('\\', r"\\");
+    let (name, icon) = (escaped(&instance.name), escaped(&icon.to_string_lossy()));
     format!(
         "[Desktop Entry]\nType=Application\nName={name}\nIcon={icon}\n\
-         Exec=\"{program}\" {PLAY}{id}\nCategories=Game;\n"
+         Exec=\"{program}\" {PLAY_PREFIX}{id}\nCategories=Game;\n"
     )
 }
 

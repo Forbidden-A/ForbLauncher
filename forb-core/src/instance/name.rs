@@ -4,9 +4,10 @@ use std::{fs, io, path::Path};
 
 use crate::{ForbError, ForbResult, InstanceId, if_there::IfThere};
 
+/// How many letters a readable folder name can have, before "-2" and so on.
 const MAX_FOLDER_NAME: usize = 40;
 
-/// Fails if `name` is empty or has line breaks and the like.
+/// `name` without spaces around it, failing if it's empty or has line breaks and the like.
 pub(crate) fn checked(name: &str) -> ForbResult<&str> {
     let trimmed = name.trim();
     if trimmed.is_empty() || trimmed.contains(char::is_control) {
@@ -16,30 +17,32 @@ pub(crate) fn checked(name: &str) -> ForbResult<&str> {
     Ok(trimmed)
 }
 
-/// Turns "All the Mods 10" into "all-the-mods-10", or `None` if it would lose letters.
+/// A folder name like "all-the-mods-10" for "All the Mods 10", or `None` if `name` has letters
+/// that aren't ASCII, or none at all.
 fn readable(name: &str) -> Option<String> {
     if name.contains(|c: char| c.is_alphanumeric() && !c.is_ascii()) {
         return None;
     }
 
-    let mut folder = name
+    let mut words = name
         .replace(['\'', '’'], "")
         .split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|word| !word.is_empty())
         .collect::<Vec<_>>()
         .join("-")
         .to_ascii_lowercase();
-    folder.truncate(MAX_FOLDER_NAME);
-    let folder = folder.trim_end_matches('-');
+    words.truncate(MAX_FOLDER_NAME);
+    let folder = words.trim_end_matches('-');
     (!folder.is_empty()).then(|| folder.into())
 }
 
-/// The folder name for an instance, before "-2" and so on.
+/// The folder name for an instance, before "-2" and so on, which is the start of its ID if `name`
+/// can't be one.
 pub(super) fn folder_name(name: &str, id: &InstanceId) -> String {
     readable(name).unwrap_or_else(|| id.short().into())
 }
 
-/// `base`, or `base` with a number if that's taken, blocking.
+/// A name that nothing in `folder` has, which is `base`, or else `base` with a number, blocking.
 pub(crate) fn free_name(folder: &Path, base: &str) -> io::Result<String> {
     let mut name = base.to_owned();
     let mut number = 2;
@@ -55,15 +58,13 @@ pub(crate) fn free_name(folder: &Path, base: &str) -> io::Result<String> {
     }
 }
 
-/// `name` without what a file can't have in its name, for files that nothing but the player
-/// reads.
+/// `name` without what a file can't have in its name, for files that the player gets to see.
 pub(crate) fn file_name(name: &str) -> String {
     // Windows allows fewer than others.
-    let name = name.replace(['/', '\\', ':', '"', '?', '*', '<', '>', '|'], " ");
+    let allowed = name.replace(['/', '\\', ':', '"', '?', '*', '<', '>', '|'], " ");
     // It also drops dots at the end.
-    let name = name.trim().trim_start_matches('.').trim_end_matches('.');
-    let name = if name.is_empty() { "Forb" } else { name };
-    name.to_owned()
+    let plain = allowed.trim().trim_matches('.');
+    if plain.is_empty() { "Forb" } else { plain }.to_owned()
 }
 
 #[cfg(test)]

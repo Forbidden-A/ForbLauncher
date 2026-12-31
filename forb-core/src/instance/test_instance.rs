@@ -7,23 +7,21 @@ use std::{
 
 use futures::executor::block_on;
 
-use super::{Instance, STAGED_NAME, config, staged_folder};
+use super::Instance;
 use crate::{
     Channel, CopyParts, Follows, Forb, ForbError, Game, GameVersion, GameVersions, InstanceId,
     InstancesSnapshot, LibrarySort, Loader, LoaderKind, PlayOptions, SettingsProblem, VersionKind,
-    game::GameFolder, testing::forb,
+    game::GameFolder,
+    testing::{self, forb},
 };
 
-/// Like `create_instance`, without the downloads.
+/// Adds an instance without anything in its folder.
 fn add(forb: &Forb, name: &str) -> Instance {
-    let staged = staged_folder(&forb.inner.dir.staging()).unwrap();
-    fs::create_dir(staged.path().join(STAGED_NAME)).unwrap();
-    let id = InstanceId::random();
-    let text = config::new_config(&id, name, "26.1.2", None);
-    block_on(forb.add_instance(staged, text, id, name)).unwrap()
+    testing::add(forb, name, |_| Ok(()))
 }
 
-pub(super) fn path(forb: &Forb, folder: &str) -> std::path::PathBuf {
+/// Where the instance in `folder` is.
+fn path(forb: &Forb, folder: &str) -> std::path::PathBuf {
     forb.inner.dir.instances().join(folder)
 }
 
@@ -301,7 +299,7 @@ fn sorts_the_library() {
         assert_eq!(names(sorted), expected, "{sort:?}");
     }
     assert_eq!(
-        library.folders().into_iter().collect::<Vec<_>>(),
+        library.groups().into_iter().collect::<Vec<_>>(),
         [("Friends".into(), 1)]
     );
 
@@ -330,7 +328,7 @@ fn finds_instances_in_the_library() {
         kind: LoaderKind::Fabric,
         version: "0.18.0".into(),
     });
-    for text in ["", "WORLD", "26.1", "fab"] {
+    for text in ["", "WORLD", "26.4", "fab"] {
         assert!(instance.matches(text), "{text}");
     }
     assert!(!instance.matches("0.18"));
