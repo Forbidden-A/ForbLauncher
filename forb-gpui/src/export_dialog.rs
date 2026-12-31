@@ -174,11 +174,7 @@ impl ExportDialog {
             .label(name_of(&name, texts))
             .checked(self.chosen.contains(&name))
             .on_change(cx.listener(move |this, on: &bool, _, cx| {
-                if *on {
-                    this.chosen.insert(name.clone());
-                } else {
-                    this.chosen.remove(&name);
-                }
+                ui::choose_or_not(&mut this.chosen, name.clone(), *on);
                 cx.notify();
             }));
         widgets::row(cx)

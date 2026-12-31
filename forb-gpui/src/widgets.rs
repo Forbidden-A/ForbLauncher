@@ -816,6 +816,16 @@ pub(crate) fn chunky(button: Button, chunk: Chunk, height: Pixels, cx: &App) -> 
         .child(button)
 }
 
+/// The small × that closes or removes something, which `name` explains.
+pub(crate) fn close_button(id: impl Into<ElementId>, name: &'static str) -> Button {
+    Button::new(id)
+        .ghost()
+        .xsmall()
+        .icon(IconName::Close)
+        .tooltip(name)
+        .accessibility_label(name)
+}
+
 /// The button beside a block that opens a menu, with the same colours.
 pub(crate) fn menu_beside(
     id: &'static str,

@@ -364,13 +364,7 @@ impl SkinsPage {
             .bg(white().opacity(if look(cx).dark { 0.1 } else { 0.45 }))
             .children(player);
         let is_current = self.current == Some(index);
-        let current = is_current.then(|| {
-            widgets::row(cx)
-                .gap(px(4.))
-                .text_size(text_size(12.))
-                .child(Icon::new(IconName::Check).with_size(px(14.)))
-                .child(texts.skin_worn)
-        });
+        let current = is_current.then(|| worn_mark(cx));
         let (view, removed) = (cx.weak_entity(), saved.skin.clone());
         let menu = ui::more_menu(
             ("skin-menu", index),
@@ -491,13 +485,7 @@ impl SkinsPage {
                     .border_dashed()
                     .border_color(look.quiet_text),
             };
-            let current = (id == worn).then(|| {
-                widgets::row(cx)
-                    .gap(px(4.))
-                    .text_size(text_size(12.))
-                    .child(Icon::new(IconName::Check).with_size(px(14.)))
-                    .child(texts.skin_worn)
-            });
+            let current = (id == worn).then(|| worn_mark(cx));
             widgets::row(cx)
                 .id(("cape", index))
                 .h(px(92.))
@@ -664,4 +652,13 @@ impl Render for SkinsPage {
             .child(scrolling("capes", capes).flex_none().w(CAPES_WIDTH));
         page.child(columns)
     }
+}
+
+/// The mark of the skin or cape that the account wears.
+fn worn_mark(cx: &App) -> Div {
+    widgets::row(cx)
+        .gap(px(4.))
+        .text_size(text_size(12.))
+        .child(Icon::new(IconName::Check).with_size(px(14.)))
+        .child(texts(cx).skin_worn)
 }

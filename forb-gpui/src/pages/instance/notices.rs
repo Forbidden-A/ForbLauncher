@@ -228,11 +228,10 @@ impl InstancePage {
                 .on_click(move |_, window, cx| {
                     let (id, path) = (id.clone(), format!("mods/{file}"));
                     let work = move |_: &mut Window, cx: &mut App| {
-                        let (removed, path) = (id.clone(), path.clone());
+                        let path = path.clone();
                         Store::global(cx).update(cx, |store, cx| {
-                            store.forget_end(&id);
-                            store.run_file_command(cx, move |forb| async move {
-                                forb.remove_file(&removed, &path).await
+                            store.run_fix(&id, cx, |forb, id| async move {
+                                forb.remove_file(&id, &path).await
                             });
                         });
                     };

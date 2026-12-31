@@ -11,7 +11,7 @@ use gpui_kit::{
     base::LogicalStyledExt,
     component::{
         Icon, IconName, Sizable,
-        button::{Button, ButtonVariants},
+        button::Button,
         input::InputState,
         menu::{ContextMenuExt, DropdownMenu},
     },
@@ -309,12 +309,7 @@ fn deleted(store: &Store, cx: &App) -> Option<Div> {
         .on_click(on_store(|store, cx| {
             store.run_command(cx, |forb| async move { forb.undo_delete().await });
         }));
-    let close = Button::new("hide-deleted")
-        .ghost()
-        .xsmall()
-        .icon(IconName::Close)
-        .tooltip(texts(cx).close)
-        .accessibility_label(texts(cx).close)
+    let close = widgets::close_button("hide-deleted", texts(cx).close)
         .on_click(on_store(Store::hide_deleted));
     let text = div()
         .flex_1()

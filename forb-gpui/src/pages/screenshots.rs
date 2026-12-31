@@ -426,11 +426,7 @@ impl ScreenshotsPage {
             .on_change({
                 let path = path.clone();
                 cx.listener(move |this, on: &bool, _, cx| {
-                    if *on {
-                        this.chosen.insert(path.clone());
-                    } else {
-                        this.chosen.remove(&path);
-                    }
+                    ui::choose_or_not(&mut this.chosen, path.clone(), *on);
                     cx.notify();
                 })
             });

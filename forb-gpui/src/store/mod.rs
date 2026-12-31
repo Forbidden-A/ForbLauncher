@@ -362,6 +362,21 @@ impl Store {
         .detach();
     }
 
+    /// Runs `work` against what went wrong in the last game of `id`, without showing that
+    /// anymore.
+    pub(crate) fn run_fix<F>(
+        &mut self,
+        id: &InstanceId,
+        cx: &mut Context<Self>,
+        work: impl FnOnce(Forb, InstanceId) -> F,
+    ) where
+        F: Future<Output = ForbResult<()>> + Send + 'static,
+    {
+        self.forget_end(id);
+        let id = id.clone();
+        self.run_file_command(cx, |forb| work(forb, id));
+    }
+
     /// Shows and logs what went wrong, or shows nothing anymore.
     pub(crate) fn show_problem(&mut self, problem: impl Into<Option<ForbError>>) {
         self.problem = problem.into();

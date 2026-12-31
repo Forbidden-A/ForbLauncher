@@ -2,12 +2,7 @@
 
 use forb_core::{ForbResult, InstanceId, Preset, SharedPart};
 use gpui_kit::{
-    component::{
-        IconName, Sizable,
-        button::{Button, ButtonVariants},
-        checkbox::Checkbox,
-        menu::DropdownMenu,
-    },
+    component::{Sizable, button::Button, checkbox::Checkbox, menu::DropdownMenu},
     *,
 };
 
@@ -174,13 +169,8 @@ impl SettingsPage {
             .enumerate()
             .map(|(index, kit)| {
                 let name = kit.name.clone();
-                let remove = Button::new(("remove-kit", index))
-                    .ghost()
-                    .xsmall()
-                    .icon(IconName::Close)
-                    .tooltip(texts.remove)
-                    .accessibility_label(texts.remove)
-                    .on_click(cx.listener(move |_, _, window, cx| {
+                let remove = widgets::close_button(("remove-kit", index), texts.remove).on_click(
+                    cx.listener(move |_, _, window, cx| {
                         let removed = name.clone();
                         let work = ui::on_agreed(cx, move |this: &mut Self, _, cx| {
                             let forb = this.store.read(cx).forb.clone();
@@ -188,7 +178,8 @@ impl SettingsPage {
                             this.change_list(async move { forb.delete_kit(&name).await }, cx);
                         });
                         ui::ask_to_remove(&name, work, window, cx);
-                    }));
+                    }),
+                );
                 let projects = kit.projects().join(", ");
                 let projects =
                     (!projects.is_empty()).then(|| widgets::note(projects, cx).truncate());

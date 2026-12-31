@@ -3,8 +3,8 @@
 use forb_core::{LauncherSettings, LauncherSwitch, NetworkSettings, TypedNetwork, WhilePlaying};
 use gpui_kit::{
     component::{
-        IconName, Sizable,
-        button::{Button, ButtonVariants},
+        Sizable,
+        button::Button,
         input::{Input, InputEvent},
         menu::DropdownMenu,
         switch::Switch,
@@ -307,17 +307,13 @@ pub(super) fn folders(launcher: &LauncherSettings, cx: &App) -> Div {
                         .truncate(),
                 )
                 .child(
-                    Button::new(("remove-folder", index))
-                        .ghost()
-                        .xsmall()
-                        .icon(IconName::Close)
-                        .tooltip(texts.remove)
-                        .accessibility_label(texts.remove)
-                        .on_click(on_store(move |store, cx| {
+                    widgets::close_button(("remove-folder", index), texts.remove).on_click(
+                        on_store(move |store, cx| {
                             store.change_folders(cx, |folders| {
                                 folders.remove(index);
                             });
-                        })),
+                        }),
+                    ),
                 )
         });
     let hint = Some(texts.folders_hint.into());

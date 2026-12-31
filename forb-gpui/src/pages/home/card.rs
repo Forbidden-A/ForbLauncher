@@ -15,7 +15,7 @@ use crate::{
     pages::instance::menus::instance_menu,
     store::{Page, Place, Store, how_it_failed},
     texts::texts,
-    theme::{RADIUS, at_least, look, text_size},
+    theme::{at_least, look, text_size},
     ui::{self, on_store},
     widgets::{self, Chunk, FrameLook},
 };
@@ -117,20 +117,12 @@ pub(super) fn card(
     let glow = frame.is_lit.then(|| widgets::glow(px(12.), cx));
 
     let menu_id = instance.id.clone();
-    div()
-        .id(("card", index))
+    widgets::pressable(div().id(("card", index)), &instance.name, cx)
         .relative()
         .flex_none()
         .w(CARD.width)
         .h(CARD.height + at_least(BOTTOM) - BOTTOM)
         .cursor_pointer()
-        .tab_index(0)
-        .role(Role::Button)
-        .aria_label(SharedString::from(&instance.name))
-        .border_1()
-        .border_color(transparent_black())
-        .focus_visible(|it| it.border_color(look(cx).green))
-        .rounded(RADIUS)
         .on_click(ui::open(Page::Instance(instance.id.clone())))
         .children(glow)
         .child(
@@ -171,21 +163,14 @@ pub(super) fn row(
         });
     let menu_id = instance.id.clone();
     let chunk = (is_last && state == PlayState::Ready).then(|| Chunk::accent(cx));
-    let content = widgets::row(cx)
-        .id(("instance-row", index))
+    let content = widgets::row(cx).id(("instance-row", index));
+    let content = widgets::pressable(content, &instance.name, cx)
         .h(px(56.).max(text_size(50.)))
         .mx(px(6.))
         .px(px(10.))
         .gap(px(12.))
-        .rounded(RADIUS)
         .cursor_pointer()
         .hover(|it| it.bg(look(cx).card))
-        .tab_index(0)
-        .role(Role::Button)
-        .aria_label(SharedString::from(&instance.name))
-        .border_1()
-        .border_color(transparent_black())
-        .focus_visible(|it| it.border_color(look(cx).green))
         .on_click(ui::open(Page::Instance(instance.id.clone())))
         .child(widgets::instance_tile(instance, px(38.), cx))
         .child(widgets::two_lines(

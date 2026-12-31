@@ -7,7 +7,6 @@ use forb_core::{
 use gpui_kit::{
     component::{
         IconName, WindowExt,
-        button::ButtonVariants,
         menu::{DropdownMenu, PopupMenu, PopupMenuItem},
     },
     *,

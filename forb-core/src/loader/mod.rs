@@ -7,6 +7,7 @@ use crate::{
     dir::{ensure_is_relative, file_name},
     download::RemoteFile,
     loader::{fabric::FabricVersionsItem, neoforge::NeoForgeVersionsItem},
+    versions::best_place,
 };
 pub(crate) use neoforge::Installer;
 use profile::LoaderProfile;
@@ -107,8 +108,7 @@ pub struct LoaderVersion {
 impl LoaderVersion {
     /// The place of the one that Forb would choose: the newest one that's recommended.
     pub fn best(versions: &[Self]) -> Option<usize> {
-        let stable = versions.iter().position(|it| it.stable);
-        stable.or((!versions.is_empty()).then_some(0))
+        best_place(versions, |it| it.stable)
     }
 }
 

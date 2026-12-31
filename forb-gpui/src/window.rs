@@ -272,16 +272,12 @@ impl MainWindow {
                 )
                 .children(retry)
                 .child(
-                    Button::new("close-problem")
-                        .ghost()
-                        .xsmall()
-                        .icon(IconName::Close)
-                        .tooltip(texts(cx).close)
-                        .accessibility_label(texts(cx).close)
-                        .on_click(on_store(|store, cx| {
+                    widgets::close_button("close-problem", texts(cx).close).on_click(on_store(
+                        |store, cx| {
                             store.problem = None;
                             cx.notify();
-                        })),
+                        },
+                    )),
                 ),
         )
     }
@@ -348,16 +344,12 @@ impl MainWindow {
         if !self.store.read(cx).says_that_its_a_copy {
             return None;
         }
-        let close = Button::new("close-copy-hint")
-            .ghost()
-            .xsmall()
-            .icon(IconName::Close)
-            .tooltip(texts(cx).close)
-            .accessibility_label(texts(cx).close)
-            .on_click(on_store(|store, cx| {
+        let close = widgets::close_button("close-copy-hint", texts(cx).close).on_click(on_store(
+            |store, cx| {
                 store.says_that_its_a_copy = false;
                 cx.notify();
-            }));
+            },
+        ));
         let text = widgets::paragraph(texts(cx).error_runs_as_copy, cx);
         Some(
             widgets::strip(look(cx).panel, cx)
@@ -404,16 +396,12 @@ impl MainWindow {
             .small()
             .label(texts.whats_new)
             .on_click(move |_, _, cx| cx.open_url(&page));
-        let close = Button::new("hide-forb-update")
-            .ghost()
-            .xsmall()
-            .icon(IconName::Close)
-            .tooltip(texts.close)
-            .accessibility_label(texts.close)
-            .on_click(on_store(|store, cx| {
+        let close = widgets::close_button("hide-forb-update", texts.close).on_click(on_store(
+            |store, cx| {
                 store.forb_update_state = ForbUpdateState::Hidden;
                 cx.notify();
-            }));
+            },
+        ));
         Some(
             widgets::strip(look(cx).panel, cx)
                 .child(div().flex_1().min_w_0().truncate().child(full_text(text)))

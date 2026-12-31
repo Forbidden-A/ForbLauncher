@@ -94,11 +94,7 @@ fn rows(others: &Entity<Others>, cx: &App) -> Vec<AnyElement> {
             let (others, id) = (others.clone(), instance.id.clone());
             move |on: bool, cx: &mut App| {
                 others.update(cx, |it, cx| {
-                    if on {
-                        it.chosen.insert(id.clone());
-                    } else {
-                        it.chosen.remove(&id);
-                    }
+                    ui::choose_or_not(&mut it.chosen, id.clone(), on);
                     cx.notify();
                 });
             }

@@ -47,6 +47,7 @@ pub use upgrade::{Readiness, Suggested, SupportLinks};
 
 use crate::{
     FileKind, Forb, ForbError, ForbResult, Hash, Instance, LoaderKind, http::NetworkResponse,
+    versions::best_place,
 };
 
 /// How many projects a search returns at once.
@@ -260,8 +261,7 @@ pub struct ProjectVersion {
 impl ProjectVersion {
     /// The place of the one that Forb would choose: the newest one that isn't a beta.
     pub fn best(versions: &[Self]) -> Option<usize> {
-        let stable = versions.iter().position(|it| it.stable);
-        stable.or((!versions.is_empty()).then_some(0))
+        best_place(versions, |it| it.stable)
     }
 }
 

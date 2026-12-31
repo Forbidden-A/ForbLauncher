@@ -73,10 +73,9 @@ fn switch_off(id: &InstanceId, found: &NamedMod, window: &mut Window, cx: &mut A
         let mut files: Vec<_> = needing.iter().map(|it| it.path()).collect();
         files.push(found.path());
         let work = move |cx: &mut App| {
-            let (id, files) = (switched.clone(), files.clone());
+            let files = files.clone();
             Store::global(cx).update(cx, |store, cx| {
-                store.forget_end(&id);
-                store.run_file_command(cx, move |forb| async move {
+                store.run_fix(&switched, cx, |forb, id| async move {
                     forb.switch_files(&id, &files, false).await
                 });
             });
@@ -246,7 +245,6 @@ where
         .small()
         .label(label)
         .on_click(on_store(move |store, cx| {
-            store.forget_end(&id);
-            store.run_file_command(cx, |forb| work(forb, id.clone()));
+            store.run_fix(&id, cx, &work);
         }))
 }

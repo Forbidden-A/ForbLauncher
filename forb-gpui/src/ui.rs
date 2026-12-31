@@ -2,9 +2,9 @@
 
 #[cfg(not(target_os = "macos"))]
 use std::thread;
+use std::{collections::HashSet, hash::Hash, path::PathBuf, rc::Rc};
 #[cfg(target_os = "macos")]
 use std::{io, process::Command};
-use std::{path::PathBuf, rc::Rc};
 
 use forb_core::{Account, Forb, ForbError, ForbResult, InstanceContent, InstanceId, World};
 use gpui_kit::{
@@ -246,6 +246,15 @@ pub(crate) fn on_store<E>(
     work: impl Fn(&mut Store, &mut Context<Store>) + 'static,
 ) -> impl Fn(&E, &mut Window, &mut App) + 'static {
     move |_, _, cx| Store::global(cx).update(cx, |store, cx| work(store, cx))
+}
+
+/// Puts `item` into `chosen`, or takes it out.
+pub(crate) fn choose_or_not<T: Eq + Hash>(chosen: &mut HashSet<T>, item: T, is_chosen: bool) {
+    if is_chosen {
+        chosen.insert(item);
+    } else {
+        chosen.remove(&item);
+    }
 }
 
 /// Updates the page that `cx` is for with what the player chose.
