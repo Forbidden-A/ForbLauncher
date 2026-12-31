@@ -42,7 +42,7 @@ pub(crate) fn show() -> Option<UnboundedReceiver<usize>> {
         if shown.is_some() {
             return None;
         }
-        let (clicked, clicks) = unbounded();
+        let (click_sender, click_receiver) = unbounded();
         let icon = MenuBarIcon::default();
         let (tray, keeper) = Tray::new("Forb", drawn(icon), move |event| {
             let line = match event {
@@ -53,7 +53,7 @@ pub(crate) fn show() -> Option<UnboundedReceiver<usize>> {
                     return;
                 }
             };
-            let _ = clicked.unbounded_send(line);
+            let _ = click_sender.unbounded_send(line);
         });
         run_in_background("tray", move || {
             if let Err(error) = keeper.keep() {
@@ -65,7 +65,7 @@ pub(crate) fn show() -> Option<UnboundedReceiver<usize>> {
             icon,
             lines: Vec::new(),
         });
-        Some(clicks)
+        Some(click_receiver)
     })
 }
 

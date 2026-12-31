@@ -64,7 +64,7 @@ pub(crate) fn ask(id: &InstanceId, paths: Vec<String>, window: &mut Window, cx: 
                 return false;
             }
             let (id, paths) = (id.clone(), paths.clone());
-            ui::act_and_say(
+            ui::run_command_and_say(
                 texts.gave_packs,
                 move |forb| async move { forb.give_packs(&id, &paths, &chosen).await },
                 cx,

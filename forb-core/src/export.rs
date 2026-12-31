@@ -78,7 +78,7 @@ pub struct ExportPart {
 }
 
 /// What modpacks usually have.
-const USUAL: [&str; 9] = [
+const USUAL_PARTS: [&str; 9] = [
     "config",
     "defaultconfigs",
     "kubejs",
@@ -174,7 +174,7 @@ impl Forb {
                     parts.push(ExportPart {
                         is_folder: entry.path().is_dir(),
                         size: size_of(&fs::canonicalize(entry.path()).unwrap_or(entry.path())),
-                        is_usual: USUAL.contains(&name.as_str()),
+                        is_usual: USUAL_PARTS.contains(&name.as_str()),
                         name,
                     });
                 }

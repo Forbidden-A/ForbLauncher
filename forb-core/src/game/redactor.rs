@@ -20,7 +20,7 @@ const USER: &str = "<user>";
 const ACCOUNT: &str = "<account>";
 const ADDRESS: &str = "<address>";
 /// Common user names that say nothing about the player.
-const USUAL_USERS: [&str; 5] = ["admin", "home", "minecraft", "root", "user"];
+const COMMON_USERS: [&str; 5] = ["admin", "home", "minecraft", "root", "user"];
 /// What Minecraft writes before the name of the device that plays its sounds.
 const OPENAL: &str = "OpenAL initialized on device ";
 /// OpenAL adds this to the names outside of macOS.
@@ -81,7 +81,7 @@ impl Redactor {
         Self {
             hidden: hidden.filter(|(text, _)| text.len() > 1).collect(),
             // A shorter one would hide parts of normal texts.
-            user: user.filter(|it| it.len() > 2 && !USUAL_USERS.contains(&it.as_str())),
+            user: user.filter(|it| it.len() > 2 && !COMMON_USERS.contains(&it.as_str())),
             devices: Mutex::new(own_name().into_iter().collect()),
         }
     }
@@ -217,9 +217,9 @@ fn address(line: &str) -> Option<Range<usize>> {
             port.is_some_and(|it| it.starts_with(|it: char| it.is_ascii_digit()))
         });
         let is_one = is_about_one || has_port || line[..run.start].ends_with('/');
-        let is_usual = found.is_loopback() || found.is_unspecified() || found.is_broadcast();
+        let is_common = found.is_loopback() || found.is_unspecified() || found.is_broadcast();
         let is_longer = after.starts_with(|it: char| it.is_alphanumeric() || "-+".contains(it));
-        (is_one && !is_usual && !is_longer).then_some(run)
+        (is_one && !is_common && !is_longer).then_some(run)
     });
     let v6 = || {
         runs(|it| it.is_ascii_hexdigit() || it == ':').find_map(|run| {
@@ -232,8 +232,8 @@ fn address(line: &str) -> Option<Range<usize>> {
             let texts = [Some(text), text.rsplit_once(':').map(|it| it.0)];
             texts.into_iter().flatten().find_map(|text| {
                 let found: Ipv6Addr = text.parse().ok()?;
-                let is_usual = found.is_loopback() || found.is_unspecified();
-                (!is_usual).then(|| run.start..run.start + text.len())
+                let is_common = found.is_loopback() || found.is_unspecified();
+                (!is_common).then(|| run.start..run.start + text.len())
             })
         })
     };

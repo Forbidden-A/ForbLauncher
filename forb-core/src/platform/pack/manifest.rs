@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use super::{PackContents, broken};
+use super::{ListedFile, PackContents, broken};
 use crate::{ForbError, ForbResult, Loader, LoaderKind};
 
 #[derive(Debug, Deserialize)]
@@ -70,10 +70,13 @@ pub(super) fn read(text: &str) -> ForbResult<PackContents> {
         loader,
         memory_mb: minecraft.recommended_ram.filter(|it| *it > 0),
         files: Vec::new(),
-        numbers: manifest
+        listed_files: manifest
             .files
             .into_iter()
-            .map(|it| (it.file_id, it.required))
+            .map(|it| ListedFile {
+                id: it.file_id,
+                on: it.required,
+            })
             .collect(),
         overrides: vec![manifest.overrides],
     })
@@ -95,7 +98,7 @@ fn loader_of(id: &str) -> ForbResult<Loader> {
 
 #[cfg(test)]
 mod test_manifest {
-    use super::read;
+    use super::{super::ListedFile, read};
     use crate::{ForbError, LoaderKind};
 
     #[test]
@@ -114,7 +117,9 @@ mod test_manifest {
             (loader.kind, &*loader.version),
             (LoaderKind::NeoForge, "21.1.200")
         );
-        assert_eq!(pack.numbers, [(2, true), (4, false), (5, true)]);
+        let listed = |id, on| ListedFile { id, on };
+        let expected = [listed(2, true), listed(4, false), listed(5, true)];
+        assert_eq!(pack.listed_files, expected);
         assert_eq!(pack.overrides, ["stuff"]);
         assert_eq!(pack.memory_mb, Some(8192));
     }

@@ -142,7 +142,7 @@ impl PlacesPage {
                     let it = saved.clone();
                     let work =
                         |forb: Forb| async move { forb.back_up_world(&it.id, &it.folder).await };
-                    ui::act_and_say(texts.world_backed_up, work, cx);
+                    ui::run_command_and_say(texts.world_backed_up, work, cx);
                 });
                 menu = menu.separator().item(back_up);
                 if !world.backups.is_empty() {
@@ -201,7 +201,7 @@ impl WorldFiles {
         F: Future<Output = ForbResult<T>> + Send + 'static,
     {
         Store::global(cx).update(cx, |store, cx| {
-            store.act_on_files(cx, |forb| work(forb, self.clone()));
+            store.run_file_command(cx, |forb| work(forb, self.clone()));
         });
     }
 
@@ -236,7 +236,7 @@ impl WorldFiles {
                     let work = |forb: Forb| async move {
                         forb.restore_world(&it.id, &it.folder, &backup).await
                     };
-                    ui::act_and_say(texts.world_restored, work, cx);
+                    ui::run_command_and_say(texts.world_restored, work, cx);
                 },
                 window,
                 cx,
@@ -261,7 +261,7 @@ impl WorldFiles {
                         }
                         Ok(())
                     };
-                    store.act_and(cx, work, |store, (), cx| {
+                    store.run_command_then(cx, work, |store, (), cx| {
                         store.files_changed(cx);
                         ui::say(texts.data_pack_added, cx);
                     });

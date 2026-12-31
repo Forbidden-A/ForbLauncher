@@ -83,7 +83,7 @@ impl Frame {
     const NIGHT_SHARE: f32 = 0.66;
 
     /// The one that an instance has until the player chooses, always the same for one ID.
-    fn usual(id: &InstanceId) -> Self {
+    fn default_for(id: &InstanceId) -> Self {
         Self::ALL[(seed(id) % Self::ALL.len() as u64) as usize]
     }
 }
@@ -157,7 +157,7 @@ impl Flower {
     }
 
     /// The one that an instance has until the player chooses, always the same for one ID.
-    fn usual(id: &InstanceId) -> Self {
+    fn default_for(id: &InstanceId) -> Self {
         // Another part of the number than for frames.
         let seed = seed(id) / Frame::ALL.len() as u64;
         Self::ALL[(seed % Self::ALL.len() as u64) as usize]
@@ -295,12 +295,12 @@ pub(crate) struct WindowChoices {
 impl WindowChoices {
     /// The chosen frame, or the default one.
     pub(crate) fn frame(&self, id: &InstanceId) -> Frame {
-        self.frame.unwrap_or_else(|| Frame::usual(id))
+        self.frame.unwrap_or_else(|| Frame::default_for(id))
     }
 
     /// The chosen flower, or the default one.
     pub(crate) fn flower(&self, id: &InstanceId) -> Flower {
-        self.flower.unwrap_or_else(|| Flower::usual(id))
+        self.flower.unwrap_or_else(|| Flower::default_for(id))
     }
 }
 

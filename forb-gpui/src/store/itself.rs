@@ -73,7 +73,7 @@ impl Store {
 
     /// Looks for a newer Forb and always says what came of it.
     pub(crate) fn look_for_forb_update_now(&mut self, cx: &mut Context<Self>) {
-        self.act_and(
+        self.run_command_then(
             cx,
             |forb| async move { forb.find_forb_update().await },
             |this, found, cx| {

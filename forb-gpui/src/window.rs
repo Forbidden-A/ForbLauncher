@@ -22,7 +22,7 @@ use crate::{
         ServerPage, SettingsPage, SkinsPage, SupportPage, all_updates, playtime,
     },
     progress_bar::ProgressBar,
-    store::{ForbUpdateState, Page, Store},
+    store::{ForbUpdateState, Neighbor, Page, Store},
     tabs::{TOP_BAR, show_current, top_bar},
     texts::{Texts, texts},
     theme::{look, text_size},
@@ -94,7 +94,7 @@ impl MainWindow {
                     store.reload_instances(cx);
                     store.reload_settings(cx);
                     store.reload_importable(cx);
-                    store.files_seen(cx);
+                    store.look_for_screenshots(cx);
                 });
             }
         });
@@ -560,11 +560,11 @@ impl Render for MainWindow {
             }))
             .on_action(cx.listener(|this, _: &NextTab, _, cx| {
                 this.store
-                    .update(cx, |store, cx| store.show_neighbor(true, cx));
+                    .update(cx, |store, cx| store.show_neighbor(Neighbor::Next, cx));
             }))
             .on_action(cx.listener(|this, _: &PreviousTab, _, cx| {
                 this.store
-                    .update(cx, |store, cx| store.show_neighbor(false, cx));
+                    .update(cx, |store, cx| store.show_neighbor(Neighbor::Previous, cx));
             }))
             .on_action(cx.listener(|this, _: &OpenClosedTab, _, cx| {
                 this.store.update(cx, Store::open_closed);

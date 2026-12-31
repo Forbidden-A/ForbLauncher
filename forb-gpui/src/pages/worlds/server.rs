@@ -172,7 +172,7 @@ impl PlacesPage {
     fn save_servers(&self, servers: Vec<(Option<usize>, Server)>, cx: &mut Context<Self>) {
         let id = self.id.clone();
         self.store.update(cx, |store, cx| {
-            store.act_on_files(cx, move |forb| async move {
+            store.run_file_command(cx, move |forb| async move {
                 forb.save_servers(&id, servers).await
             });
         });

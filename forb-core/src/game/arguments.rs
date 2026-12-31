@@ -8,7 +8,7 @@ use tracing::warn;
 use crate::{
     ForbError, ForbResult, GameSettings, StartIn,
     account::{GameAccount, Secret},
-    content::{USUAL_PORT, host_and_port},
+    content::{DEFAULT_PORT, host_and_port},
     dir::text,
     game::{folder::GameFolder, old},
     mojang::models::{Argument, ArgumentValue, Feature, Platform, VersionJson, allowed},
@@ -262,7 +262,7 @@ fn game_arguments(
         Some(StartIn::Server(server)) => {
             // Before 1.20.
             let (host, port) = host_and_port(server);
-            let port = port.unwrap_or(USUAL_PORT).to_string();
+            let port = port.unwrap_or(DEFAULT_PORT).to_string();
             last.extend(["--server".into(), host.into(), "--port".into(), port]);
         }
         None => {}

@@ -33,10 +33,10 @@ pub(crate) fn show() -> Option<UnboundedReceiver<usize>> {
         if shown.is_some() {
             return None;
         }
-        let (clicked, clicks) = unbounded();
+        let (click_sender, click_receiver) = unbounded();
         let item = Icon::new(move |line| match line {
             Ok(line) => {
-                let _ = clicked.unbounded_send(line);
+                let _ = click_sender.unbounded_send(line);
             }
             Err(error) => warn!("a click in the menu bar didn't work: {error}"),
         });
@@ -52,7 +52,7 @@ pub(crate) fn show() -> Option<UnboundedReceiver<usize>> {
             lines: Vec::new(),
             icon,
         });
-        Some(clicks)
+        Some(click_receiver)
     })
 }
 

@@ -128,7 +128,7 @@ impl Store {
     pub(crate) fn offer_file(&mut self, path: PathBuf, always: bool, cx: &mut Context<Self>) {
         let path_to_check = path.clone();
         let check_pack = move |forb: Forb| async move { forb.look_at_pack(&path_to_check).await };
-        self.act_and(cx, check_pack, move |this, about, cx| {
+        self.run_command_then(cx, check_pack, move |this, about, cx| {
             if always || about.download.saturating_add(about.unpacked) > BIG_PACK {
                 ask_to_import(path, &about, cx);
             } else {
@@ -139,7 +139,7 @@ impl Store {
 
     /// Makes an instance from a modpack, or an instance that somebody shared.
     pub(crate) fn import_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        self.act_and(
+        self.run_command_then(
             cx,
             move |forb| async move { forb.import_file(&path).await },
             |this, made, cx| {
@@ -162,7 +162,7 @@ impl Store {
                 (other, _) => Err(ForbError::NotAProject(other.page)),
             }
         };
-        self.act_and(cx, find, |this, (pack, version), cx| {
+        self.run_command_then(cx, find, |this, (pack, version), cx| {
             this.close(&Page::NewInstance, cx);
             this.open(Page::Home, cx);
             this.install(pack, version, None, None, cx);

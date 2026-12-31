@@ -33,17 +33,17 @@ impl Dir {
     /// Where Forb's files are: next to a portable Forb, where the player moved them, or
     /// the OS's usual place.
     pub fn installed() -> ForbResult<Self> {
-        let usual = Self::usual()?;
-        match fs::read_to_string(usual.join(MOVED)) {
+        let default_root = Self::default_root()?;
+        match fs::read_to_string(default_root.join(MOVED)) {
             Ok(moved) if Path::new(moved.trim()).is_dir() => Self::at(moved.trim()),
             Ok(moved) => Err(ForbError::NoDataFolder(moved.trim().into())),
-            Err(_) => Self::at(usual),
+            Err(_) => Self::at(default_root),
         }
     }
 
     /// Looks for Forb's files in `folder` from the next start on, or in the usual place.
     pub fn use_folder(folder: Option<&Path>) -> ForbResult<()> {
-        let pointer = Self::usual()?.join(MOVED);
+        let pointer = Self::default_root()?.join(MOVED);
         match folder {
             Some(folder) => replace(&pointer, folder.display().to_string().as_bytes())?,
             None => {
@@ -55,7 +55,7 @@ impl Dir {
 
     /// Where Forb's files are unless the player moved them: the folder next to a portable
     /// Forb, or the OS's usual data root, e.g., ~/Library/Application Support/Forb.
-    pub(crate) fn usual() -> ForbResult<PathBuf> {
+    pub(crate) fn default_root() -> ForbResult<PathBuf> {
         if let Some(portable) = portable() {
             return Ok(portable);
         }

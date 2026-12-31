@@ -165,7 +165,7 @@ impl InstancePage {
         F: Future<Output = ForbResult<()>> + Send + 'static,
     {
         let id = self.id.clone();
-        move |choice, _, cx| ui::act(cx, |forb| work(forb, id.clone(), choice))
+        move |choice, _, cx| ui::run_command(cx, |forb| work(forb, id.clone(), choice))
     }
 
     /// Who plays, if there are several accounts.

@@ -20,7 +20,7 @@ use crate::{
     account::Accounts,
     content::ModCache,
     download::{Downloads, Ensured, MAX_DOWNLOADS, Providers, RemoteFile, max_verifies},
-    game::{Games, NamedAssets, ensure_playable},
+    game::{Games, NamedAssets, NativesJar, ensure_playable},
     http::Network,
     if_there::IfThere,
     instance::Instances,
@@ -82,8 +82,7 @@ pub(crate) struct ReadyVersion {
     pub(crate) asset_index: PathBuf,
     /// Only for old versions.
     pub(crate) named_assets: Option<NamedAssets>,
-    /// The jars with natives to unpack, and what to skip in each.
-    pub(crate) natives: Vec<(PathBuf, Vec<String>)>,
+    pub(crate) natives: Vec<NativesJar>,
     /// `None` if the version has none that Forb knows.
     pub(crate) log_config: Option<PathBuf>,
 }
@@ -314,7 +313,10 @@ impl Forb {
             named_assets,
             natives: natives
                 .into_iter()
-                .map(|(file, skipped)| (file.dest, skipped))
+                .map(|(file, skipped)| NativesJar {
+                    path: file.dest,
+                    skipped,
+                })
                 .collect(),
             log_config,
         })

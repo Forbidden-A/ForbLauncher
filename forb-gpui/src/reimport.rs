@@ -51,7 +51,7 @@ fn ask(id: InstanceId, from: ImportableInstance, window: &mut Window, cx: &mut A
         move |window, cx| {
             window.close_all_dialogs(cx);
             let (id, launcher, folder) = (id.clone(), from.launcher, from.folder.clone());
-            ui::act_and_say(
+            ui::run_command_and_say(
                 texts.reimported,
                 move |forb| async move { forb.reimport_instance(&id, launcher, &folder).await },
                 cx,

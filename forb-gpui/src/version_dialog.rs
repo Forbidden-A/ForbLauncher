@@ -270,7 +270,7 @@ impl VersionDialog {
         let backs_up = self.backs_up;
         window.close_dialog(cx);
         Store::global(cx).update(cx, |store, cx| {
-            store.act_on_files(cx, move |forb| async move {
+            store.run_file_command(cx, move |forb| async move {
                 let loader = match loader {
                     Some((kind, Some(version))) => Some(Loader { kind, version }),
                     Some((kind, None)) => {
@@ -343,7 +343,7 @@ impl VersionDialog {
         let id = self.id.clone();
         let follow = move |follows, _: &mut Window, cx: &mut App| {
             let id = id.clone();
-            ui::act(cx, move |forb| async move {
+            ui::run_command(cx, move |forb| async move {
                 forb.set_follows(&id, follows).await
             });
         };

@@ -74,7 +74,7 @@ fn switch_off(id: &InstanceId, found: &NamedMod, window: &mut Window, cx: &mut A
             let (id, files) = (switched.clone(), files.clone());
             Store::global(cx).update(cx, |store, cx| {
                 store.forget_end(&id);
-                store.act_on_files(cx, move |forb| async move {
+                store.run_file_command(cx, move |forb| async move {
                     forb.switch_files(&id, &files, false).await
                 });
             });
@@ -110,7 +110,7 @@ pub(crate) fn ask_to_search(id: &InstanceId, window: &mut Window, cx: &mut App) 
             move |_, cx| {
                 let id = searched.clone();
                 Store::global(cx).update(cx, |store, _| store.forget_end(&id));
-                ui::act_and_say(
+                ui::run_command_and_say(
                     texts.search_started,
                     |forb| async move { forb.start_problem_search(&id).await },
                     cx,
@@ -218,7 +218,7 @@ fn answer_button(
         .on_click(on_store(move |store, cx| {
             let id = id.clone();
             store.forget_end(&id);
-            store.act_on_files(cx, move |forb| async move {
+            store.run_file_command(cx, move |forb| async move {
                 forb.answer_problem_search(&id, still_there).await
             });
         }))
@@ -238,7 +238,7 @@ fn end_button(
         .on_click(on_store(move |store, cx| {
             let (id, off) = (id.clone(), off.clone());
             store.forget_end(&id);
-            store.act_on_files(cx, move |forb| async move {
+            store.run_file_command(cx, move |forb| async move {
                 forb.end_problem_search(&id, &off).await
             });
         }))

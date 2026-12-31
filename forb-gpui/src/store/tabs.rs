@@ -32,6 +32,13 @@ pub(crate) enum Page {
     Support,
 }
 
+/// A tab beside the current one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Neighbor {
+    Next,
+    Previous,
+}
+
 /// Where a new instance comes from.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum NewFrom {
@@ -144,11 +151,14 @@ impl Store {
     }
 
     /// Shows the tab after the current one, or the one before it, going around at the ends.
-    pub(crate) fn show_neighbor(&mut self, forward: bool, cx: &mut Context<Self>) {
+    pub(crate) fn show_neighbor(&mut self, neighbor: Neighbor, cx: &mut Context<Self>) {
         let count = self.tabs.len() + 1;
         let current_index = self.tabs.iter().position(|it| *it == self.page);
         let current_index = current_index.map_or(0, |it| it + 1);
-        let step = if forward { 1 } else { count - 1 };
+        let step = match neighbor {
+            Neighbor::Next => 1,
+            Neighbor::Previous => count - 1,
+        };
         self.show_tab((current_index + step) % count, cx);
     }
 

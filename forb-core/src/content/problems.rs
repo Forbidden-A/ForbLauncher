@@ -81,18 +81,24 @@ pub(super) fn needs_of(mods: &[(Jar, ModInfo)]) -> Vec<Vec<usize>> {
     all
 }
 
-/// The names of the mods that each one needs and of the ones that need it, counting only
-/// mods that are switched on.
-pub(super) fn links(mods: &[(Jar, ModInfo)]) -> Vec<(Vec<String>, Vec<String>)> {
+/// How a mod is connected to the others, by their names.
+#[derive(Debug, Clone, Default)]
+pub(super) struct ModLinks {
+    pub(super) needs: Vec<String>,
+    pub(super) needed_by: Vec<String>,
+}
+
+/// The links of each mod, counting only mods that are switched on.
+pub(super) fn links(mods: &[(Jar, ModInfo)]) -> Vec<ModLinks> {
     let name = |index: usize| shown_name(&mods[index].0, &mods[index].1);
-    let mut links = vec![(Vec::new(), Vec::new()); mods.len()];
+    let mut links = vec![ModLinks::default(); mods.len()];
     for (index, needs) in needs_of(mods).into_iter().enumerate() {
         for needed in needs {
-            links[index].0.push(name(needed));
-            links[needed].1.push(name(index));
+            links[index].needs.push(name(needed));
+            links[needed].needed_by.push(name(index));
         }
     }
-    for (needs, needed_by) in &mut links {
+    for ModLinks { needs, needed_by } in &mut links {
         needs.sort_by_key(|it| it.to_lowercase());
         needed_by.sort_by_key(|it| it.to_lowercase());
     }
@@ -293,7 +299,7 @@ mod test_problems {
         ];
         let links: Vec<_> = links(&mods)
             .iter()
-            .map(|(needs, by)| (needs.join(" "), by.join(" ")))
+            .map(|it| (it.needs.join(" "), it.needed_by.join(" ")))
             .collect();
         let link = |needs: &str, by: &str| (needs.to_owned(), by.to_owned());
         let expected = [

@@ -155,7 +155,7 @@ impl Store {
                 this.reload_installed(&id, cx);
                 this.search_updates(&id, false, cx);
                 if let Some(instance) = this.instances.get(&id) {
-                    this.finished(&instance.name, texts::texts(cx).now_updated, &result, cx);
+                    this.notify_if_ok(&instance.name, texts::texts(cx).now_updated, &result, cx);
                 }
                 this.show_problem(result.err());
             }

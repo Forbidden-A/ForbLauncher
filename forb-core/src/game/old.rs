@@ -60,11 +60,19 @@ impl NamedAssets {
     }
 }
 
+/// A jar with libraries for the system, which old versions need unpacked.
+#[derive(Debug, Clone)]
+pub(crate) struct NativesJar {
+    pub(crate) path: PathBuf,
+    /// How the names of files start that stay in the jar.
+    pub(crate) skipped: Vec<String>,
+}
+
 /// Unpacks jars with natives to `to`, blocking.
-pub(super) fn unpack_natives(jars: &[(PathBuf, Vec<String>)], to: &Path) -> ForbResult<()> {
-    for (jar, skipped) in jars {
-        let is_wanted = |name: &&str| !skipped.iter().any(|it| name.starts_with(it));
-        unzip_some(jar, to, |name| Some(name).filter(is_wanted))?;
+pub(super) fn unpack_natives(jars: &[NativesJar], to: &Path) -> ForbResult<()> {
+    for jar in jars {
+        let is_wanted = |name: &&str| !jar.skipped.iter().any(|it| name.starts_with(it));
+        unzip_some(&jar.path, to, |name| Some(name).filter(is_wanted))?;
     }
     Ok(())
 }
@@ -91,7 +99,7 @@ pub(super) fn arguments(version: &VersionJson) -> Option<Arguments> {
 mod test_old {
     use std::{fs, path::Path};
 
-    use super::{NamedAssets, unpack_natives};
+    use super::{NamedAssets, NativesJar, unpack_natives};
     use crate::{ForbError, game::GameFolder, testing::zip};
 
     #[test]
@@ -99,7 +107,10 @@ mod test_old {
         let root = tempfile::tempdir().unwrap();
         let (jar, to) = (root.path().join("a.jar"), root.path().join("to"));
         zip(&jar, &[("META-INF/a.SF", ""), ("liblwjgl.dylib", "native")]);
-        let jars = [(jar.clone(), vec!["META-INF/".to_owned()])];
+        let jars = [NativesJar {
+            path: jar.clone(),
+            skipped: vec!["META-INF/".to_owned()],
+        }];
         unpack_natives(&jars, &to).unwrap();
         assert_eq!(fs::read_dir(&to).unwrap().count(), 1);
         assert!(to.join("liblwjgl.dylib").is_file());

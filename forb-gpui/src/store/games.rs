@@ -148,8 +148,8 @@ impl Store {
         id: &InstanceId,
         options: PlayOptions,
     ) -> impl Future<Output = Ended> + Send + use<> {
-        let everything = self.take_save(&SettingsOf::Everything);
-        let own = self.take_save(&SettingsOf::Instance(id.clone()));
+        let everything = self.take_waiting_save(&SettingsOf::Everything);
+        let own = self.take_waiting_save(&SettingsOf::Instance(id.clone()));
         let (forb, id) = (self.forb.clone(), id.clone());
         async move {
             if let Some(save) = everything {
@@ -189,7 +189,13 @@ impl Store {
     }
 
     /// Notifies the player that something worked, unless `result` is an error.
-    pub(super) fn finished<T>(&self, title: &str, text: &str, result: &ForbResult<T>, cx: &App) {
+    pub(super) fn notify_if_ok<T>(
+        &self,
+        title: &str,
+        text: &str,
+        result: &ForbResult<T>,
+        cx: &App,
+    ) {
         if result.is_ok() {
             self.notify_player(title, text, cx);
         }

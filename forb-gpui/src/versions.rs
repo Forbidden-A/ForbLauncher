@@ -197,10 +197,10 @@ impl Versions {
         window.close_dialog(cx);
         Store::global(cx).update(cx, |store, cx| match purpose {
             Purpose::File(id) => store.install(project, Some(version), Some(id), None, cx),
-            Purpose::Pack(id) => store.act_on_files(cx, move |forb| async move {
+            Purpose::Pack(id) => store.run_file_command(cx, move |forb| async move {
                 forb.change_pack_version(&id, &version).await
             }),
-            Purpose::AddPack(id) => store.act_on_files(cx, move |forb| async move {
+            Purpose::AddPack(id) => store.run_file_command(cx, move |forb| async move {
                 forb.add_pack(&id, &project, &version).await
             }),
         });

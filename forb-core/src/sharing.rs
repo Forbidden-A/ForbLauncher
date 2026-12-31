@@ -99,8 +99,14 @@ struct PresetFile {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShareConflict {
     pub part: SharedPart,
-    /// The names of the instances, and what they play.
-    pub instances: Vec<(String, String)>,
+    pub instances: Vec<ConflictingInstance>,
+}
+
+/// An instance in a `ShareConflict`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConflictingInstance {
+    pub name: String,
+    pub version_id: String,
 }
 
 impl Preset {
@@ -132,7 +138,10 @@ impl Preset {
             part,
             instances: users
                 .iter()
-                .map(|it| (it.name.clone(), it.version_id.clone()))
+                .map(|it| ConflictingInstance {
+                    name: it.name.clone(),
+                    version_id: it.version_id.clone(),
+                })
                 .collect(),
         });
         conflicts.collect()

@@ -18,7 +18,7 @@ use gpui_kit::{
 
 use crate::{
     full_text::full_text,
-    settings_form::{USUAL_MEMORY, memory_slider},
+    settings_form::{DEFAULT_MEMORY, memory_slider},
     store::Store,
     texts::{Texts, texts},
     theme::look,
@@ -36,7 +36,7 @@ struct Setup {
     /// Whether it has a world, which then stays.
     has_world: bool,
     memory_mb: Option<u32>,
-    usual_memory_mb: u32,
+    default_memory_mb: u32,
     /// The instance's worlds.
     worlds: Vec<World>,
     /// The folder of the chosen one, or `None` for a new world.
@@ -73,9 +73,9 @@ impl ServerPage {
         cx: &mut Context<Self>,
     ) -> Self {
         let command = cx.new(|cx| InputState::new(window, cx).placeholder("op Steve"));
-        let usual = ServerStart::USUAL_PORT.to_string();
-        let port = ui::line(usual.clone(), usual, window, cx);
-        let memory = memory_slider(USUAL_MEMORY, cx);
+        let default_port = ServerStart::DEFAULT_PORT.to_string();
+        let port = ui::line(default_port.clone(), default_port, window, cx);
+        let memory = memory_slider(DEFAULT_MEMORY, cx);
         let subscriptions = [
             cx.observe(&port, |_, _, cx| cx.notify()),
             cx.subscribe(&memory, |this, _, event, cx| {
@@ -148,14 +148,14 @@ impl ServerPage {
                     this.port.update(cx, |it, cx| {
                         it.set_value(setup.port.to_string(), window, cx);
                     });
-                    let memory = setup.memory_mb.unwrap_or(setup.usual_memory_mb);
+                    let memory = setup.memory_mb.unwrap_or(setup.default_memory_mb);
                     this.memory.update(cx, |it, cx| {
                         it.set_value(memory as f32, window, cx);
                     });
                     this.setup = Some(Setup {
                         has_world: setup.has_world,
                         memory_mb: setup.memory_mb,
-                        usual_memory_mb: setup.usual_memory_mb,
+                        default_memory_mb: setup.default_memory_mb,
                         worlds,
                         world: None,
                     });
@@ -188,7 +188,7 @@ impl ServerPage {
     /// Where others find the server, with the port if it isn't the usual one.
     fn at(&self, address: &str, cx: &App) -> String {
         match self.typed_port(cx) {
-            Some(port) if port != ServerStart::USUAL_PORT => format!("{address}:{port}"),
+            Some(port) if port != ServerStart::DEFAULT_PORT => format!("{address}:{port}"),
             _ => address.to_owned(),
         }
     }
@@ -267,7 +267,7 @@ impl ServerPage {
             cx,
         );
 
-        let shown = setup.memory_mb.unwrap_or(setup.usual_memory_mb);
+        let shown = setup.memory_mb.unwrap_or(setup.default_memory_mb);
         let page = cx.weak_entity();
         let choose = move |own: bool, _: &mut Window, cx: &mut App| {
             let _ = page.update(cx, |this, cx| {
@@ -432,7 +432,7 @@ impl ServerPage {
             .label(texts.open_folder)
             .on_click(on_store(move |store, cx| {
                 let id = id.clone();
-                store.act_and(
+                store.run_command_then(
                     cx,
                     move |forb| async move { forb.server_files(&id).await },
                     |_, folder, cx| cx.open_with_system(&folder),
@@ -477,7 +477,7 @@ impl Render for ServerPage {
         });
         let hint = (!is_running).then(|| widgets::quiet(texts.server_hint, cx));
         let friends = self.address.as_ref().filter(|_| !is_running).map(|it| {
-            let port = self.typed_port(cx).unwrap_or(ServerStart::USUAL_PORT);
+            let port = self.typed_port(cx).unwrap_or(ServerStart::DEFAULT_PORT);
             widgets::quiet((texts.server_friends)(&self.at(it, cx), port), cx)
         });
         let log = (!self.lines.is_empty()).then(|| self.log(cx));

@@ -93,7 +93,7 @@ pub(crate) fn instance_menu(
     }))
     .item(ui::store_item(texts.make_shortcut, move |store, cx| {
         let id = shortcut.clone();
-        store.act_and(
+        store.run_command_then(
             cx,
             move |forb| async move { forb.make_shortcut(&id).await },
             |_, path, cx| cx.reveal_path(&path),
@@ -131,7 +131,7 @@ fn window_menu(
             let item = color_item(texts.frame_color(it), color.into(), None).checked(it == frame);
             menu.item(item.on_click(move |_, _, cx| {
                 let id = id.clone();
-                ui::act(cx, move |forb| async move { forb.set_frame(&id, it).await });
+                ui::run_command(cx, move |forb| async move { forb.set_frame(&id, it).await });
             }))
         })
     });
@@ -144,7 +144,7 @@ fn window_menu(
             let item = item.checked(it == flower);
             menu.item(item.on_click(move |_, _, cx| {
                 let id = id.clone();
-                ui::act(
+                ui::run_command(
                     cx,
                     move |forb| async move { forb.set_flower(&id, it).await },
                 );
@@ -156,7 +156,7 @@ fn window_menu(
         let id = id.clone();
         move |store: &mut Store, cx: &mut Context<Store>| {
             let (id, scenery) = (id.clone(), scenery.clone());
-            store.act(cx, move |forb| async move {
+            store.run_command(cx, move |forb| async move {
                 forb.set_scenery(&id, &scenery).await
             });
         }
@@ -180,7 +180,7 @@ fn window_menu(
     menu.item(
         ui::store_item(texts.remove_icon, move |store, cx| {
             let id = removed.clone();
-            store.act(cx, |forb| async move { forb.set_icon(&id, None).await });
+            store.run_command(cx, |forb| async move { forb.set_icon(&id, None).await });
         })
         .disabled(instance.icon.is_none()),
     )
@@ -305,13 +305,13 @@ fn account_items(
         let id = id.clone();
         move |store: &mut Store, cx: &mut Context<Store>| {
             let (id, account) = (id.clone(), account.clone());
-            store.act(cx, move |forb| async move {
+            store.run_command(cx, move |forb| async move {
                 forb.set_account(&id, account.as_ref()).await
             });
         }
     };
-    let usual = ui::store_item(texts.default_account, set(None)).checked(chosen.is_none());
-    let menu = accounts.iter().fold(menu.item(usual), |menu, it| {
+    let default_item = ui::store_item(texts.default_account, set(None)).checked(chosen.is_none());
+    let menu = accounts.iter().fold(menu.item(default_item), |menu, it| {
         let item = ui::account_item(it, set(Some(it.id.clone())));
         menu.item(item.checked(chosen == Some(&it.id)))
     });
@@ -385,7 +385,7 @@ fn choose_icon(id: InstanceId, cx: &mut App) {
     Store::global(cx).update(cx, |_, cx| {
         ui::choose(Wanted::File, cx, |store, mut paths, cx| {
             if let Some(path) = paths.pop() {
-                store.act(cx, move |forb| async move {
+                store.run_command(cx, move |forb| async move {
                     forb.set_icon(&id, Some(&path)).await
                 });
             }
@@ -418,7 +418,7 @@ fn folder_menu<'a>(
         let id = id.clone();
         move |store: &mut Store, cx: &mut Context<Store>| {
             let (id, group) = (id.clone(), group.clone());
-            store.act(cx, move |forb| async move {
+            store.run_command(cx, move |forb| async move {
                 forb.set_group(&id, group.as_deref()).await
             });
         }
@@ -439,7 +439,7 @@ fn folder_menu<'a>(
                 texts.create,
                 move |name, _, cx| {
                     let id = id.clone();
-                    ui::act(cx, move |forb| async move {
+                    ui::run_command(cx, move |forb| async move {
                         forb.set_group(&id, Some(&name)).await
                     });
                 },
@@ -460,7 +460,7 @@ fn ask_to_undo_pack(id: &InstanceId, window: &mut Window, cx: &mut App) {
         move |_, cx| {
             let id = id.clone();
             Store::global(cx).update(cx, |store, cx| {
-                store.act_on_files(
+                store.run_file_command(
                     cx,
                     move |forb| async move { forb.undo_pack_update(&id).await },
                 );
@@ -475,7 +475,7 @@ fn ask_to_undo_pack(id: &InstanceId, window: &mut Window, cx: &mut App) {
 pub(crate) fn use_options(id: &InstanceId, cx: &mut App) {
     let id = id.clone();
     let work = |forb: Forb| async move { forb.use_options_for_new(&id).await };
-    ui::act_and_say(texts(cx).options_saved, work, cx);
+    ui::run_command_and_say(texts(cx).options_saved, work, cx);
 }
 
 /// Asks for the name of a starter kit with the instance's mods.

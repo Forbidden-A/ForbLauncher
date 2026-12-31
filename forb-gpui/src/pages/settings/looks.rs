@@ -374,8 +374,8 @@ impl SettingsPage {
     /// The menu with the languages.
     fn languages(&self, cx: &App) -> Div {
         let chosen = self.store.read(cx).settings.appearance.language;
-        let usual = texts(cx).as_the_system;
-        let name = move |it: Option<Language>| it.map_or(usual, texts::name_of);
+        let default_name = texts(cx).as_the_system;
+        let name = move |it: Option<Language>| it.map_or(default_name, texts::name_of);
         let menu = widgets::dropdown("language", name(chosen), MENU, cx);
         let menu = menu.dropdown_menu(move |menu, _, _| {
             let languages = [None].into_iter().chain(Language::ALL.map(Some));
@@ -392,8 +392,8 @@ impl SettingsPage {
     /// The menu with the fonts.
     fn fonts(&self, cx: &App) -> Div {
         let chosen = self.store.read(cx).settings.appearance.font.clone();
-        let usual = texts(cx).as_the_system;
-        let name = chosen.clone().unwrap_or_else(|| usual.into());
+        let default_name = texts(cx).as_the_system;
+        let name = chosen.clone().unwrap_or_else(|| default_name.into());
         let menu = widgets::dropdown("font", name, MENU, cx).dropdown_menu(move |menu, _, cx| {
             let set = |font: Option<String>| {
                 move |_: &mut Window, cx: &mut App| {
@@ -404,7 +404,7 @@ impl SettingsPage {
             let fonts = cx.text_system().all_font_names().into_iter();
             // The system's own ones start with a dot.
             let fonts = fonts.filter(|it| !it.starts_with('.'));
-            let first = ui::item(usual, set(None)).checked(chosen.is_none());
+            let first = ui::item(default_name, set(None)).checked(chosen.is_none());
             fonts.fold(
                 menu.max_h(MENU_HEIGHT).scrollable(true).item(first),
                 |menu, font| {

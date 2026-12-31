@@ -21,7 +21,7 @@ use gpui_kit::{
 };
 
 use crate::{sections::Sections, texts::texts, theme::look, ui, widgets};
-pub(crate) use java::USUAL_MEMORY;
+pub(crate) use java::DEFAULT_MEMORY;
 use java::{ASSUMED_MEMORY, LEAST_MEMORY, MEMORY_STEP};
 use start::PlaceKind;
 
@@ -88,7 +88,7 @@ impl SettingsForm {
         cx: &mut Context<Self>,
     ) -> Self {
         let inherited = global.as_ref().and_then(|global| global.memory_mb);
-        let memory = settings.memory_mb.or(inherited).unwrap_or(USUAL_MEMORY);
+        let memory = settings.memory_mb.or(inherited).unwrap_or(DEFAULT_MEMORY);
         let memory = memory_slider(memory, cx);
         let arguments = settings
             .java_arguments

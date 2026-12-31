@@ -50,7 +50,7 @@ impl PackAbout {
             return Ok((about, Vec::new()));
         }
         let contents = PackContents::read(path)?;
-        let numbers: Vec<_> = contents.numbers.iter().map(|(id, _)| *id).collect();
+        let numbers: Vec<_> = contents.listed_files.iter().map(|it| it.id).collect();
         let about = Self {
             name: contents.name,
             version_id: Some(contents.version_id),
@@ -76,6 +76,13 @@ impl Forb {
     }
 }
 
+/// A file on CurseForge, and whether the pack switches it on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct ListedFile {
+    pub(super) id: u64,
+    pub(super) on: bool,
+}
+
 /// What a modpack's file says about it.
 #[derive(Debug)]
 pub(super) struct PackContents {
@@ -85,8 +92,8 @@ pub(super) struct PackContents {
     /// How much its makers recommend.
     pub(super) memory_mb: Option<u32>,
     pub(super) files: Vec<ContentFile>,
-    /// The numbers of files on CurseForge, and whether they're switched on.
-    pub(super) numbers: Vec<(u64, bool)>,
+    /// Files on CurseForge, which packs only list by their numbers.
+    pub(super) listed_files: Vec<ListedFile>,
     /// Folders in the pack that go over the `minecraft` folder, in this order.
     pub(super) overrides: Vec<String>,
 }

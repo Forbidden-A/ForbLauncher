@@ -303,7 +303,7 @@ impl FilesPage {
                     if !off.is_empty() {
                         let (id, off) = (id.clone(), off.clone());
                         Store::global(cx).update(cx, |store, cx| {
-                            store.act_on_files(cx, move |forb| async move {
+                            store.run_file_command(cx, move |forb| async move {
                                 forb.switch_files(&id, &off, true).await
                             });
                         });
@@ -358,7 +358,7 @@ impl FilesPage {
                 menu = menu.item(
                     ui::store_item(texts.lock_mod, move |store, cx| {
                         let (id, path) = (lock_id.clone(), lock_path.clone());
-                        store.act_on_files(cx, move |forb| async move {
+                        store.run_file_command(cx, move |forb| async move {
                             forb.lock_file(&id, &path, !locked).await
                         });
                     })
@@ -374,7 +374,7 @@ impl FilesPage {
                     let id = id.clone();
                     menu = menu.item(ui::store_item(texts.mod_settings, move |store, cx| {
                         let (id, mod_id) = (id.clone(), mod_id.clone());
-                        store.act_and(
+                        store.run_command_then(
                             cx,
                             move |forb| async move {
                                 let files = forb.mod_settings_files(&id, &mod_id).await?;

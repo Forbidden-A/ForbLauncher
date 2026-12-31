@@ -262,7 +262,7 @@ fn rename_folder(view: &WeakEntity<HomePage>, old: &str, window: &mut Window, cx
                 }
             });
             let from = from.clone();
-            ui::act(cx, move |forb| async move {
+            ui::run_command(cx, move |forb| async move {
                 forb.rename_group(&from, &name).await
             });
         },
@@ -320,7 +320,7 @@ fn deleted(store: &Store, cx: &App) -> Option<Div> {
         .small()
         .label(texts(cx).undo)
         .on_click(on_store(|store, cx| {
-            store.act(cx, |forb| async move { forb.undo_delete().await });
+            store.run_command(cx, |forb| async move { forb.undo_delete().await });
         }));
     let close = Button::new("hide-deleted")
         .ghost()
@@ -360,7 +360,7 @@ fn broken(index: usize, broken: &BrokenInstance, cx: &App) -> Div {
         .label(texts(cx).own_instance)
         .on_click(on_store(move |store, cx| {
             let broken = copied.clone();
-            store.act(cx, |forb| async move { forb.give_new_id(&broken).await });
+            store.run_command(cx, |forb| async move { forb.give_new_id(&broken).await });
         }));
     let text = div()
         .flex_1()

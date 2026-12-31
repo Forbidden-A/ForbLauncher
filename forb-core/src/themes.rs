@@ -194,14 +194,14 @@ const WATCH_DELAY: Duration = Duration::from_millis(100);
 
 /// Notices changes in the folder with the player's own themes until it's dropped.
 pub struct ThemeWatch {
-    names: UnboundedReceiver<String>,
+    name_receiver: UnboundedReceiver<String>,
     _watcher: RecommendedWatcher,
 }
 
 impl ThemeWatch {
     /// Starts watching `folder`, which has to exist.
     fn start(folder: &Path) -> notify::Result<Self> {
-        let (sender, names) = mpsc::unbounded();
+        let (name_sender, name_receiver) = mpsc::unbounded();
         let tell = move |event: notify::Result<Event>| {
             for path in event.into_iter().flat_map(|it| it.paths) {
                 let name = path
@@ -209,7 +209,7 @@ impl ThemeWatch {
                     .and_then(|it| it.to_str()?.strip_suffix(".kdl"));
                 // Hidden ones are from editors and other systems.
                 if let Some(name) = name.filter(|it| !it.starts_with('.')) {
-                    let _ = sender.unbounded_send(name.to_owned());
+                    let _ = name_sender.unbounded_send(name.to_owned());
                 }
             }
         };
@@ -218,7 +218,7 @@ impl ThemeWatch {
         let mut watcher = RecommendedWatcher::new(tell, config)?;
         watcher.watch(folder, RecursiveMode::NonRecursive)?;
         Ok(Self {
-            names,
+            name_receiver,
             _watcher: watcher,
         })
     }
@@ -226,12 +226,12 @@ impl ThemeWatch {
     /// Waits for the next change, and returns the names of the themes that were added,
     /// changed or removed.
     pub async fn changed(&mut self) -> BTreeSet<String> {
-        let Some(first) = self.names.next().await else {
+        let Some(first) = self.name_receiver.next().await else {
             return future::pending().await;
         };
         Timer::after(WATCH_DELAY).await;
         let mut names = BTreeSet::from([first]);
-        while let Some(Some(name)) = self.names.next().now_or_never() {
+        while let Some(Some(name)) = self.name_receiver.next().now_or_never() {
             names.insert(name);
         }
         names

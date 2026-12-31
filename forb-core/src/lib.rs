@@ -111,7 +111,7 @@ pub use settings::{
     Settings, SettingsProblem, StartIn, Theme, TypedNetwork, WhilePlaying, WindowSettings,
     WrongNetwork,
 };
-pub use sharing::{Preset, ShareConflict, SharedPart};
+pub use sharing::{ConflictingInstance, Preset, ShareConflict, SharedPart};
 pub use storage::{Storage, StoragePart};
 pub use system::{ComputerLoad, total_memory_mb};
 pub use task::{Task, TaskKind, TaskPart, TaskPartKind, TaskPhase, TasksSnapshot};

@@ -421,7 +421,7 @@ impl InstancePage {
     fn show_panel(&self, place: usize, panel: Panel, cx: &mut Context<Self>) {
         let (id, panels) = (self.id.clone(), self.panels(cx).with(place, panel));
         self.store.update(cx, |store, cx| {
-            store.act(
+            store.run_command(
                 cx,
                 move |forb| async move { forb.set_panels(&id, panels).await },
             );

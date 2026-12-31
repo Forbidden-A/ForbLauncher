@@ -29,7 +29,7 @@ const SHOW_FORB: usize = 0;
 struct ForbTray {
     lines: Vec<Line>,
     icon: MenuBarIcon,
-    clicked: UnboundedSender<usize>,
+    click_sender: UnboundedSender<usize>,
     is_there: Arc<AtomicBool>,
 }
 
@@ -64,7 +64,7 @@ impl Tray for ForbTray {
 
     /// Shows Forb after a click on the icon.
     fn activate(&mut self, _x: i32, _y: i32) {
-        let _ = self.clicked.unbounded_send(SHOW_FORB);
+        let _ = self.click_sender.unbounded_send(SHOW_FORB);
     }
 
     /// The lines of the menu.
@@ -76,7 +76,7 @@ impl Tray for ForbTray {
                 // A single one would mark a key.
                 label: name.replace('_', "__"),
                 activate: Box::new(move |this: &mut Self| {
-                    let _ = this.clicked.unbounded_send(index);
+                    let _ = this.click_sender.unbounded_send(index);
                 }),
                 ..StandardItem::default()
             }
@@ -95,7 +95,7 @@ impl Tray for ForbTray {
         info!("the tray is gone: {reason:?}");
         self.is_there.store(false, Ordering::Relaxed);
         // Nobody could open a hidden window anymore.
-        let _ = self.clicked.unbounded_send(SHOW_FORB);
+        let _ = self.click_sender.unbounded_send(SHOW_FORB);
         true
     }
 }
@@ -152,28 +152,28 @@ pub(crate) fn show() -> Option<UnboundedReceiver<usize>> {
         if shown.is_some() {
             return None;
         }
-        let (clicked, clicks) = unbounded();
-        let (changes, wanted) = unbounded();
+        let (click_sender, click_receiver) = unbounded();
+        let (change_sender, change_receiver) = unbounded();
         let is_there = Arc::new(AtomicBool::new(false));
         let tray = ForbTray {
             lines: Vec::new(),
             icon: MenuBarIcon::default(),
-            clicked,
+            click_sender,
             is_there: is_there.clone(),
         };
-        run_in_background("tray", move || block_on(keep(tray, wanted)));
+        run_in_background("tray", move || block_on(keep(tray, change_receiver)));
         *shown = Some(Shown {
             changes,
             is_there,
             icon: MenuBarIcon::default(),
             lines: Vec::new(),
         });
-        Some(clicks)
+        Some(click_receiver)
     })
 }
 
-/// Shows `tray` with the `wanted` changes until there can't be more.
-async fn keep(tray: ForbTray, mut wanted: UnboundedReceiver<Change>) {
+/// Shows `tray` with every change that arrives, until there can't be more.
+async fn keep(tray: ForbTray, mut change_receiver: UnboundedReceiver<Change>) {
     let is_there = tray.is_there.clone();
     let handle = match tray.spawn().await {
         Ok(handle) => handle,
@@ -183,7 +183,7 @@ async fn keep(tray: ForbTray, mut wanted: UnboundedReceiver<Change>) {
         }
     };
     is_there.store(true, Ordering::Relaxed);
-    while let Some(change) = wanted.next().await {
+    while let Some(change) = change_receiver.next().await {
         let changed = handle.update(|tray| match change {
             Change::Icon(icon) => tray.icon = icon,
             Change::Lines(lines) => tray.lines = lines,

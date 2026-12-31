@@ -5,7 +5,7 @@ use std::{fs, path::Path};
 use serde::{Deserialize, Serialize};
 use tracing::info;
 
-use super::USUAL_MEMORY;
+use super::DEFAULT_MEMORY;
 use crate::{
     Forb, ForbResult, InstanceId,
     content::LEVEL,
@@ -33,7 +33,7 @@ pub struct ServerStart {
 
 impl ServerStart {
     /// Where games look for a server.
-    pub const USUAL_PORT: u16 = 25565;
+    pub const DEFAULT_PORT: u16 = 25565;
 }
 
 /// What a server started with the last time, or would without any changes.
@@ -42,7 +42,7 @@ pub struct ServerSetup {
     pub port: u16,
     pub memory_mb: Option<u32>,
     /// What it has without `memory_mb`.
-    pub usual_memory_mb: u32,
+    pub default_memory_mb: u32,
     pub has_world: bool,
 }
 
@@ -105,7 +105,7 @@ fn apply(folder: &GameFolder, start: &ServerStart) -> ForbResult<()> {
     let text = read_properties(folder)?;
     let port = start.port.to_string();
     // Without the line, it's the usual one already.
-    if start.port != ServerStart::USUAL_PORT || property(&text, PORT).is_some() {
+    if start.port != ServerStart::DEFAULT_PORT || property(&text, PORT).is_some() {
         let new = with_property(&text, PORT, &port);
         if new != text {
             replace(&folder.minecraft().join(PROPERTIES), new.as_bytes())?;
@@ -147,13 +147,13 @@ impl Forb {
     /// How the instance's server starts without any changes.
     pub async fn server_setup(&self, id: &InstanceId) -> ForbResult<ServerSetup> {
         let folder = self.server_folder(id).await?;
-        let usual = self.merged_settings(id).await?.memory_mb;
+        let memory_of_games = self.merged_settings(id).await?.memory_mb;
         blocking::unblock(move || {
             let port = property(&read_properties(&folder)?, PORT).and_then(|it| it.parse().ok());
             Ok(ServerSetup {
-                port: port.unwrap_or(ServerStart::USUAL_PORT),
+                port: port.unwrap_or(ServerStart::DEFAULT_PORT),
                 memory_mb: memory(&folder)?,
-                usual_memory_mb: usual.unwrap_or(USUAL_MEMORY),
+                default_memory_mb: memory_of_games.unwrap_or(DEFAULT_MEMORY),
                 has_world: has_world(&folder)?,
             })
         })
@@ -214,7 +214,7 @@ mod test_setup {
         let mine = add(&forb, "Mine", |_| Ok(()));
         let setup = || block_on(forb.server_setup(&mine.id)).unwrap();
         let first = setup();
-        assert_eq!(first.port, ServerStart::USUAL_PORT);
+        assert_eq!(first.port, ServerStart::DEFAULT_PORT);
         assert_eq!(first.memory_mb, None);
         assert!(!first.has_world);
 

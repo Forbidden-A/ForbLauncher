@@ -74,7 +74,7 @@ pub enum LauncherSwitch {
 
 impl LauncherSwitch {
     /// What counts without a choice.
-    fn is_usually_on(self) -> bool {
+    fn is_on_by_default(self) -> bool {
         self != Self::MenuBar
     }
 }
@@ -90,7 +90,7 @@ impl LauncherSettings {
             LauncherSwitch::WorldBackups => self.back_up_worlds,
             LauncherSwitch::ForbUpdates => self.look_for_updates,
         };
-        choice.unwrap_or(switch.is_usually_on())
+        choice.unwrap_or(switch.is_on_by_default())
     }
 
     /// Only a choice that changes something is kept.
@@ -103,7 +103,7 @@ impl LauncherSettings {
             LauncherSwitch::WorldBackups => &mut self.back_up_worlds,
             LauncherSwitch::ForbUpdates => &mut self.look_for_updates,
         };
-        *choice = (on != switch.is_usually_on()).then_some(on);
+        *choice = (on != switch.is_on_by_default()).then_some(on);
     }
 
     /// Reads the section `launcher`.

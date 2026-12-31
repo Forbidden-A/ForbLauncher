@@ -236,11 +236,11 @@ pub(crate) fn open<E>(page: Page) -> impl Fn(&E, &mut Window, &mut App) + 'stati
 }
 
 /// Runs `work` with core, or shows what went wrong.
-pub(crate) fn act<F>(cx: &mut App, work: impl FnOnce(Forb) -> F)
+pub(crate) fn run_command<F>(cx: &mut App, work: impl FnOnce(Forb) -> F)
 where
     F: Future<Output = ForbResult<()>> + Send + 'static,
 {
-    Store::global(cx).update(cx, |store, cx| store.act(cx, work));
+    Store::global(cx).update(cx, |store, cx| store.run_command(cx, work));
 }
 
 /// Reads what's in the instance `id`, then runs `done` with it.
@@ -345,7 +345,7 @@ pub(crate) fn copy_text(text: impl Into<String>, cx: &mut App) {
 }
 
 /// Runs `work` with core, then shows `text`, or what went wrong.
-pub(crate) fn act_and_say<T: Send + 'static, F>(
+pub(crate) fn run_command_and_say<T: Send + 'static, F>(
     text: &'static str,
     work: impl FnOnce(Forb) -> F,
     cx: &mut App,
@@ -353,7 +353,7 @@ pub(crate) fn act_and_say<T: Send + 'static, F>(
     F: Future<Output = ForbResult<T>> + Send + 'static,
 {
     Store::global(cx).update(cx, |store, cx| {
-        store.act_and(cx, work, move |store, _, cx| {
+        store.run_command_then(cx, work, move |store, _, cx| {
             store.files_changed(cx);
             say(text, cx);
         });
@@ -385,7 +385,7 @@ pub(crate) fn save_kit<T: Send + 'static, F>(
                 texts(cx).replace_kit_details,
                 texts(cx).replace,
                 true,
-                move |_, cx| act_and_say(texts(cx).kit_saved, |forb| work(forb, true), cx),
+                move |_, cx| run_command_and_say(texts(cx).kit_saved, |forb| work(forb, true), cx),
                 window,
                 cx,
             ),

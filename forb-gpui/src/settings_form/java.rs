@@ -26,7 +26,7 @@ pub(super) const MEMORY_STEP: f32 = 512.;
 pub(super) const LEAST_MEMORY: f32 = 1024.;
 
 /// Without a choice, the slider starts here.
-pub(crate) const USUAL_MEMORY: u32 = 4096;
+pub(crate) const DEFAULT_MEMORY: u32 = 4096;
 
 /// If the OS doesn't say how much there is.
 pub(super) const ASSUMED_MEMORY: u64 = 16 * 1024;

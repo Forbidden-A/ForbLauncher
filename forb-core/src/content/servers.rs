@@ -23,7 +23,7 @@ use super::{
 use crate::{Forb, ForbError, ForbResult, InstanceId, if_there::IfThere};
 
 /// Where servers are if their address doesn't say it.
-pub(crate) const USUAL_PORT: u16 = 25565;
+pub(crate) const DEFAULT_PORT: u16 = 25565;
 const TIMEOUT: Duration = Duration::from_secs(5);
 /// How long everything together can take.
 const LONGEST: Duration = Duration::from_secs(12);
@@ -250,8 +250,8 @@ fn ask(address: &str) -> io::Result<ServerStatus> {
     let (host, port) = match port {
         Some(port) => (host, port),
         // A name can lead to another one, like the game follows it.
-        None if is_name => service(&host).unwrap_or((host, USUAL_PORT)),
-        None => (host, USUAL_PORT),
+        None if is_name => service(&host).unwrap_or((host, DEFAULT_PORT)),
+        None => (host, DEFAULT_PORT),
     };
     let mut stream = connect(&host, port)?;
 

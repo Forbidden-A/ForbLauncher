@@ -23,7 +23,7 @@ use crate::{ForbError, ForbResult, InstanceId, game::GameFolder};
 
 const PROGRAM: &str = "bwrap";
 /// Where it is for someone without a usual `PATH`.
-const USUAL_PLACES: [&str; 3] = ["/usr/bin", "/usr/local/bin", "/run/current-system/sw/bin"];
+const DEFAULT_PLACES: [&str; 3] = ["/usr/bin", "/usr/local/bin", "/run/current-system/sw/bin"];
 
 /// What every game gets of the system, as far as it's there.
 const SYSTEM: [&str; 13] = [
@@ -190,7 +190,7 @@ impl Confinement {
 /// The program, blocking.
 fn find() -> Option<PathBuf> {
     let path = env::var_os("PATH").unwrap_or_default();
-    let folders = env::split_paths(&path).chain(USUAL_PLACES.map(PathBuf::from));
+    let folders = env::split_paths(&path).chain(DEFAULT_PLACES.map(PathBuf::from));
     let mut places = folders.map(|it| it.join(PROGRAM));
     places.find(|it| it.is_absolute() && it.is_file())
 }
@@ -286,7 +286,7 @@ impl View {
 
         let path = env::var_os("PATH").unwrap_or_default();
         let folders: Vec<_> = env::split_paths(&path)
-            .chain(USUAL_PLACES.map(PathBuf::from))
+            .chain(DEFAULT_PLACES.map(PathBuf::from))
             .filter_map(|it| fs::canonicalize(it).ok())
             .filter(|it| it.starts_with("/usr"))
             .collect();

@@ -208,7 +208,7 @@ impl Store {
         ui::run(cx, command, move |this, result, cx| {
             this.files_changed(cx);
             this.reload_installed(&id, cx);
-            this.finished(&name, texts::texts(cx).now_installed, &result, cx);
+            this.notify_if_ok(&name, texts::texts(cx).now_installed, &result, cx);
             this.show_problem(result.err());
         })
         .detach();
@@ -223,7 +223,7 @@ impl Store {
     /// Gives an instance another name.
     pub(crate) fn rename(&mut self, id: &InstanceId, name: String, cx: &mut Context<Self>) {
         let id = id.clone();
-        self.act(cx, move |forb| async move {
+        self.run_command(cx, move |forb| async move {
             forb.rename_instance(&id, &name).await
         });
     }
@@ -237,7 +237,7 @@ impl Store {
         cx: &mut Context<Self>,
     ) {
         let id = id.clone();
-        self.act_and(
+        self.run_command_then(
             cx,
             move |forb| async move { forb.duplicate_instance(&id, &name, parts).await },
             |this, copy, cx| this.open(Page::Instance(copy.id), cx),
@@ -248,7 +248,7 @@ impl Store {
     pub(crate) fn delete(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
         let id = id.clone();
         self.hidden_deleted = None;
-        self.act(
+        self.run_command(
             cx,
             move |forb| async move { forb.delete_instance(&id).await },
         );
@@ -297,9 +297,9 @@ impl Store {
     /// Lets the instance use `path` from the next start on.
     pub(crate) fn allow_blocked(&mut self, id: &InstanceId, path: PathBuf, cx: &mut Context<Self>) {
         // Otherwise it would undo this a moment later.
-        let waiting_save = self.take_save(&SettingsOf::Instance(id.clone()));
+        let waiting_save = self.take_waiting_save(&SettingsOf::Instance(id.clone()));
         let id = id.clone();
-        self.act(cx, move |forb| async move {
+        self.run_command(cx, move |forb| async move {
             if let Some(save) = waiting_save {
                 save.await?;
             }
@@ -315,7 +315,7 @@ impl Store {
         cx: &mut Context<Self>,
     ) {
         let id = id.clone();
-        self.act(cx, move |forb| async move {
+        self.run_command(cx, move |forb| async move {
             forb.dismiss_blocked(&id, &path).await
         });
     }

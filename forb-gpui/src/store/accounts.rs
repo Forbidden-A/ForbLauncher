@@ -119,7 +119,7 @@ impl Store {
     }
 
     /// Shows the new skin of an account, which Mojang tells everyone a bit later.
-    pub(crate) fn has_new_skin(
+    pub(crate) fn show_new_skin(
         &mut self,
         account: &AccountId,
         skin: &Skin,
@@ -180,7 +180,7 @@ impl Store {
     /// Makes an account the default one.
     pub(crate) fn select_account(&mut self, id: &AccountId, cx: &mut Context<Self>) {
         let id = id.clone();
-        self.act(
+        self.run_command(
             cx,
             move |forb| async move { forb.select_account(&id).await },
         );
@@ -189,6 +189,6 @@ impl Store {
     /// Signs out of an account.
     pub(crate) fn sign_out(&mut self, id: &AccountId, cx: &mut Context<Self>) {
         let id = id.clone();
-        self.act(cx, move |forb| async move { forb.sign_out(&id).await });
+        self.run_command(cx, move |forb| async move { forb.sign_out(&id).await });
     }
 }

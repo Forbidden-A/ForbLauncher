@@ -45,7 +45,7 @@ pub(crate) use folder::{
 pub use left::LeftGame;
 pub use link::GameLink;
 pub use log::{GameLogEntry, GameLogLevel, GameLogSource};
-pub(crate) use old::NamedAssets;
+pub(crate) use old::{NamedAssets, NativesJar};
 pub(crate) use redactor::Redactor;
 pub use session::{Sample, Session, Spike, SpikeCause};
 
@@ -234,7 +234,7 @@ pub(crate) struct Games {
 #[derive(Debug)]
 struct RunningGame {
     game: Game,
-    quit: Option<oneshot::Sender<()>>,
+    quit_sender: Option<oneshot::Sender<()>>,
     log: VecDeque<GameLogEntry>,
     next_entry: u64,
     watched: Watched,
@@ -605,7 +605,9 @@ impl Forb {
         self.update_games(|games| {
             let running = games.iter_mut().find(|running| running.game.id == id);
             if let Some(running) = running
-                && let Some(quit) = running.quit.take_if(|_| running.game.started_at.is_some())
+                && let Some(quit) = running
+                    .quit_sender
+                    .take_if(|_| running.game.started_at.is_some())
             {
                 running.game.quitting = quit.send(()).is_ok();
             }
@@ -621,7 +623,7 @@ impl Forb {
         beside: Option<AccountId>,
     ) -> (GameHandle, oneshot::Receiver<()>) {
         let id = self.inner.games.next_id.fetch_add(1, Ordering::Relaxed);
-        let (quit, quit_asked) = oneshot::channel();
+        let (quit_sender, quit_receiver) = oneshot::channel();
         self.update_games(|games| {
             games.push(RunningGame {
                 game: Game {
@@ -633,7 +635,7 @@ impl Forb {
                     ready_at: None,
                     quitting: false,
                 },
-                quit: Some(quit),
+                quit_sender: Some(quit_sender),
                 log: VecDeque::new(),
                 next_entry: 0,
                 watched: Watched::new(),
@@ -646,7 +648,7 @@ impl Forb {
             sandboxed_in: None,
             noted_in: None,
         };
-        (handle, quit_asked)
+        (handle, quit_receiver)
     }
 
     fn update_games<T>(&self, change: impl FnOnce(&mut Vec<RunningGame>) -> T) -> T {

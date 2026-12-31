@@ -64,8 +64,10 @@ fn finished(path: &Path) -> Option<FileKind> {
 pub fn downloads_folder() -> ForbResult<PathBuf> {
     let dirs = UserDirs::new().ok_or(ForbError::NoHomeDir)?;
     // Some Linux systems don't say where it is.
-    let usual = || dirs.home_dir().join("Downloads");
-    Ok(dirs.download_dir().map_or_else(usual, Path::to_path_buf))
+    let default_folder = || dirs.home_dir().join("Downloads");
+    Ok(dirs
+        .download_dir()
+        .map_or_else(default_folder, Path::to_path_buf))
 }
 
 impl Forb {

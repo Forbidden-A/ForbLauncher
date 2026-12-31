@@ -29,8 +29,8 @@ pub use problem_search::{BadMod, ProblemSearch};
 pub use problems::ModProblem;
 pub(crate) use screenshots::list as screenshots_in;
 pub use screenshots::{ScreenshotSort, arrange_screenshots};
+pub(crate) use servers::{DEFAULT_PORT, host_and_port};
 pub use servers::{Server, ServerStatus};
-pub(crate) use servers::{USUAL_PORT, host_and_port};
 pub use suspect::NamedMod;
 pub(crate) use suspect::{Suspects, mod_naming};
 pub use worlds::{GameMode, World, WorldBackup};
@@ -248,7 +248,7 @@ fn mods(
 
     let mut mods = Vec::new();
     for (index, ((jar, info), problems)) in read.into_iter().zip(problems).enumerate() {
-        let (needs, needed_by) = mem::take(&mut links[index]);
+        let problems::ModLinks { needs, needed_by } = mem::take(&mut links[index]);
         let metadata = fs::metadata(&jar.path)?;
         let path = jar.key();
         let pack = known.added_packs.iter().find(|it| it.files.contains(&path));

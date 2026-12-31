@@ -40,7 +40,7 @@ use crate::{
 pub use setup::{ServerSetup, ServerStart};
 
 /// How much memory a server has if nobody chose any.
-const USUAL_MEMORY: u32 = 4096;
+const DEFAULT_MEMORY: u32 = 4096;
 /// Older lines are forgotten.
 const MAX_LINES: usize = 5_000;
 const FABRIC: &str = "https://meta.fabricmc.net/v2/versions";
@@ -65,7 +65,7 @@ struct ServerState {
     lines: VecDeque<String>,
     /// The number of the first line in `lines`.
     first: u64,
-    orders: mpsc::UnboundedSender<Order>,
+    order_sender: mpsc::UnboundedSender<Order>,
 }
 
 /// What the player wants from a running server.
@@ -123,15 +123,17 @@ impl ServerHandle {
         });
     }
 
-    /// Passes `orders` on and reads what `child` prints, until it ends, or returns `None` if
+    /// Passes what arrives in `order_receiver` on and reads what `child` prints, until it ends, or returns `None` if
     /// the player ended it.
     async fn watch(
         &self,
         child: Child,
-        mut orders: mpsc::UnboundedReceiver<Order>,
+        mut order_receiver: mpsc::UnboundedReceiver<Order>,
     ) -> io::Result<Option<ExitStatus>> {
         let mut process = Process(child);
-        let is_over = self.watch_process(&mut process.0, &mut orders).await?;
+        let is_over = self
+            .watch_process(&mut process.0, &mut order_receiver)
+            .await?;
         if is_over.is_none() {
             // Until then, its port and world are in use.
             sandbox::end(process.0.id());
@@ -145,7 +147,7 @@ impl ServerHandle {
     async fn watch_process(
         &self,
         child: &mut Child,
-        orders: &mut mpsc::UnboundedReceiver<Order>,
+        order_receiver: &mut mpsc::UnboundedReceiver<Order>,
     ) -> io::Result<Option<ExitStatus>> {
         let mut input = child.stdin.take();
         let output = join(
@@ -153,7 +155,7 @@ impl ServerHandle {
             self.read(child.stderr.take()),
         );
         let tell = async {
-            while let Some(Order::Tell(command)) = orders.next().await {
+            while let Some(Order::Tell(command)) = order_receiver.next().await {
                 self.push(format!("> {command}"));
                 if let Some(input) = &mut input {
                     let line = format!("{command}\n");
@@ -276,7 +278,7 @@ impl Forb {
             if let Some(state) = servers.find(|it| it.server.instance_id == *id) {
                 state.server.stopping |= command == STOP;
                 // Closed if it just ended.
-                let _ = state.orders.unbounded_send(Order::Tell(command));
+                let _ = state.order_sender.unbounded_send(Order::Tell(command));
             }
         });
     }
@@ -285,7 +287,7 @@ impl Forb {
     pub fn end_server(&self, id: &InstanceId) {
         let servers = lock(&self.inner.servers.0);
         if let Some(state) = servers.iter().find(|it| it.server.instance_id == *id) {
-            let _ = state.orders.unbounded_send(Order::End);
+            let _ = state.order_sender.unbounded_send(Order::End);
         }
     }
 
@@ -319,7 +321,7 @@ impl Forb {
             move || folder.lock()
         })
         .await?;
-        let (orders, wanted) = mpsc::unbounded();
+        let (order_sender, order_receiver) = mpsc::unbounded();
         self.update_servers(|servers| {
             servers.push(ServerState {
                 server: RunningServer {
@@ -329,7 +331,7 @@ impl Forb {
                 },
                 lines: VecDeque::new(),
                 first: 0,
-                orders,
+                order_sender,
             });
         });
         let handle = ServerHandle {
@@ -362,7 +364,7 @@ impl Forb {
         let sandbox = self
             .sandbox(id, &folder, &settings, &java, Vec::new())
             .await?;
-        let memory = own_memory.or(settings.memory_mb).unwrap_or(USUAL_MEMORY);
+        let memory = own_memory.or(settings.memory_mb).unwrap_or(DEFAULT_MEMORY);
         let child = sandbox::command(sandbox.as_ref(), &java, &settings.environment)?
             .arg(format!("-Xmx{memory}M"))
             .args(start)
@@ -376,7 +378,7 @@ impl Forb {
         info!("started a server for '{}'", instance.name);
         handle.update(|state| state.server.started = true);
 
-        let status = handle.watch(child, wanted).await?;
+        let status = handle.watch(child, order_receiver).await?;
         drop(lock);
         let Some(status) = status else {
             info!("the player ended the server of '{}'", instance.name);

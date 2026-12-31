@@ -44,7 +44,7 @@ pub(crate) use imports::{Import, import_key};
 pub(crate) use installs::{Install, InstallKey};
 pub(crate) use instances::{Creating, NewDetails};
 pub(crate) use itself::ForbUpdateState;
-pub(crate) use tabs::{NewFrom, Page};
+pub(crate) use tabs::{Neighbor, NewFrom, Page};
 pub(crate) use updates::ModUpdates;
 pub(crate) use windows::Place;
 
@@ -326,15 +326,15 @@ impl Store {
     }
 
     /// Runs `work` with core in the background, or shows what went wrong.
-    pub(crate) fn act<F>(&mut self, cx: &mut Context<Self>, work: impl FnOnce(Forb) -> F)
+    pub(crate) fn run_command<F>(&mut self, cx: &mut Context<Self>, work: impl FnOnce(Forb) -> F)
     where
         F: Future<Output = ForbResult<()>> + Send + 'static,
     {
-        self.act_and(cx, work, |_, (), _| {});
+        self.run_command_then(cx, work, |_, (), _| {});
     }
 
-    /// Like `act`, then does `done` with the result.
-    pub(crate) fn act_and<T: Send + 'static, F>(
+    /// Like `run_command`, then does `done` with the result.
+    pub(crate) fn run_command_then<T: Send + 'static, F>(
         &mut self,
         cx: &mut Context<Self>,
         work: impl FnOnce(Forb) -> F,
@@ -346,8 +346,8 @@ impl Store {
         Self::run_or_show(cx, work(self.forb.clone()), done);
     }
 
-    /// Like `act`, for something that changes the files of an instance.
-    pub(crate) fn act_on_files<T: Send + 'static, F>(
+    /// Like `run_command`, for something that changes the files of an instance.
+    pub(crate) fn run_file_command<T: Send + 'static, F>(
         &mut self,
         cx: &mut Context<Self>,
         work: impl FnOnce(Forb) -> F,
@@ -389,7 +389,7 @@ impl Store {
     }
 
     /// Redraws the windows of instances if a game made new screenshots.
-    pub(crate) fn files_seen(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn look_for_screenshots(&mut self, cx: &mut Context<Self>) {
         self.draw_windows(cx);
     }
 
@@ -398,7 +398,7 @@ impl Store {
     where
         F: Future<Output = ForbResult<String>> + Send + 'static,
     {
-        self.act_and(cx, work, |_, address, cx| {
+        self.run_command_then(cx, work, |_, address, cx| {
             cx.open_url(&address);
             cx.write_to_clipboard(ClipboardItem::new_string(address));
             ui::say(texts(cx).link_copied, cx);

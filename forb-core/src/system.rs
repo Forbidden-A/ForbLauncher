@@ -13,7 +13,7 @@ use crate::{Forb, ForbResult, Sample, lock::lock};
 const MB: u64 = 1024 * 1024;
 /// What a game uses if nobody says how much it may.
 #[cfg(not(target_os = "macos"))]
-const USUAL_MEMORY_MB: u32 = 4096;
+const DEFAULT_MEMORY_MB: u32 = 4096;
 
 impl Forb {
     /// How many bytes are free where Forb keeps its files, or `None` if the OS doesn't say.
@@ -152,7 +152,7 @@ pub(crate) fn is_memory_low(_wanted_mb: Option<u32>) -> bool {
 pub(crate) fn is_memory_low(wanted_mb: Option<u32>) -> bool {
     let free_kb = free_memory_kb();
     // Java rarely uses all that it may.
-    let wanted_kb = u64::from(wanted_mb.unwrap_or(USUAL_MEMORY_MB)) * 1024 * 7 / 10;
+    let wanted_kb = u64::from(wanted_mb.unwrap_or(DEFAULT_MEMORY_MB)) * 1024 * 7 / 10;
     free_kb.is_some_and(|free| free < wanted_kb)
 }
 

@@ -239,7 +239,7 @@ impl InstancePage {
                         let (removed, path) = (id.clone(), path.clone());
                         Store::global(cx).update(cx, |store, cx| {
                             store.forget_end(&id);
-                            store.act_on_files(cx, move |forb| async move {
+                            store.run_file_command(cx, move |forb| async move {
                                 forb.remove_file(&removed, &path).await
                             });
                         });

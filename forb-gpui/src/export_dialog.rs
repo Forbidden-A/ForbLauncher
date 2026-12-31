@@ -105,7 +105,7 @@ impl ExportDialog {
                 window.close_dialog(cx);
                 Store::global(cx).update(cx, |store, cx| {
                     let written = to.clone();
-                    store.act_and(
+                    store.run_command_then(
                         cx,
                         move |forb| async move { forb.export(&id, &export, &to).await },
                         move |_, (), cx| {

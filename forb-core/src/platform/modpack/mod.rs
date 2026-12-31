@@ -189,25 +189,25 @@ impl Forb {
         &self,
         mut contents: PackContents,
     ) -> ForbResult<PackContents> {
-        let numbers = mem::take(&mut contents.numbers);
-        if numbers.is_empty() {
+        let listed_files = mem::take(&mut contents.listed_files);
+        if listed_files.is_empty() {
             return Ok(contents);
         }
-        let on: HashMap<_, _> = numbers
+        let is_on: HashMap<_, _> = listed_files
             .iter()
-            .map(|(id, on)| (id.to_string(), on))
+            .map(|it| (it.id.to_string(), it.on))
             .collect();
-        let ids: Vec<_> = numbers.iter().map(|(id, _)| *id).collect();
+        let ids: Vec<_> = listed_files.iter().map(|it| it.id).collect();
         let found = self.curseforge_files(&ids).await?;
-        if found.len() < on.len() {
-            let missing = counted(on.len() - found.len(), "file");
+        if found.len() < is_on.len() {
+            let missing = counted(is_on.len() - found.len(), "file");
             let reason = format!("{missing} missing on CurseForge");
             return Err(ForbError::BrokenPack(reason));
         }
         contents
             .files
             .extend(found.into_iter().map(|it| ContentFile {
-                off: on.get(&it.version.id) == Some(&&false),
+                off: is_on.get(&it.version.id) == Some(&false),
                 ..it.file
             }));
         Ok(contents)

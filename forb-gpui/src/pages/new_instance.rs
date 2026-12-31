@@ -28,7 +28,7 @@ use crate::{
     full_text::full_text,
     names::Names,
     pictures,
-    settings_form::{USUAL_MEMORY, memory_slider},
+    settings_form::{DEFAULT_MEMORY, memory_slider},
     store::{Creating, NewDetails, NewFrom, Page, Store},
     texts::texts,
     theme::{RADIUS, at_least, look, text_size},
@@ -106,7 +106,7 @@ impl NewInstancePage {
 
         let link = ui::line("", "https://modrinth.com/modpack/…", window, cx);
         let everywhere = store.read(cx).settings.game.memory_mb;
-        let memory = memory_slider(everywhere.unwrap_or(USUAL_MEMORY), cx);
+        let memory = memory_slider(everywhere.unwrap_or(DEFAULT_MEMORY), cx);
         let subscriptions = [
             cx.subscribe(&memory, |this, _, event, cx| {
                 if let SliderEvent::Change(value) = event {
@@ -268,7 +268,7 @@ impl NewInstancePage {
 
     /// Shows the name that an empty name stands for.
     fn suggest_name(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let name = self.version.as_deref().map(Instance::usual_name);
+        let name = self.version.as_deref().map(Instance::default_name);
         self.name.update(cx, |state, cx| {
             state.set_placeholder(name.unwrap_or_default(), window, cx);
         });
@@ -301,7 +301,7 @@ impl NewInstancePage {
             .cloned();
         let name = self.name.read(cx).value();
         let name = match name.trim() {
-            "" => Instance::usual_name(&version),
+            "" => Instance::default_name(&version),
             name => name.to_owned(),
         };
         self.store.update(cx, |store, cx| {
@@ -602,7 +602,7 @@ impl NewInstancePage {
             return creating.name.clone();
         }
         ui::typed(&self.name, cx)
-            .or_else(|| self.version.as_deref().map(Instance::usual_name))
+            .or_else(|| self.version.as_deref().map(Instance::default_name))
             .unwrap_or_default()
     }
 

@@ -81,7 +81,7 @@ pub(super) fn read(text: &str) -> ForbResult<PackContents> {
         version_id: version_id.ok_or_else(|| broken("it has no version of Minecraft"))?,
         loader,
         memory_mb: None,
-        numbers: Vec::new(),
+        listed_files: Vec::new(),
         files: files.collect::<ForbResult<_>>()?,
         overrides: vec!["overrides".into(), "client-overrides".into()],
     })

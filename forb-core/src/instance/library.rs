@@ -39,7 +39,7 @@ impl LibrarySort {
 
 impl Instance {
     /// Its name if the player doesn't choose one.
-    pub fn usual_name(version_id: &str) -> String {
+    pub fn default_name(version_id: &str) -> String {
         format!("Minecraft {version_id}")
     }
 

@@ -644,7 +644,7 @@ impl ScreenshotsPage {
                     let _ = view.update(cx, |this: &mut Self, cx| {
                         let paths = this.chosen.drain().collect();
                         this.store.update(cx, |store, cx| {
-                            store.act_on_files(cx, move |forb| async move {
+                            store.run_file_command(cx, move |forb| async move {
                                 forb.delete_screenshots(paths).await
                             });
                         });
@@ -672,7 +672,7 @@ fn name_of(screenshot: &Path) -> String {
 fn show_in_window(id: &InstanceId, path: &Path, cx: &mut App) {
     let id = id.clone();
     let scenery = Scenery::Screenshot(name_of(path));
-    ui::act(cx, move |forb| async move {
+    ui::run_command(cx, move |forb| async move {
         forb.set_scenery(&id, &scenery).await
     });
 }
@@ -717,7 +717,7 @@ fn screenshot_menu(
                 move |name, _, cx| {
                     let path = path.clone();
                     Store::global(cx).update(cx, |store, cx| {
-                        store.act_on_files(cx, move |forb| async move {
+                        store.run_file_command(cx, move |forb| async move {
                             forb.rename_screenshot(&path, &name).await
                         });
                     });
@@ -756,7 +756,7 @@ fn screenshot_menu(
                 let work = move |_: &mut Window, cx: &mut App| {
                     let paths = vec![deleted.clone()];
                     Store::global(cx).update(cx, |store, cx| {
-                        store.act_on_files(cx, move |forb| async move {
+                        store.run_file_command(cx, move |forb| async move {
                             forb.delete_screenshots(paths).await
                         });
                     });

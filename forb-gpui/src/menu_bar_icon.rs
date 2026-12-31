@@ -6,7 +6,7 @@ use std::io;
 pub(crate) use forb_blackmagic::menu::Line;
 use image::RgbaImage;
 
-const USUAL: &[u8] = include_bytes!("../assets/menu-bar/usual.png");
+const IDLE: &[u8] = include_bytes!("../assets/menu-bar/usual.png");
 /// The same window with a dot next to it.
 const PLAYING: &[u8] = include_bytes!("../assets/menu-bar/playing.png");
 /// How many pixels a point has in the pictures.
@@ -46,7 +46,7 @@ impl MenuBarIcon {
 
     /// The picture with its rows as full as the progress.
     pub(crate) fn picture(self) -> Option<RgbaImage> {
-        let picture = if self.is_playing { PLAYING } else { USUAL };
+        let picture = if self.is_playing { PLAYING } else { IDLE };
         let mut picture = image::load_from_memory(picture).ok()?.into_rgba8();
         if let Some(rows) = self.full_rows {
             dim(&mut picture, ROWS.saturating_sub(rows));

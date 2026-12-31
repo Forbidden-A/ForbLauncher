@@ -150,7 +150,7 @@ impl Store {
 
     /// Makes the theme in a file one of the player's own, and shows it with its background.
     pub(crate) fn import_theme(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        self.act_and(
+        self.run_command_then(
             cx,
             move |forb| async move { forb.import_theme(&path).await },
             |this, imported, cx| {
@@ -181,7 +181,7 @@ impl Store {
             };
             let _ = this.update(cx, |this, cx| {
                 let written = destination.clone();
-                this.act_and(
+                this.run_command_then(
                         cx,
                         move |forb| async move {
                             forb.export_theme(&name, background, &destination).await
@@ -215,7 +215,7 @@ impl Store {
         change: impl FnOnce(&mut Vec<PathBuf>),
     ) {
         self.change_settings(cx, |it| change(&mut it.launcher.instance_folders));
-        if let Some(save) = self.take_save(&SettingsOf::Everything) {
+        if let Some(save) = self.take_waiting_save(&SettingsOf::Everything) {
             Self::run_or_show(cx, save, |this, (), cx| {
                 this.draw_windows(cx);
                 // The window can have read the old ones when the file dialog closed.
@@ -255,14 +255,14 @@ impl Store {
 
     /// Saves the settings that are waiting, if there are any.
     fn save_now(&mut self, scope: &SettingsOf, cx: &mut Context<Self>) {
-        if let Some(save) = self.take_save(scope) {
+        if let Some(save) = self.take_waiting_save(scope) {
             // The background is one of the settings.
             Self::run_or_show(cx, save, |this, (), cx| this.draw_windows(cx));
         }
     }
 
     /// Takes the save that's waiting, for the caller to run right away.
-    pub(super) fn take_save(
+    pub(super) fn take_waiting_save(
         &mut self,
         scope: &SettingsOf,
     ) -> Option<impl Future<Output = ForbResult<()>> + Send + use<>> {

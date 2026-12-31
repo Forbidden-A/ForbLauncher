@@ -207,7 +207,7 @@ impl Texts {
         let versions = &conflicts.first()?.instances;
         let versions = versions
             .iter()
-            .map(|(name, version)| format!("{name} ({version})"));
+            .map(|it| format!("{} ({})", it.name, it.version_id));
         let versions: Vec<_> = versions.collect();
         let parts: Vec<_> = conflicts
             .iter()

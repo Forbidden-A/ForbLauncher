@@ -38,7 +38,7 @@ impl FilesPage {
             let listed = id.clone();
             let list = ui::store_item(texts.copy_mod_list, move |store, cx| {
                 let id = listed.clone();
-                store.act_and(
+                store.run_command_then(
                     cx,
                     move |forb| async move { forb.mod_list(&id).await },
                     |_, list: String, cx| ui::copy_text(list, cx),
@@ -81,7 +81,7 @@ fn pack_menu(menu: PopupMenu, id: &InstanceId, pack: &AddedPack, texts: &Texts) 
     );
     let switch = ui::store_item(texts.pack_on, move |store, cx| {
         let (id, name) = switched.clone();
-        store.act_on_files(cx, move |forb| async move {
+        store.run_file_command(cx, move |forb| async move {
             forb.switch_added_pack(&id, &name, !on).await
         });
     });
@@ -91,7 +91,7 @@ fn pack_menu(menu: PopupMenu, id: &InstanceId, pack: &AddedPack, texts: &Texts) 
         let work = move |_: &mut Window, cx: &mut App| {
             Store::global(cx).update(cx, |store, cx| {
                 let (id, name) = (id.clone(), name.clone());
-                store.act_on_files(cx, move |forb| async move {
+                store.run_file_command(cx, move |forb| async move {
                     forb.remove_added_pack(&id, &name).await
                 });
             });

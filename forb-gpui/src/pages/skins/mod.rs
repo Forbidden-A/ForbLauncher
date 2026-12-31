@@ -49,7 +49,7 @@ const FRAME: Duration = Duration::from_millis(12);
 const LONGEST_FRAME: Duration = Duration::from_millis(50);
 /// In turns per minute.
 const SPEEDS: (f32, f32) = (1., 30.);
-const USUAL_SPEED: f32 = 6.;
+const DEFAULT_SPEED: f32 = 6.;
 
 /// A skin in the player's collection.
 struct Saved {
@@ -207,7 +207,7 @@ impl SkinsPage {
                 .min(SPEEDS.0)
                 .max(SPEEDS.1)
                 .step(1.)
-                .default_value(USUAL_SPEED)
+                .default_value(DEFAULT_SPEED)
         });
         let mut page = Self {
             store: store.clone(),
@@ -476,7 +476,7 @@ impl SkinsPage {
                 this.working = false;
                 if let Some(skin) = &skin {
                     this.store
-                        .update(cx, |store, cx| store.has_new_skin(&wearer, skin, cx));
+                        .update(cx, |store, cx| store.show_new_skin(&wearer, skin, cx));
                 }
                 // The page can be about another account by now.
                 if this.account == Some(wearer) {

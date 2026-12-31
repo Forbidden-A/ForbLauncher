@@ -91,7 +91,7 @@ impl Store {
                 if let Some(Install::Running { task, .. }) = this.installs.remove(&key) {
                     task.detach();
                 }
-                this.finished(&name, texts::texts(cx).now_installed, &result, cx);
+                this.notify_if_ok(&name, texts::texts(cx).now_installed, &result, cx);
                 match result {
                     Ok(Some(made)) => {
                         this.say_what_is_off(&made, cx);
@@ -154,7 +154,7 @@ impl Store {
     ) {
         let id = id.clone();
         let work = move |forb: Forb| async move { Ok(forb.add_files(&id, paths).await) };
-        self.act_and(cx, work, move |this, (packs, added, result), cx| {
+        self.run_command_then(cx, work, move |this, (packs, added, result), cx| {
             then(result.is_ok(), cx);
             this.files_changed(cx);
             this.say_what_was_added(&added, cx);
