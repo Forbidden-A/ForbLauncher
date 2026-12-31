@@ -90,6 +90,7 @@ impl Forb {
         Ok(found)
     }
 
+    /// The projects that a search finds.
     pub(super) async fn search_modrinth(
         &self,
         search: &ProjectSearch,
@@ -103,6 +104,7 @@ impl Forb {
         })
     }
 
+    /// The categories for a kind of project.
     pub(super) async fn modrinth_categories(&self, kind: ProjectKind) -> ForbResult<Vec<Category>> {
         let tags: Vec<CategoryTag> = self.modrinth("tag/category").await?;
         // Data packs have the categories of mods.
@@ -123,12 +125,14 @@ impl Forb {
         Ok(tags.collect())
     }
 
+    /// A project's page with its description.
     pub(super) async fn modrinth_page(&self, project: &str) -> ForbResult<ProjectPage> {
         let path = format!("project/{}", encoded(project));
         let project: FullProject = self.modrinth(&path).await?;
         Ok(project.into_page())
     }
 
+    /// What's new in a version.
     pub(super) async fn modrinth_changelog(&self, version: &str) -> ForbResult<PageText> {
         let path = format!("version/{}", encoded(version));
         let version: Changelog = self.modrinth(&path).await?;
@@ -172,6 +176,7 @@ impl Forb {
         Ok(projects.collect())
     }
 
+    /// Projects by their IDs, as Modrinth describes them.
     async fn full_projects(&self, ids: &[String]) -> ForbResult<Vec<FullProject>> {
         self.modrinth_all("projects", ids).await
     }
@@ -213,6 +218,7 @@ impl Forb {
         Ok(releases.collect())
     }
 
+    /// One version of a project, or `None` if it has no file.
     pub(super) async fn modrinth_release(
         &self,
         version: &str,

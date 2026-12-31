@@ -87,6 +87,7 @@ impl GameFolder {
 }
 
 impl Forb {
+    /// Fails while the instance's mods are being searched for a bad one.
     pub(crate) async fn ensure_no_search(&self, game: &GameFolder) -> ForbResult<()> {
         let game = game.clone();
         blocking::unblock(move || game.ensure_no_search()).await

@@ -172,6 +172,8 @@ impl RemoteFile {
         result
     }
 
+    /// Checks the file, and downloads it from its own address until it's whole or trying again
+    /// can't help.
     async fn ensure_from_origin(
         &self,
         forb: Forb,

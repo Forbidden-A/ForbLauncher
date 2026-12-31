@@ -96,6 +96,7 @@ impl OtherLauncher {
 }
 
 impl fmt::Display for OtherLauncher {
+    /// Writes the launcher's own name.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Prism => "Prism Launcher",

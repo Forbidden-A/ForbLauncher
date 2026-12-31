@@ -43,6 +43,7 @@ pub(super) struct ReadyPack {
 }
 
 impl ReadyPack {
+    /// A pack whose files are in the store.
     fn new(contents: PackContents, zip: PathBuf) -> Self {
         Self {
             version_id: contents.version_id,
@@ -109,6 +110,7 @@ impl Forb {
         Ok(instance)
     }
 
+    /// Makes an instance from a pack that was read.
     async fn make_from_pack(
         &self,
         task: &TaskHandle,
@@ -149,6 +151,7 @@ impl Forb {
         Ok(ReadyPack::new(contents, zip))
     }
 
+    /// The ID of the pack's best version.
     async fn newest_version(&self, project: &Project) -> ForbResult<String> {
         let versions = self.project_versions(project, None, None).await?;
         let nothing = || ForbError::NothingFits(project.name.clone());

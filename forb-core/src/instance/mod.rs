@@ -118,10 +118,12 @@ impl Instance {
         }
     }
 
+    /// The folder with everything that the game can write.
     pub(crate) fn game_folder(&self) -> GameFolder {
         GameFolder::new(self.path.clone())
     }
 
+    /// The instance's mod loader without its version.
     pub fn loader_kind(&self) -> Option<LoaderKind> {
         self.loader.as_ref().map(|it| it.kind)
     }
@@ -166,6 +168,7 @@ struct Deleted {
 }
 
 impl Instances {
+    /// The instance that was deleted last, locked.
     fn deleted(&self) -> MutexGuard<'_, Option<Deleted>> {
         lock(&self.deleted)
     }
@@ -494,6 +497,7 @@ fn staged_folder(staging: &Path) -> io::Result<TempDir> {
         .tempdir_in(staging)
 }
 
+/// The instance with this ID, failing if it's gone.
 fn find(snapshot: InstancesSnapshot, id: &InstanceId) -> ForbResult<Instance> {
     snapshot
         .instances

@@ -81,6 +81,7 @@ struct OwnFolders {
 }
 
 impl OwnFolders {
+    /// Every folder that the game gets.
     fn all(&self) -> impl Iterator<Item = &PathBuf> {
         self.others.iter().chain([&self.temp])
     }
@@ -164,6 +165,7 @@ impl Sandbox {
         &self.temp
     }
 
+    /// The folder that the game takes for the player's home folder.
     pub(crate) fn home(&self) -> &Path {
         &self.home
     }

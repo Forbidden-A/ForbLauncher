@@ -59,6 +59,7 @@ impl RunningTask {
         &mut self.parts[index]
     }
 
+    /// What the window sees of the task.
     fn snapshot(&self, now: Instant) -> Task {
         let bytes_per_second = (self.phase == TaskPhase::Downloading)
             .then(|| self.speed.per_second(now))
@@ -118,6 +119,7 @@ impl Forb {
         }
     }
 
+    /// Changes the snapshot of the tasks.
     fn update_tasks(&self, change: impl FnOnce(&mut Vec<RunningTask>)) {
         self.inner.change(&self.inner.tasks.running, change);
     }
@@ -138,6 +140,7 @@ impl TaskFile {
         files.into_iter().map(move |file| Self { part, file })
     }
 
+    /// How many bytes the file has, or 0 if nobody says.
     fn size(&self) -> u64 {
         self.file.expected_size.unwrap_or(0)
     }
@@ -151,6 +154,7 @@ pub(crate) struct TaskHandle {
 }
 
 impl Drop for TaskHandle {
+    /// Removes the task from the snapshot, and counts how it ended.
     fn drop(&mut self) {
         let tasks = &self.forb.inner.tasks;
         let count = if self.is_finished {
@@ -259,14 +263,17 @@ impl TaskHandle {
         });
     }
 
+    /// Counts one step of installing a mod loader as done.
     pub(crate) fn finish_step(&self) {
         self.progress(TaskPartKind::Loader).finish_file(1);
     }
 
+    /// The progress of one part.
     fn progress(&self, part: TaskPartKind) -> PartProgress<'_> {
         PartProgress { task: self, part }
     }
 
+    /// Changes the task, if it's still in the snapshot.
     fn update(&self, callback: impl FnOnce(&mut RunningTask)) {
         self.forb.update_tasks(|tasks| {
             if let Some(task) = tasks.iter_mut().find(|task| task.id == self.id) {
@@ -324,6 +331,7 @@ pub(crate) struct AttemptProgress<'a> {
 }
 
 impl AttemptProgress<'_> {
+    /// Counts bytes that arrived.
     pub(crate) fn add(&mut self, bytes: u64) {
         self.bytes += bytes;
         self.progress.task.update(|task| {
@@ -332,12 +340,14 @@ impl AttemptProgress<'_> {
         });
     }
 
+    /// Lets the bytes count for good, as the file is whole.
     pub(crate) fn keep(mut self) {
         self.bytes = 0;
     }
 }
 
 impl Drop for AttemptProgress<'_> {
+    /// Takes back the bytes of a file that failed.
     fn drop(&mut self) {
         if self.bytes > 0 {
             self.progress.task.update(|task| {

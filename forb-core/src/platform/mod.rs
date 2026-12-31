@@ -65,6 +65,7 @@ impl Platform {
 }
 
 impl fmt::Display for Platform {
+    /// Writes the platform's own name.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Modrinth => "Modrinth",
@@ -237,6 +238,7 @@ pub struct Project {
 pub(crate) type ProjectKey = (Platform, String);
 
 impl Project {
+    /// The project without its version, for comparing it with installed ones.
     fn key(&self) -> ProjectKey {
         (self.platform, self.id.clone())
     }
@@ -323,6 +325,7 @@ struct Need {
 struct Api(String);
 
 impl Default for Api {
+    /// The address of the real API.
     fn default() -> Self {
         Self("https://api.modrinth.com/v2".into())
     }
@@ -333,6 +336,7 @@ impl Default for Api {
 struct CurseForgeApi(String);
 
 impl Default for CurseForgeApi {
+    /// The address of the real API.
     fn default() -> Self {
         Self("https://api.curseforge.com/v1".into())
     }
@@ -370,6 +374,7 @@ impl Platforms {
 }
 
 impl Forb {
+    /// Searches a platform for projects.
     pub async fn search_projects(&self, search: &ProjectSearch) -> ForbResult<FoundProjects> {
         match search.platform {
             Platform::Modrinth => self.search_modrinth(search).await,
@@ -456,6 +461,7 @@ impl Forb {
         }
     }
 
+    /// One version of a project, or `None` if it has no file.
     async fn release(
         &self,
         platform: Platform,
