@@ -3,7 +3,7 @@
 use std::{
     fmt,
     fs::{self, File},
-    io,
+    io, mem,
     path::{Path, PathBuf},
 };
 
@@ -134,6 +134,28 @@ struct Candidate {
     details: Details,
 }
 
+impl Candidate {
+    /// Keeps only the settings and details that are fine to take from a stranger, as their commands
+    /// and programs could do anything on this computer.
+    fn leave_out_risks(&mut self) {
+        let settings = mem::take(&mut self.settings);
+        self.settings = GameSettings {
+            memory_mb: settings.memory_mb,
+            window: settings.window,
+            // Nor should the first start lead to a stranger's server.
+            start_in: settings
+                .start_in
+                .filter(|it| matches!(it, StartIn::World(_))),
+            ..GameSettings::default()
+        };
+        let notes = mem::take(&mut self.details.notes);
+        self.details = Details {
+            notes,
+            ..Details::default()
+        };
+    }
+}
+
 /// The instances of a launcher, sorted by name, blocking.
 fn candidates(launcher: OtherLauncher) -> ForbResult<Vec<Candidate>> {
     let mut found = match launcher {
@@ -147,7 +169,7 @@ fn candidates(launcher: OtherLauncher) -> ForbResult<Vec<Candidate>> {
     Ok(found)
 }
 
-/// The instance in `folder`, or fails if it can't be imported.
+/// The instance of `launcher` in `folder`, failing if it can't be imported.
 async fn find(launcher: OtherLauncher, folder: &str) -> ForbResult<Candidate> {
     let not_there = ForbError::NotImportable(folder.into());
     let folder = folder.to_owned();
@@ -237,21 +259,7 @@ impl Forb {
         let Some((staged, mut candidate)) = unpacked.await? else {
             return self.install_pack_file(file).await;
         };
-        // Someone else's commands and programs could do anything on this computer.
-        candidate.settings = GameSettings {
-            memory_mb: candidate.settings.memory_mb,
-            window: candidate.settings.window,
-            // Nor should the first start lead to a stranger's server.
-            start_in: candidate
-                .settings
-                .start_in
-                .filter(|it| matches!(it, StartIn::World(_))),
-            ..GameSettings::default()
-        };
-        candidate.details = Details {
-            notes: candidate.details.notes,
-            ..Details::default()
-        };
+        candidate.leave_out_risks();
         if let Some(problem) = &candidate.instance.problem {
             return Err(match problem {
                 ImportProblem::Loader(name) => ForbError::UnsupportedLoader(name.clone()),
@@ -263,7 +271,8 @@ impl Forb {
         Ok(instance)
     }
 
-    /// `staged` is deleted once its files are copied.
+    /// Makes an instance from `candidate`, whose unpacked files in `staged` are deleted once they're
+    /// copied.
     async fn import_candidate(
         &self,
         candidate: Candidate,

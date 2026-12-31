@@ -2,9 +2,8 @@
 
 use std::collections::HashMap;
 
-/// Reads the settings that Qt wrote into an INI file:
-/// <https://doc.qt.io/qt-6/qsettings.html#Format-enum>
-/// Only the ones outside of sections, or in "General", which is the same to Qt.
+/// Reads the settings that Qt wrote into an INI file outside of sections or in "General", which
+/// is the same to Qt: <https://doc.qt.io/qt-6/qsettings.html#Format-enum>.
 pub(super) fn parse(text: &str) -> HashMap<String, String> {
     let mut values = HashMap::new();
     let mut general = true;
