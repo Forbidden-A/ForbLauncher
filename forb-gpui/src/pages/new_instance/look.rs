@@ -136,41 +136,7 @@ impl NewInstancePage {
             .top(px(360.))
             .left(px((PREVIEW - PREVIEW_FLOWERS.0) / 2.));
         let name = self.shown_name(cx);
-        let frames = Frame::ALL.into_iter().map(|frame| {
-            let color = look(cx).frame(frame);
-            let choose = cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.frame = frame;
-                this.draw(cx);
-            });
-            let is_chosen = frame == self.frame;
-            swatch(
-                ("frame", frame as usize),
-                texts.frame_color(frame),
-                is_chosen,
-                cx,
-            )
-            .bg(color)
-            .on_click(choose)
-        });
-        let flower_buttons = Flower::ALL.into_iter().map(|flower| {
-            let choose = cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.flower = flower;
-                cx.notify();
-            });
-            let is_chosen = flower == self.flower;
-            // Six parts are the side, and the flower leans to the left.
-            let petals = one_flower(flower, 4., &look(cx).flower_box);
-            let drawn = widgets::blocks(petals).size(px(24.)).ml(px(4.));
-            swatch(
-                ("flower", flower as usize),
-                texts.flower_color(flower),
-                is_chosen,
-                cx,
-            )
-            .bg(look(cx).card)
-            .child(drawn)
-            .on_click(choose)
-        });
+        let (frame_buttons, flower_buttons) = (self.frame_buttons(cx), self.flower_buttons(cx));
         let choices = |name: &'static str, buttons: Vec<Button>| {
             widgets::row(cx)
                 .h(px(48.))
@@ -211,9 +177,56 @@ impl NewInstancePage {
                     ),
             )
             .when(self.store.read(cx).making.creating.is_none(), |it| {
-                it.child(choices(texts.common.frame, frames.collect()))
-                    .child(choices(texts.common.flower, flower_buttons.collect()))
+                it.child(choices(texts.common.frame, frame_buttons))
+                    .child(choices(texts.common.flower, flower_buttons))
             })
+    }
+
+    /// A button for each colour of the frame.
+    fn frame_buttons(&self, cx: &mut Context<Self>) -> Vec<Button> {
+        let texts = texts(cx);
+        let buttons = Frame::ALL.into_iter().map(|frame| {
+            let color = look(cx).frame(frame);
+            let choose = cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.frame = frame;
+                this.draw(cx);
+            });
+            let is_chosen = frame == self.frame;
+            swatch(
+                ("frame", frame as usize),
+                texts.frame_color(frame),
+                is_chosen,
+                cx,
+            )
+            .bg(color)
+            .on_click(choose)
+        });
+        buttons.collect()
+    }
+
+    /// A button for each kind of flower.
+    fn flower_buttons(&self, cx: &mut Context<Self>) -> Vec<Button> {
+        let texts = texts(cx);
+        let buttons = Flower::ALL.into_iter().map(|flower| {
+            let choose = cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.flower = flower;
+                cx.notify();
+            });
+            let is_chosen = flower == self.flower;
+            // Six parts are the side, and the flower leans to the left.
+            let petals = one_flower(flower, 4., &look(cx).flower_box);
+            let drawn = widgets::blocks(petals).size(px(24.)).ml(px(4.));
+            swatch(
+                ("flower", flower as usize),
+                texts.flower_color(flower),
+                is_chosen,
+                cx,
+            )
+            .bg(look(cx).card)
+            .child(drawn)
+            .on_click(choose)
+        });
+        buttons.collect()
     }
 
     /// Draws the window in the chosen frame, unless it's there already.

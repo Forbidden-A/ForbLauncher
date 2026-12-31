@@ -247,7 +247,6 @@ impl SkinsPage {
     fn saved_skin(&self, index: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         const PICTURE: Size<Pixels> = size(px(160.), px(158.));
 
-        let texts = texts(cx);
         let saved = &self.saved[index];
         let frame_kind = Frame::ALL[index % Frame::ALL.len()];
         let frame = FrameLook::quiet(frame_kind, cx);
@@ -271,34 +270,6 @@ impl SkinsPage {
             .children(player);
         let is_current = self.current == Some(index);
         let current = is_current.then(|| worn_mark(cx));
-        let (view, removed) = (cx.weak_entity(), saved.skin.clone());
-        let menu = ui::more_menu(
-            ("skin-menu", index),
-            Some(&saved.skin.name),
-            cx,
-            move |menu, _, _| {
-                let (view, skin) = (view.clone(), removed.clone());
-                let (renaming, renamed) = (view.clone(), removed.clone());
-                menu.item(ui::item(texts.common.rename, move |window, cx| {
-                    let skin = renamed.clone();
-                    let _ = renaming.update(cx, |this: &mut Self, cx| {
-                        this.ask_to_rename(skin, window, cx);
-                    });
-                }))
-                .item(
-                    ui::item(texts.common.move_to_trash, move |window, cx| {
-                        let (view, skin) = (view.clone(), skin.clone());
-                        let names = [skin.name.clone()];
-                        let work = move |_: &mut Window, cx: &mut App| {
-                            let skin = skin.clone();
-                            let _ = view.update(cx, |this: &mut Self, cx| this.delete(skin, cx));
-                        };
-                        ui::ask_to_trash(&names, work, window, cx);
-                    })
-                    .danger(),
-                )
-            },
-        );
         let name = widgets::row(cx)
             .w(PICTURE.width)
             .h(px(40.))
@@ -311,7 +282,7 @@ impl SkinsPage {
                     .truncate(),
             )
             .children(current)
-            .child(menu);
+            .child(self.saved_menu(index, cx));
         let card = widgets::stepped(frame.color, widgets::STEP)
             .p(px(8.))
             .text_color(frame.text)
@@ -333,5 +304,34 @@ impl SkinsPage {
             .aria_selected(is_shown)
             .on_click(cx.listener(move |this, _, _, cx| this.show(content.clone(), cx)))
             .child(card)
+    }
+
+    /// The menu of a saved skin, which renames or deletes it.
+    fn saved_menu(&self, index: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let texts = texts(cx);
+        let (view, saved_skin) = (cx.weak_entity(), self.saved[index].skin.clone());
+        let name = saved_skin.name.clone();
+        ui::more_menu(("skin-menu", index), Some(&name), cx, move |menu, _, _| {
+            let (view, skin) = (view.clone(), saved_skin.clone());
+            let (renaming, renamed) = (view.clone(), saved_skin.clone());
+            menu.item(ui::item(texts.common.rename, move |window, cx| {
+                let skin = renamed.clone();
+                let _ = renaming.update(cx, |this: &mut Self, cx| {
+                    this.ask_to_rename(skin, window, cx);
+                });
+            }))
+            .item(
+                ui::item(texts.common.move_to_trash, move |window, cx| {
+                    let (view, skin) = (view.clone(), skin.clone());
+                    let names = [skin.name.clone()];
+                    let work = move |_: &mut Window, cx: &mut App| {
+                        let skin = skin.clone();
+                        let _ = view.update(cx, |this: &mut Self, cx| this.delete(skin, cx));
+                    };
+                    ui::ask_to_trash(&names, work, window, cx);
+                })
+                .danger(),
+            )
+        })
     }
 }

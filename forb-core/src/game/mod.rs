@@ -15,7 +15,7 @@ use std::{
 use async_process::{Command, Stdio};
 use futures::{
     channel::oneshot,
-    future::{Either, pending, select, try_join},
+    future::{Either, select, try_join},
     pin_mut,
 };
 use tracing::{info, warn};
@@ -311,13 +311,13 @@ impl Forb {
             Some(account) => id.beside(account),
             None => id.clone(),
         };
+        let java = &ready.java.path;
         let sandbox = self
-            .sandbox(&sandbox_id, &folder, &settings, &ready.java.path, shared)
+            .sandbox(&sandbox_id, &folder, &settings, java, shared)
             .await?;
-        if sandbox.is_some() {
-            handle.sandboxed_in = Some(folder.minecraft());
-        } else {
-            info!("'{}' runs without a sandbox", instance.folder);
+        match &sandbox {
+            Some(_) => handle.sandboxed_in = Some(folder.minecraft()),
+            None => info!("'{}' runs without a sandbox", instance.folder),
         }
         let note = blocking::unblock({
             let minecraft = folder.minecraft();
@@ -345,19 +345,10 @@ impl Forb {
         let start = Instant::now();
         let reports = sandbox.as_ref().and_then(Sandbox::reports);
         let run = handle.run_and_watch(command, quit_asked, &redactor, id, reports);
-        let shown = async {
-            if is_beside {
-                pending().await
-            } else {
-                self.show_on_discord(&instance, &settings).await
-            }
-        };
-        let status = {
-            pin_mut!(run, shown);
-            match select(run, shown).await {
-                Either::Left((status, _)) => status?,
-                Either::Right((never, _)) => match never {},
-            }
+        let status = if is_beside {
+            run.await?
+        } else {
+            self.show_while(run, &instance, &settings).await?
         };
         let session = self.session(id).filter(|_| !is_beside);
         // Otherwise, an hour with two accounts would be two.
@@ -383,12 +374,27 @@ impl Forb {
             None => info!("'{}' was ended by a signal", instance.folder),
         }
         match after {
-            Err(error) if end.exit_code == Some(0) => Err(error),
-            Err(error) => {
+            // That it crashed or was stopped says more than what failed after it.
+            Err(error) if end.exit_code != Some(0) => {
                 warn!("something failed after '{}': {error}", instance.folder);
                 Ok(end)
             }
-            Ok(()) => Ok(end),
+            after => after.map(|()| end),
+        }
+    }
+
+    /// Waits for `run`, showing the game on Discord until then.
+    async fn show_while<T>(
+        &self,
+        run: impl Future<Output = T>,
+        instance: &Instance,
+        settings: &GameSettings,
+    ) -> T {
+        let shown = self.show_on_discord(instance, settings);
+        pin_mut!(run, shown);
+        match select(run, shown).await {
+            Either::Left((ended, _)) => ended,
+            Either::Right((never, _)) => match never {},
         }
     }
 

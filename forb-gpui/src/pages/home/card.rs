@@ -50,45 +50,6 @@ pub(super) fn card(
             .w(PICTURE.size.width)
             .h(PICTURE.size.height)
     });
-    let failed = store.failed(&instance.id);
-    let facts = match failed {
-        Some(ended) => vec![how_it_failed(ended, texts(cx)).to_owned()],
-        // There's no space for minutes next to the button.
-        None => widgets::played(instance, whole_hours(instance.time_played), state, cx),
-    };
-    let last = last_played(instance, cx);
-    let text = div()
-        .flex_1()
-        .min_w_0()
-        .child(
-            widgets::heading(17., instance.name.clone())
-                .truncate()
-                .text_color(frame.text),
-        )
-        .child(
-            div()
-                .truncate()
-                .text_size(text_size(12.))
-                .text_color(frame.quiet)
-                .child(full_text(widgets::version_beside_name(instance))),
-        )
-        .child(
-            widgets::facts(facts, cx)
-                .gap(px(3.))
-                .text_color(frame.quiet)
-                .when(failed.is_some(), |it| {
-                    it.font_weight(FontWeight::SEMIBOLD)
-                        .text_color(if look(cx).dark {
-                            look(cx).coral
-                        } else {
-                            rgb(0x8f1d14).into()
-                        })
-                })
-                .id(("card-facts", index))
-                .when_some(last, |it, last| {
-                    it.tooltip(move |window, cx| Tooltip::new(last.clone()).build(window, cx))
-                }),
-        );
     let chunk = if is_last && !frame.is_lit {
         Chunk::accent(cx)
     } else {
@@ -103,7 +64,7 @@ pub(super) fn card(
         .ps(px(20.), cx)
         .pe(px(16.), cx)
         .gap(px(3.))
-        .child(text)
+        .child(card_text(index, instance, &frame, store, cx))
         .child(play(index, instance, state, Some(chunk), cx));
     let flowers = div()
         .absolute()
@@ -135,6 +96,54 @@ pub(super) fn card(
         )
         .context_menu(move |menu, window, cx| instance_menu(menu, &menu_id, window, cx))
         .into_any_element()
+}
+
+/// The name, the version and the facts on a card, or how the last game failed.
+fn card_text(index: usize, instance: &Instance, frame: &FrameLook, store: &Store, cx: &App) -> Div {
+    let failed = store.failed(&instance.id);
+    let facts = match failed {
+        Some(ended) => vec![how_it_failed(ended, texts(cx)).to_owned()],
+        // There's no space for minutes next to the button.
+        None => widgets::played(
+            instance,
+            whole_hours(instance.time_played),
+            store.play_state(&instance.id),
+            cx,
+        ),
+    };
+    let last = last_played(instance, cx);
+    div()
+        .flex_1()
+        .min_w_0()
+        .child(
+            widgets::heading(17., instance.name.clone())
+                .truncate()
+                .text_color(frame.text),
+        )
+        .child(
+            div()
+                .truncate()
+                .text_size(text_size(12.))
+                .text_color(frame.quiet)
+                .child(full_text(widgets::version_beside_name(instance))),
+        )
+        .child(
+            widgets::facts(facts, cx)
+                .gap(px(3.))
+                .text_color(frame.quiet)
+                .when(failed.is_some(), |it| {
+                    it.font_weight(FontWeight::SEMIBOLD)
+                        .text_color(if look(cx).dark {
+                            look(cx).coral
+                        } else {
+                            rgb(0x8f1d14).into()
+                        })
+                })
+                .id(("card-facts", index))
+                .when_some(last, |it, last| {
+                    it.tooltip(move |window, cx| Tooltip::new(last.clone()).build(window, cx))
+                }),
+        )
 }
 
 /// An instance in the list, which can replace the cards.
