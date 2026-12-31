@@ -5,7 +5,7 @@
 
 #[cfg(windows)]
 pub mod battery;
-#[cfg(windows)]
+#[cfg(any(target_os = "macos", windows))]
 mod caught;
 #[cfg(windows)]
 pub mod credentials;
@@ -14,10 +14,17 @@ pub mod disk;
 pub mod dns;
 #[cfg(target_os = "macos")]
 pub mod memory;
+pub mod menu;
+#[cfg(target_os = "macos")]
+pub mod menu_bar;
 #[cfg(windows)]
 pub mod sound;
 #[cfg(windows)]
 pub mod trash;
+#[cfg(windows)]
+pub mod tray;
+#[cfg(windows)]
+pub mod window;
 #[cfg(windows)]
 mod windows_error;
 #[cfg(windows)]

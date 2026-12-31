@@ -3,6 +3,7 @@
 #[cfg(any(target_os = "macos", test))]
 use std::io;
 
+pub(crate) use forb_blackmagic::menu::Line;
 use image::RgbaImage;
 
 const USUAL: &[u8] = include_bytes!("../assets/menu-bar/usual.png");
@@ -16,13 +17,6 @@ const WINDOW_WIDTH: u32 = 16;
 const ROWS: u32 = 15;
 /// How visible the rows are that aren't full yet.
 const EMPTY: f32 = 0.35;
-
-/// A line of the menu.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Line {
-    Separator,
-    Item(String),
-}
 
 /// What the icon in the menu bar shows.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

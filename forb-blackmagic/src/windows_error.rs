@@ -15,6 +15,11 @@ pub(crate) fn failed(error: Error) -> io::Error {
     }
 }
 
+/// What went wrong in the last call on this thread.
+pub(crate) fn last_error() -> io::Error {
+    failed(Error::from_thread())
+}
+
 #[cfg(test)]
 mod test_windows_error {
     use std::io::ErrorKind;
