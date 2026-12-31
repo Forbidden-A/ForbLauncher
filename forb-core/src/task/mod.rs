@@ -219,7 +219,7 @@ impl TaskHandle {
             .iter()
             .map(|file| async move {
                 let progress = self.progress(file.part);
-                let ensured = file.file.ensure(self.forb.clone(), Some(progress));
+                let ensured = file.file.ensure(&self.forb, Some(progress));
                 match ensured.await.map_err(|it| named(it, file))? {
                     // Another task got it first without counting it here.
                     Ensured::AlreadyValid => progress.finish_file(file.size()),

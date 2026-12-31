@@ -113,12 +113,12 @@ fn tries_every_address() {
         mirrors: mirrors.iter().map(|it| at(it)).collect(),
         ..RemoteFile::new("a", at("/first"), forb.inner.dir.cache().join("a"))
     };
-    let failed = block_on(file(&["/second"]).ensure(forb.clone(), None));
+    let failed = block_on(file(&["/second"]).ensure(&forb, None));
     let Err(ForbError::Network(NetworkError::BadStatus { origin, .. })) = failed else {
         panic!("{failed:?}");
     };
     assert_eq!(origin, at("/first"));
-    let found = block_on(file(&["/second", "/good"]).ensure(forb.clone(), None));
+    let found = block_on(file(&["/second", "/good"]).ensure(&forb, None));
     assert!(matches!(found, Ok(Ensured::Downloaded { .. })));
 }
 

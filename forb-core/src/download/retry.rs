@@ -9,7 +9,11 @@ use tracing::warn;
 
 use crate::{ForbError, ForbResult, NetworkError, RemoteProvider};
 
+/// How often a download is tried again after the wait that its server asked for.
 const RETRY_AFTER_LIMIT: u32 = 4;
+/// The longest wait that a server can ask for before Forb gives up instead.
+const LONGEST_RETRY_AFTER: Duration = Duration::from_secs(60);
+/// The waits before each try, if the server doesn't ask for one.
 const BACKOFF_WAITS: [Duration; 4] = [
     Duration::from_secs(1),
     Duration::from_secs(3),
@@ -19,17 +23,22 @@ const BACKOFF_WAITS: [Duration; 4] = [
 /// How often a broken connection is retried, as the player waits without knowing why.
 const CONNECTION_RETRIES: u32 = 3;
 
+/// How long an error counts for the breaker.
 const BREAKER_WINDOW: Duration = Duration::from_mins(3);
+/// How many errors of one kind block a provider.
 const BREAKER_THRESHOLD: usize = 4;
+/// The shortest first block of a provider whose servers fail.
 const DOWN_BLOCK_MIN: Duration = Duration::from_mins(2);
+/// The longest first block of a provider whose servers fail.
 const DOWN_BLOCK_MAX: Duration = Duration::from_mins(5);
-/// The server block stops growing after this many trips.
+/// How many times as long the block of failing servers can get, growing with each one.
 const MAX_DOWN_TRIPS: u32 = 3;
+/// How long a provider is blocked if Forb can't connect to it.
 const UNREACHABLE_BLOCK: Duration = Duration::from_secs(30);
 
 /// How a failed download is retried.
 pub(super) enum RetryPolicy {
-    /// Waits as long as `Retry-After` says.
+    /// Up to `RETRY_AFTER_LIMIT` retries, each after what the server's `Retry-After` says.
     RetryAfter(Duration),
     /// One retry after the first of `BACKOFF_WAITS`.
     Once,
@@ -41,7 +50,7 @@ pub(super) enum RetryPolicy {
 }
 
 impl RetryPolicy {
-    /// The wait before the next try, or `None` to give up.
+    /// The wait before the next try after this many `retries`, or `None` to give up.
     pub(super) fn wait(&self, retries: u32) -> Option<Duration> {
         match self {
             Self::Connection if retries >= CONNECTION_RETRIES => None,
@@ -79,7 +88,7 @@ impl ForbError {
             | ForbError::Network(NetworkError::HostNotFound { .. }) => RetryPolicy::Once,
 
             ForbError::Network(NetworkError::RateLimited { retry_after, .. })
-                if *retry_after <= Duration::from_secs(60) =>
+                if *retry_after <= LONGEST_RETRY_AFTER =>
             {
                 RetryPolicy::RetryAfter(*retry_after)
             }
@@ -106,21 +115,23 @@ impl ForbError {
     }
 }
 
+/// The kinds of errors that can block a provider.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum BreakerHit {
-    /// 500, 502, 503 or 504.
+    /// The server answered that something is wrong with itself.
     Down,
-    /// Host not found or connection failed.
+    /// The server wasn't found, or didn't accept the connection.
     Unreachable,
 }
 
-/// Blocks a provider after too many errors of one kind.
+/// Blocks a provider for a while after too many errors of one kind.
 #[derive(Debug, Default)]
 pub(crate) struct Breaker {
     down_hits: VecDeque<Instant>,
     unreachable_hits: VecDeque<Instant>,
+    /// When the last block ends, and why there was one.
     blocked_until: Option<(Instant, BreakerHit)>,
-    /// Server trips so far, up to `MAX_DOWN_TRIPS`.
+    /// How often failing servers led to a block so far, up to `MAX_DOWN_TRIPS`.
     down_trips: u32,
 }
 
@@ -142,7 +153,8 @@ impl Breaker {
         })
     }
 
-    /// Counts an error unless the provider is already blocked.
+    /// Counts an error, and blocks `provider` if that's one too many, but does nothing while
+    /// it's blocked already.
     pub(super) fn record(&mut self, provider: RemoteProvider, hit: BreakerHit) {
         let now = Instant::now();
         if self.blocked_until.is_some_and(|(until, _)| until > now) {

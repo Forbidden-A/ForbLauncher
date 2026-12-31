@@ -3,17 +3,23 @@
 use std::{
     collections::HashMap,
     fs,
-    mem::DropGuard,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 use futures::AsyncWriteExt;
+use tempfile::TempPath;
 use tracing::{debug, error, trace};
 
 use crate::{
-    Forb, ForbError, ForbResult, counted::counted, download::hash::Hasher, http::NetworkResponse,
-    lock::lock, task::PartProgress,
+    Forb, ForbError, ForbResult,
+    counted::counted,
+    download::hash::Hasher,
+    http::{NetworkBody, NetworkResponse},
+    lock::lock,
+    task::{AttemptProgress, PartProgress},
+    write::staged_file,
 };
 
 pub use hash::{Hash, Hex};
@@ -29,23 +35,26 @@ mod retry;
 #[cfg(test)]
 mod test_ensure;
 
-/// Download state shared by every file.
+/// What all downloads share.
 #[derive(Debug)]
 pub(crate) struct Downloads {
     pub(crate) snapshot: Mutex<DownloadsSnapshot>,
     /// One lock per destination, for as long as someone holds or waits for it.
     pub(crate) path_locks: Mutex<HashMap<PathBuf, Arc<async_lock::Mutex<()>>>>,
     pub(crate) providers: Providers,
+    /// One for each file that can be hashed at once.
     pub(crate) verify_permits: async_lock::Semaphore,
 }
 
 /// What `ensure` did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Ensured {
+    /// The hash of `dest` was right, so nothing was asked.
     AlreadyValid,
-    /// The server said `dest` is still current.
+    /// The server said that `dest` is still current.
     NotModified,
     Downloaded {
+        /// The server's name for this version of the file, to ask for newer ones.
         etag: Option<String>,
     },
 }
@@ -54,21 +63,23 @@ pub(crate) enum Ensured {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FileState {
     Valid,
-    /// Without an expected hash there's nothing to check.
+    /// There's no expected hash to check `dest` with, whether it's there or not, so the server
+    /// has to be asked.
     NoHash,
     Missing,
     WrongSize,
-    /// Unreadable files count too.
+    /// A file that can't be read counts too.
     WrongHash,
 }
 
 /// A file to download, and where to put it.
 #[derive(Debug, Clone)]
 pub(crate) struct RemoteFile {
-    /// Name to show instead of the hash of an asset.
+    /// The name to show, as `dest` only has a hash for some, e.g., assets.
     pub(crate) name: String,
+    /// Its address.
     pub(crate) origin: String,
-    /// Where else it is, for when `origin` fails.
+    /// Other addresses, for when `origin` fails.
     pub(crate) mirrors: Vec<String>,
     pub(crate) dest: PathBuf,
     pub(crate) provider: RemoteProvider,
@@ -76,12 +87,13 @@ pub(crate) struct RemoteFile {
     pub(crate) expected_size: Option<u64>,
     /// Sent as `If-None-Match` while `dest` exists and passes `validate`.
     pub(crate) etag: Option<String>,
-    /// Checks the staged file before it moves into place.
+    /// Whether the content of a file is usable, asked before a download moves into place, and
+    /// before the etag of `dest` is sent.
     pub(crate) validate: Option<fn(&Path) -> bool>,
 }
 
 impl RemoteFile {
-    /// A file without anything to check it with.
+    /// A file at `origin` that goes to `dest`, without anything to check it with.
     pub(crate) fn new(name: impl Into<String>, origin: impl Into<String>, dest: PathBuf) -> Self {
         let origin = origin.into();
         Self {
@@ -97,7 +109,7 @@ impl RemoteFile {
         }
     }
 
-    /// Compares `dest` with the expected size and hash.
+    /// Compares `dest` with the expected size and hash, failing if it's a folder.
     async fn verify(&self) -> ForbResult<FileState> {
         let Some(expected_hash) = self.expected_hash.clone() else {
             return Ok(FileState::NoHash);
@@ -120,7 +132,7 @@ impl RemoteFile {
                 return Ok(FileState::WrongSize);
             }
 
-            Ok(match hash::hash_of(&dest, &expected_hash) {
+            Ok(match hash_of(&dest, &expected_hash) {
                 Ok(actual) if actual == expected_hash => FileState::Valid,
                 _ => FileState::WrongHash,
             })
@@ -132,17 +144,14 @@ impl RemoteFile {
     pub(crate) async fn check(&self, forb: &Forb) -> ForbResult<FileState> {
         let _verify_permit = forb.acquire_verify_permit().await;
         let dest = self.dest.display().to_string();
-        forb.update_downloads(|snapshot| {
-            snapshot.checking.push(ActiveCheck {
-                name: self.name.clone(),
-                dest: dest.clone(),
-            });
-        });
-        let _checking_guard = DropGuard::new(dest, |dest| {
-            forb.update_downloads(|snapshot| {
-                snapshot.checking.retain(|check| !check.dest.eq(&dest));
-            });
-        });
+        let check = ActiveCheck {
+            name: self.name.clone(),
+            dest: dest.clone(),
+        };
+        let _shown = forb.show_in_downloads(
+            |snapshot| snapshot.checking.push(check),
+            move |snapshot| snapshot.checking.retain(|it| it.dest != dest),
+        );
 
         self.verify().await
     }
@@ -151,10 +160,10 @@ impl RemoteFile {
     /// `mirrors` if not.
     pub(crate) async fn ensure(
         &self,
-        forb: Forb,
+        forb: &Forb,
         progress: Option<PartProgress<'_>>,
     ) -> ForbResult<Ensured> {
-        let mut result = self.ensure_from_origin(forb.clone(), progress).await;
+        let mut result = self.ensure_from_origin(forb, progress).await;
         for origin in &self.mirrors {
             let Err(error) = &result else { break };
             debug!("trying '{origin}' instead: {error}");
@@ -164,32 +173,29 @@ impl RemoteFile {
                 ..self.clone()
             };
             // The first problem says more than the last one.
-            result = mirror
-                .ensure_from_origin(forb.clone(), progress)
-                .await
-                .or(result);
+            result = mirror.ensure_from_origin(forb, progress).await.or(result);
         }
         result
     }
 
-    /// Checks the file, and downloads it from its own address until it's whole or trying again
-    /// can't help.
+    /// Checks the file, and downloads it from `origin` until it's whole or trying again can't
+    /// help.
     async fn ensure_from_origin(
         &self,
-        forb: Forb,
+        forb: &Forb,
         progress: Option<PartProgress<'_>>,
     ) -> ForbResult<Ensured> {
         let _path_lock = forb.acquire_path_lock(self.dest.clone()).await;
-        if self.check(&forb).await? == FileState::Valid {
+        if self.check(forb).await? == FileState::Valid {
             trace!("skipping '{}', which is fine", self.dest.display());
             return Ok(Ensured::AlreadyValid);
         }
 
         let mut network_retries = 0;
-        let mut hash_retries = 0;
+        let mut content_retries = 0;
         let mut counted_hits = Vec::new(); // Each kind counts once per file.
         loop {
-            let error = match self.download_once(&forb, progress).await {
+            let error = match self.download_once(forb, progress).await {
                 Ok(ensured) => return Ok(ensured),
                 Err(error) => error,
             };
@@ -201,50 +207,52 @@ impl RemoteFile {
                 lock(forb.breaker(self.provider)).record(self.provider, hit);
             }
 
+            let attempts = 1 + network_retries + content_retries;
             let retries = if matches!(
                 error,
                 ForbError::HashMismatch { .. } | ForbError::InvalidContent { .. }
             ) {
-                &mut hash_retries
+                &mut content_retries
             } else {
                 &mut network_retries
             };
             let Some(wait) = error.retry_policy().wait(*retries) else {
-                if matches!(
-                    error,
-                    ForbError::ProviderDown { .. } | ForbError::ProviderUnreachable { .. }
-                ) {
-                    debug!("skipping '{}': {error}", self.dest.display());
-                } else {
-                    let attempts = 1 + network_retries + hash_retries;
-                    let attempts = counted(attempts as usize, "attempt");
-                    error!(
-                        "giving up on '{}' after {attempts}: {error}",
-                        self.dest.display()
-                    );
-                }
+                self.log_giving_up(&error, attempts);
                 return Err(error);
             };
             *retries += 1;
-            let next_try = 1 + network_retries + hash_retries;
             debug!(
-                "trying '{}' again in {wait:.1?}, attempt {next_try}: {error}",
-                self.dest.display()
+                "trying '{}' again in {wait:.1?}, attempt {}: {error}",
+                self.dest.display(),
+                attempts + 1
             );
-
-            let dest = self.dest.display().to_string();
-            let struggling /* Same lol */ = StrugglingDownload { dest: dest.clone() };
-            forb.update_downloads(|snapshot| snapshot.struggling.push(struggling));
-            let _struggling_guard = DropGuard::new(dest, |dest| {
-                forb.update_downloads(|snapshot| {
-                    snapshot
-                        .struggling
-                        .retain(|download| !download.dest.eq(&dest));
-                });
-            });
-
-            async_io::Timer::after(wait).await;
+            self.wait_to_retry(forb, wait).await;
         }
+    }
+
+    /// Notes in the log that the file won't be tried again after this many `attempts`.
+    fn log_giving_up(&self, error: &ForbError, attempts: u32) {
+        let dest = self.dest.display();
+        if matches!(
+            error,
+            ForbError::ProviderDown { .. } | ForbError::ProviderUnreachable { .. }
+        ) {
+            debug!("skipping '{dest}': {error}");
+        } else {
+            let attempts = counted(attempts as usize, "attempt");
+            error!("giving up on '{dest}' after {attempts}: {error}");
+        }
+    }
+
+    /// Waits before the next attempt, and shows the file as struggling meanwhile.
+    async fn wait_to_retry(&self, forb: &Forb, wait: Duration) {
+        let dest = self.dest.display().to_string();
+        let struggling /* Same lol */ = StrugglingDownload { dest: dest.clone() };
+        let _shown = forb.show_in_downloads(
+            |snapshot| snapshot.struggling.push(struggling),
+            move |snapshot| snapshot.struggling.retain(|it| it.dest != dest),
+        );
+        async_io::Timer::after(wait).await;
     }
 
     /// The etag of `dest`, if the file is there and still good.
@@ -267,56 +275,62 @@ impl RemoteFile {
         .await
     }
 
-    /// Downloads into staging, checks it, then moves it into place.
+    /// Asks `origin` for the file once, and puts it at `dest` if it's whole, or leaves `dest` as
+    /// it is if the server says that it's still current.
     async fn download_once(
         &self,
         forb: &Forb,
         progress: Option<PartProgress<'_>>,
     ) -> ForbResult<Ensured> {
-        let etag = self.usable_etag().await;
+        let known_etag = self.usable_etag().await;
         let _download_permit = forb.acquire_download_permit(self.provider).await;
         lock(forb.breaker(self.provider)).check(self.provider)?;
         debug!("downloading '{}'", self.origin);
-        let mut body = match forb.inner.network.get(self.origin.clone(), etag).await? {
+        let network = &forb.inner.network;
+        let mut body = match network.get(self.origin.clone(), known_etag).await? {
             NetworkResponse::NotModified => {
                 debug!("'{}' is still the same", self.origin);
                 return Ok(Ensured::NotModified);
             }
             NetworkResponse::Body(body) => body,
         };
-        let new_etag = body.etag.take();
-        let origin = self.origin.to_string();
-        let dest = self.dest.display().to_string();
 
-        let parent = self.dest.parent();
-        if let Some(parent) = parent {
+        if let Some(parent) = self.dest.parent() {
             async_fs::create_dir_all(parent).await?;
         }
-        let mut staged_prefix = self.dest.file_name().map_or_default(|s| s.to_os_string());
-        staged_prefix.push(".");
-        let (staged_file, staged_path) = tempfile::Builder::new()
-            .prefix(&staged_prefix)
-            .tempfile_in(forb.inner.dir.staging())?
-            .into_parts();
-        let mut staged = async_fs::File::from(staged_file);
-        let mut hasher = self.expected_hash.as_ref().map(Hasher::new);
-
+        let staged = staged_file(&forb.inner.dir.staging(), &self.dest)?;
+        let (file, staged_path) = staged.into_parts();
+        let mut attempt = progress.map(PartProgress::start_attempt);
+        let dest = self.dest.display().to_string();
         let download = ActiveDownload {
             name: self.name.clone(),
             dest: dest.clone(),
         };
-        let mut attempt = progress.map(PartProgress::start_attempt);
+        let _shown = forb.show_in_downloads(
+            |snapshot| snapshot.active.push(download),
+            move |snapshot| snapshot.active.retain(|it| it.dest != dest),
+        );
 
-        forb.update_downloads(|snapshot| {
-            snapshot.active.push(download);
-        });
+        self.receive(&mut body, file.into(), attempt.as_mut())
+            .await?;
+        self.move_into_place(staged_path).await?;
+        if let Some(attempt) = attempt {
+            attempt.keep();
+        }
+        debug!("downloaded '{}'", self.dest.display());
 
-        let _snapshot_entry_guard = DropGuard::new(dest.clone(), |dest| {
-            forb.update_downloads(|snapshot| {
-                snapshot.active.retain(|download| !download.dest.eq(&dest));
-            });
-        });
+        Ok(Ensured::Downloaded { etag: body.etag })
+    }
 
+    /// Writes `body` to the `staged` file as it arrives, counting it for `attempt`, and fails if
+    /// it doesn't have the expected hash.
+    async fn receive(
+        &self,
+        body: &mut NetworkBody,
+        mut staged: async_fs::File,
+        mut attempt: Option<&mut AttemptProgress<'_>>,
+    ) -> ForbResult<()> {
+        let mut hasher = self.expected_hash.as_ref().map(Hasher::new);
         while let Some(chunk) = body.next_chunk().await? {
             staged.write_all(&chunk).await?;
             if let Some(hasher) = &mut hasher {
@@ -333,32 +347,32 @@ impl RemoteFile {
                 return Err(ForbError::HashMismatch {
                     expected: expected.clone(),
                     actual,
-                    path: dest,
+                    path: self.dest.display().to_string(),
                 });
             }
             staged.flush().await?; // Its hash is checked before every use.
         } else {
             staged.sync_all().await?;
         }
-        drop(staged);
+        Ok(())
+    }
 
+    /// Moves the staged file to `dest`, failing if it doesn't pass `validate`.
+    async fn move_into_place(&self, staged: TempPath) -> ForbResult<()> {
         if let Some(validate) = self.validate {
-            let path = staged_path.to_path_buf();
+            let path = staged.to_path_buf();
             if !blocking::unblock(move || validate(&path)).await {
-                return Err(ForbError::InvalidContent { origin, path: dest });
+                return Err(ForbError::InvalidContent {
+                    origin: self.origin.clone(),
+                    path: self.dest.display().to_string(),
+                });
             }
         }
 
         let dest = self.dest.clone();
-
-        blocking::unblock(|| staged_path.persist(dest))
+        blocking::unblock(|| staged.persist(dest))
             .await
-            .map_err(|e| e.error)?;
-        if let Some(attempt) = attempt {
-            attempt.keep();
-        }
-        debug!("downloaded '{}'", self.dest.display());
-
-        Ok(Ensured::Downloaded { etag: new_etag })
+            .map_err(|it| it.error)?;
+        Ok(())
     }
 }

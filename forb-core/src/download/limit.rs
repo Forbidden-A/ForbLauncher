@@ -9,10 +9,10 @@ use std::{
 
 use crate::{Forb, download::retry::Breaker, http::host_of, lock::lock};
 
-/// Downloads at once per provider.
+/// How many files each provider sends at once.
 pub(crate) const MAX_DOWNLOADS: usize = 8;
 
-/// Files hashed at once, one per CPU core.
+/// How many files are hashed at once, which is one for each core of the CPU.
 pub(crate) fn max_verifies() -> usize {
     thread::available_parallelism().map_or(4, |cores| cores.get())
 }
@@ -35,37 +35,37 @@ pub enum RemoteProvider {
     CurseForge,
 }
 
-/// How many `RemoteProvider`s there are, which has to name the last one.
+/// How many `RemoteProvider`s there are, where the last one of them has to be named.
 const PROVIDERS: usize = RemoteProvider::CurseForge as usize + 1;
 
 impl RemoteProvider {
-    /// Who serves `url`, which is Mojang for everything without an own entry.
+    /// Who serves `url`, which is Mojang for every address that isn't listed here.
     pub(crate) fn of(url: &str) -> Self {
         let host = host_of(url);
-        let of = |domain: &str| host.ends_with(domain);
-        if of("fabricmc.net") {
+        let is_at = |domain: &str| host.ends_with(domain);
+        if is_at("fabricmc.net") {
             Self::Fabric
-        } else if of("neoforged.net") {
+        } else if is_at("neoforged.net") {
             Self::NeoForge
-        } else if of("modrinth.com") {
+        } else if is_at("modrinth.com") {
             Self::Modrinth
-        } else if of("github.com") || of("githubusercontent.com") {
+        } else if is_at("github.com") || is_at("githubusercontent.com") {
             Self::GitHub
-        } else if of("gitlab.com") {
+        } else if is_at("gitlab.com") {
             Self::GitLab
-        } else if of("minecraftforge.net") {
+        } else if is_at("minecraftforge.net") {
             Self::Forge
-        } else if of("quiltmc.org") {
+        } else if is_at("quiltmc.org") {
             Self::Quilt
-        } else if of("maven.org") {
+        } else if is_at("maven.org") {
             Self::MavenCentral
-        } else if of("azul.com") {
+        } else if is_at("azul.com") {
             Self::Azul
-        } else if of("adoptium.net") {
+        } else if is_at("adoptium.net") {
             Self::Adoptium
-        } else if of("mcphackers.org") || of("glass-launcher.net") {
+        } else if is_at("mcphackers.org") || is_at("glass-launcher.net") {
             Self::McpHackers
-        } else if of("curseforge.com") || of("forgecdn.net") {
+        } else if is_at("curseforge.com") || is_at("forgecdn.net") {
             Self::CurseForge
         } else {
             Self::Mojang
@@ -95,7 +95,7 @@ impl ProviderState {
 pub(crate) struct Providers([ProviderState; PROVIDERS]);
 
 impl Providers {
-    /// `downloads` is how many each one sends at once.
+    /// Every provider without downloads yet, and with room for `downloads` at once each.
     pub(crate) fn new(downloads: usize) -> Self {
         Self(array::from_fn(|_| ProviderState::new(downloads)))
     }
@@ -127,10 +127,11 @@ impl fmt::Display for RemoteProvider {
     }
 }
 
-/// Holds the lock on one destination, or waits for it.
+/// The lock on one destination, held or still waited for.
 pub(crate) struct PathLockGuard {
     forb: Forb,
     dest: PathBuf,
+    /// `None` while it waits.
     lock: Option<async_lock::MutexGuardArc<()>>,
 }
 
@@ -147,16 +148,16 @@ impl Drop for PathLockGuard {
 }
 
 impl Forb {
-    /// Waits for one of `provider`'s download slots.
+    /// Waits for one of `provider`'s download slots, which is free again on drop.
     pub(super) async fn acquire_download_permit(
         &self,
         provider: RemoteProvider,
     ) -> async_lock::SemaphoreGuard<'_> {
-        let provider = self.inner.downloads.providers.get(provider);
-        provider.permits.acquire().await
+        let state = self.inner.downloads.providers.get(provider);
+        state.permits.acquire().await
     }
 
-    /// Waits for a turn to hash a file.
+    /// Waits for a turn to hash a file, which ends on drop.
     pub(super) async fn acquire_verify_permit(&self) -> async_lock::SemaphoreGuard<'_> {
         self.inner.downloads.verify_permits.acquire().await
     }
@@ -166,7 +167,8 @@ impl Forb {
         &self.inner.downloads.providers.get(provider).breaker
     }
 
-    /// Waits until no one else is working on `path`.
+    /// Waits until nobody else works on the file at `path`, and keeps others away until the guard
+    /// is dropped.
     pub(crate) async fn acquire_path_lock(&self, path: PathBuf) -> PathLockGuard {
         // It's there before the wait, so that a cancelled one cleans up too.
         let mut guard = PathLockGuard {

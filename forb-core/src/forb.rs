@@ -163,7 +163,7 @@ impl Forb {
 
     /// Makes sure that a file is there and whole, downloading it if needed.
     pub(crate) async fn ensure(&self, remote_file: &RemoteFile) -> ForbResult<Ensured> {
-        remote_file.ensure(self.clone(), None).await
+        remote_file.ensure(self, None).await
     }
 
     /// What Mojang says about a version.
