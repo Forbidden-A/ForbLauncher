@@ -11,10 +11,12 @@ use gpui_kit::*;
 use crate::{pages::instance::panel::Space, pictures, store::Store, texts::texts, ui, widgets};
 use server::edit_server;
 
+/// How wide and high an icon is.
 const ICON_SIDE: Pixels = px(38.);
+/// How many pixels an icon has.
 const ICON_SIZE: (u32, u32) = (128, 128);
 
-/// What a page has.
+/// What the panel lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Shows {
     Worlds,
@@ -31,6 +33,7 @@ pub(crate) struct PlacesPage {
     /// Whether the version of Minecraft can start in a world.
     starts_in_worlds: bool,
     servers: Vec<Server>,
+    /// Whether the worlds or servers were read once.
     was_read: bool,
     /// By address, or `None` while a server is being asked.
     statuses: HashMap<String, Option<ForbResult<ServerStatus>>>,

@@ -27,13 +27,15 @@ use crate::{
 use details::{Details, Versions};
 use search::SEARCH_DELAY;
 
+/// How wide and high an icon is.
 const ICON_SIDE: Pixels = px(44.);
-/// Big enough for a sharp icon on a Retina display.
+/// How many pixels an icon has, enough to be sharp on a Retina display.
 const ICON_SIZE: (u32, u32) = (96, 96);
 
 /// Finds mods and more for an instance, or modpacks that become new ones.
 pub(crate) struct Browser {
     store: Entity<Store>,
+    /// The instance that gets what's installed, or `None` for modpacks.
     instance: Option<InstanceId>,
     platform: Platform,
     kind: ProjectKind,
@@ -48,6 +50,7 @@ pub(crate) struct Browser {
     projects: Vec<Project>,
     /// How many projects to skip to find more.
     next: Option<usize>,
+    /// Why the last search failed.
     problem: Option<ForbError>,
     searching: Option<Task<()>>,
     /// By address.
@@ -160,7 +163,7 @@ impl Browser {
         ui::focus(&self.text, window, cx);
     }
 
-    /// Asks what's already in the instance.
+    /// Reads what's already in the instance, and searches for updates if that was long ago.
     fn look_at_instance(&self, cx: &mut Context<Self>) {
         if let Some(id) = &self.instance {
             self.store.update(cx, |store, cx| {
@@ -170,7 +173,7 @@ impl Browser {
         }
     }
 
-    /// Drops every icon that was loaded.
+    /// Forgets every icon, and stops loading more.
     fn forget_icons(&mut self, cx: &mut App) {
         self.loading_icons.clear();
         for (_, icon) in self.icons.drain() {
@@ -178,7 +181,7 @@ impl Browser {
         }
     }
 
-    /// Shows the versions of `project`, or hides them again.
+    /// Opens the details of `project`, or closes them again.
     fn toggle(&mut self, project: &Project, window: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
         if self.is_open(project) {
@@ -244,7 +247,7 @@ impl Browser {
         }
     }
 
-    /// The version that the instance has.
+    /// The version of `project` that the instance has, if any.
     fn installed<'a>(&self, project: &Project, store: &'a Store) -> Option<&'a str> {
         // Each world has its own.
         if project.kind == ProjectKind::DataPack {

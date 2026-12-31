@@ -27,7 +27,8 @@ use crate::{
     ui::{self, on_store},
     widgets,
 };
-use card::{CARD, card, row};
+pub(super) use card::{CARD, FLOWERS, PICTURE};
+use card::{card, row};
 use side::PLACES;
 
 /// The least width of what's next to the cards.

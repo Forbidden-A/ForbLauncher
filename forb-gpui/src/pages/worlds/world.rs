@@ -27,24 +27,7 @@ impl PlacesPage {
     /// One world with its facts and menu.
     pub(super) fn world(&self, index: usize, world: &World, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
-        let mode = match world.mode {
-            _ if world.hardcore => Some(texts.places.hardcore),
-            Some(GameMode::Survival) => Some(texts.places.survival),
-            Some(GameMode::Creative) => Some(texts.places.creative),
-            Some(GameMode::Adventure) => Some(texts.places.adventure),
-            Some(GameMode::Spectator) => Some(texts.places.spectator),
-            None => None,
-        };
-        let day = Day::of(world.last_played);
-        let about = match mode {
-            Some(mode) => (texts.places.world_facts)(mode, day),
-            None if world.is_broken => format!(
-                "{} · {}",
-                texts.common.world_broken,
-                (texts.common.day)(day)
-            ),
-            None => (texts.common.day)(day),
-        };
+        let about = mode_and_day(world, texts);
         let pack_count = world.data_packs.len();
         let packs = (pack_count > 0).then(|| format!("{}: {pack_count}", texts.common.data_packs));
         let version = world.version_id.clone();
@@ -191,6 +174,28 @@ impl PlacesPage {
     }
 }
 
+/// How a world is played and when it was last, or that Forb can't read its file.
+fn mode_and_day(world: &World, texts: &Texts) -> String {
+    let mode = match world.mode {
+        _ if world.hardcore => Some(texts.places.hardcore),
+        Some(GameMode::Survival) => Some(texts.places.survival),
+        Some(GameMode::Creative) => Some(texts.places.creative),
+        Some(GameMode::Adventure) => Some(texts.places.adventure),
+        Some(GameMode::Spectator) => Some(texts.places.spectator),
+        None => None,
+    };
+    let day = Day::of(world.last_played);
+    match mode {
+        Some(mode) => (texts.places.world_facts)(mode, day),
+        None if world.is_broken => format!(
+            "{} · {}",
+            texts.common.world_broken,
+            (texts.common.day)(day)
+        ),
+        None => (texts.common.day)(day),
+    }
+}
+
 /// The files of one world, for the items of its menu.
 #[derive(Clone)]
 struct WorldFiles {
@@ -199,7 +204,7 @@ struct WorldFiles {
 }
 
 impl WorldFiles {
-    /// Does something with the files.
+    /// Runs `work` with the files, and shows what changed.
     fn change<T: Send + 'static, F>(&self, cx: &mut App, work: impl FnOnce(Forb, Self) -> F)
     where
         F: Future<Output = ForbResult<T>> + Send + 'static,

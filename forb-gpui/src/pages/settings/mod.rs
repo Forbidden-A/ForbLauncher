@@ -3,7 +3,9 @@
 mod launcher;
 mod lists;
 mod looks;
+mod network;
 mod storage;
+mod themes;
 
 use std::{
     collections::{BTreeSet, HashMap},
@@ -11,8 +13,7 @@ use std::{
 };
 
 use forb_core::{
-    Daylight, GameSettings, Kit, NetworkSettings, Preset, Settings, Storage, StoragePart,
-    WrongNetwork,
+    Daylight, GameSettings, Kit, Preset, Settings, Storage, StoragePart, WrongNetwork,
 };
 use gpui_kit::{
     assets,
@@ -20,7 +21,6 @@ use gpui_kit::{
     component::{
         Icon, Selectable, Sizable,
         button::{Button, ButtonVariants},
-        input::InputState,
         slider::{SliderEvent, SliderState},
     },
     prelude::FluentBuilder,
@@ -38,10 +38,12 @@ use crate::{
     widgets,
 };
 use looks::TEXT_SIZES;
+use network::NetworkFields;
 
 /// How far sections of a part are from each other.
 const SECTION_GAP: Pixels = px(26.);
 
+/// The parts of the page, each one with its own sections.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Part {
     Forb,
@@ -81,13 +83,9 @@ pub(crate) struct SettingsPage {
     sections: Sections,
     text_size: Entity<SliderState>,
     form: Entity<SettingsForm>,
+    /// What hears the changes of `form`.
     form_changed: Subscription,
-    proxy: Entity<InputState>,
-    downloads: Entity<InputState>,
-    curseforge_key: Entity<InputState>,
-    user_agent: Entity<InputState>,
-    microsoft_app: Entity<InputState>,
-    discord_app: Entity<InputState>,
+    network: NetworkFields,
     /// What was typed there but can't be used.
     wrong_network: WrongNetwork,
     /// Whether something counts only after a restart.
@@ -96,88 +94,48 @@ pub(crate) struct SettingsPage {
     own_themes: Vec<(String, Look)>,
     /// Which themes are hidden, where `true` means the dark ones.
     closed_themes: BTreeSet<bool>,
-    /// Small windows for the themes, by the frame and the light.
+    /// The small windows in the pictures of the themes, by the light.
     pictures: HashMap<Daylight, Arc<RenderImage>>,
     presets: Vec<Preset>,
     kits: Vec<Kit>,
     /// Whether new instances get the player's own options.
     has_defaults: bool,
+    /// What takes how much space, or `None` until it was measured.
     storage: Option<Storage>,
     /// What's being deleted, to be downloaded again.
     freeing: Option<StoragePart>,
+    /// Whether Forb's files are being moved to another folder.
     is_moving: bool,
     /// `Store::file_changes` when the lists were read last.
     file_changes: u64,
-    /// The same with `Store::theme_changes`.
+    /// The store's `own_themes.changes` when the lists were read last.
     theme_changes: u64,
-    _subscriptions: Vec<Subscription>,
+    _subscriptions: [Subscription; 2],
 }
 
 impl SettingsPage {
     /// Creates the page with the current settings in its fields.
     pub(crate) fn new(store: &Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let settings = store.read(cx).settings.clone();
-        let slider = |value: u32, least, most, cx: &mut Context<Self>| {
-            cx.new(|_| {
-                SliderState::new()
-                    .min(least)
-                    .max(most)
-                    .step(1.)
-                    .default_value(value as f32)
-            })
-        };
-        let size = settings.appearance.text_size();
-        let text_size = slider(size, TEXT_SIZES.0, TEXT_SIZES.1, cx);
+        let size = settings.appearance.text_size() as f32;
+        let text_size = cx.new(|_| {
+            SliderState::new()
+                .min(TEXT_SIZES.0)
+                .max(TEXT_SIZES.1)
+                .step(1.)
+                .default_value(size)
+        });
         let sections = Sections::default();
         let (form, form_changed) = Self::form(settings.game, &sections, window, cx);
 
-        let network = settings.network;
-        let proxy_address = network.proxy.unwrap_or_default();
-        let proxy = ui::line(proxy_address, texts(cx).settings.proxy_none, window, cx);
-        let download_count = network.downloads.map(|it| it.to_string());
-        let downloads = ui::line(
-            download_count.unwrap_or_default(),
-            texts(cx).settings.downloads_automatic,
-            window,
-            cx,
-        );
-
-        let key = network.curseforge_key;
-        let key = key.map(|it| it.expose().to_owned()).unwrap_or_default();
-        let curseforge_key = ui::line(key, "", window, cx);
-        curseforge_key.update(cx, |it, cx| it.set_masked(true, window, cx));
-        let mut own = |setting: Option<String>, forbs| {
-            let input = ui::line(setting.unwrap_or_default(), forbs, window, cx);
-            let changed = cx.subscribe(&input, |this, _, event, cx| {
-                this.network_changed(event, cx);
-            });
-            (input, changed)
-        };
-        let (user_agent, user_agent_changed) = own(network.user_agent, NetworkSettings::USER_AGENT);
-        let (microsoft_app, microsoft_app_changed) =
-            own(network.microsoft_app, NetworkSettings::MICROSOFT_APP);
-        let (discord_app, discord_app_changed) = own(
-            network.discord_app,
-            NetworkSettings::DISCORD_APP.unwrap_or_default(),
-        );
-
-        let subscriptions = vec![
-            user_agent_changed,
-            microsoft_app_changed,
-            discord_app_changed,
+        let network = NetworkFields::new(settings.network, window, cx);
+        let subscriptions = [
             cx.subscribe(&text_size, |_, _, event, cx| {
                 if let SliderEvent::Change(value) = event {
                     let size = value.end() as u32;
                     let own = (size != 100).then_some(size);
                     change_settings(cx, |it| it.appearance.text_size = own);
                 }
-            }),
-            cx.subscribe(&proxy, |this, _, event, cx| this.network_changed(event, cx)),
-            cx.subscribe(&downloads, |this, _, event, cx| {
-                this.network_changed(event, cx);
-            }),
-            cx.subscribe(&curseforge_key, |this, _, event, cx| {
-                this.network_changed(event, cx);
             }),
             cx.observe_in(store, window, |this, store, window, cx| {
                 let theme_changes = store.read(cx).own_themes.changes;
@@ -206,12 +164,7 @@ impl SettingsPage {
             text_size,
             form,
             form_changed,
-            proxy,
-            downloads,
-            curseforge_key,
-            user_agent,
-            microsoft_app,
-            discord_app,
+            network,
             wrong_network: WrongNetwork::default(),
             needs_restart: false,
             own_themes: Vec::new(),
@@ -249,15 +202,13 @@ impl SettingsPage {
         });
         (form, changed)
     }
-}
 
-impl SettingsPage {
     /// Shows the hints in the fields in the current language.
     pub(crate) fn change_language(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let texts = texts(cx);
         let hints = [
-            (&self.proxy, texts.settings.proxy_none),
-            (&self.downloads, texts.settings.downloads_automatic),
+            (&self.network.proxy, texts.settings.proxy_none),
+            (&self.network.downloads, texts.settings.downloads_automatic),
         ];
         for (field, hint) in hints {
             field.update(cx, |it, cx| it.set_placeholder(hint, window, cx));

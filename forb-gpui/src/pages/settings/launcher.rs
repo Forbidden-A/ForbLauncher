@@ -1,18 +1,12 @@
-//! Forb itself: its behaviour, network and folders.
+//! What Forb itself does, and the folders where it looks for instances.
 
-use forb_core::{LauncherSettings, LauncherSwitch, NetworkSettings, TypedNetwork, WhilePlaying};
+use forb_core::{LauncherSettings, LauncherSwitch, WhilePlaying};
 use gpui_kit::{
-    component::{
-        Sizable,
-        button::Button,
-        input::{Input, InputEvent},
-        menu::DropdownMenu,
-        switch::Switch,
-    },
+    component::{Sizable, button::Button, menu::DropdownMenu, switch::Switch},
     *,
 };
 
-use super::{SettingsPage, change_settings, in_order, looks::MENU};
+use super::{SettingsPage, change_settings, in_order};
 use crate::{
     store::Store,
     texts::texts,
@@ -21,32 +15,6 @@ use crate::{
 };
 
 impl SettingsPage {
-    /// Uses what the player typed about the network, and marks what's wrong.
-    pub(super) fn network_changed(&mut self, event: &InputEvent, cx: &mut Context<Self>) {
-        if !matches!(event, InputEvent::Change) {
-            return;
-        }
-        let mut network = self.store.read(cx).settings.network.clone();
-        self.wrong_network = network.read_typed(TypedNetwork {
-            proxy: &ui::text_of(&self.proxy, cx),
-            downloads: &ui::text_of(&self.downloads, cx),
-            curseforge_key: &ui::text_of(&self.curseforge_key, cx),
-            user_agent: &ui::text_of(&self.user_agent, cx),
-            microsoft_app: &ui::text_of(&self.microsoft_app, cx),
-            discord_app: &ui::text_of(&self.discord_app, cx),
-        });
-        let old = &self.store.read(cx).settings.network;
-        if network != *old {
-            // The rest counts right away.
-            self.needs_restart |=
-                (&network.proxy, network.downloads) != (&old.proxy, old.downloads);
-            self.store.update(cx, |store, cx| {
-                store.change_settings(cx, |it| it.network = network);
-            });
-        }
-        cx.notify();
-    }
-
     /// Every section about Forb itself.
     pub(super) fn forb_part(&self, cx: &mut Context<Self>) -> Div {
         in_order([
@@ -144,84 +112,7 @@ impl SettingsPage {
         ];
         self.sections.section(texts.settings.while_playing, rows)
     }
-
-    /// How Forb gets things from the internet.
-    fn internet_section(&self, cx: &App) -> Div {
-        let texts = texts(cx);
-        let restart = self.needs_restart.then(|| {
-            let restart = Button::new("restart-now")
-                .small()
-                .label(texts.common.restart)
-                .on_click(|_, _, cx| ui::restart(cx));
-            widgets::setting(texts.settings.after_restart, None, restart, cx)
-        });
-        let wrong = self.wrong_network;
-        let rows = [
-            widgets::checked_setting(
-                texts.settings.proxy,
-                texts.settings.proxy_hint,
-                wrong.proxy.then(|| texts.settings.proxy_wrong.into()),
-                field(Input::new(&self.proxy)),
-                cx,
-            ),
-            widgets::checked_setting(
-                texts.settings.downloads_at_once,
-                texts.settings.downloads_hint,
-                wrong
-                    .downloads
-                    .then(|| (texts.settings.downloads_wrong)(NetworkSettings::MOST_DOWNLOADS)),
-                field(Input::new(&self.downloads)),
-                cx,
-            ),
-            widgets::checked_setting(
-                texts.settings.curseforge_key,
-                texts.settings.curseforge_key_hint,
-                wrong
-                    .curseforge_key
-                    .then(|| texts.settings.curseforge_key_wrong.into()),
-                field(Input::new(&self.curseforge_key).mask_toggle()),
-                cx,
-            ),
-        ];
-        self.sections
-            .section(texts.settings.internet, rows.into_iter().chain(restart))
-    }
-
-    /// What Forb tells others about itself.
-    fn advanced_section(&self, cx: &App) -> Div {
-        let texts = texts(cx);
-        let wrong = self.wrong_network;
-        let row = |name, hint, wrong: Option<&'static str>, input| {
-            let wrong = wrong.map(Into::into);
-            let input = field(Input::new(input)).w(ID);
-            widgets::checked_setting(name, hint, wrong, input, cx)
-        };
-        let rows = [
-            row(
-                texts.settings.user_agent,
-                texts.settings.user_agent_hint,
-                wrong.user_agent.then_some(texts.settings.user_agent_wrong),
-                &self.user_agent,
-            ),
-            row(
-                texts.settings.microsoft_app,
-                texts.settings.microsoft_app_hint,
-                wrong.microsoft_app.then_some(texts.settings.app_wrong),
-                &self.microsoft_app,
-            ),
-            row(
-                texts.settings.discord_app,
-                texts.settings.discord_app_hint,
-                wrong.discord_app.then_some(texts.settings.app_wrong),
-                &self.discord_app,
-            ),
-        ];
-        self.sections.section(texts.settings.advanced, rows)
-    }
 }
-
-/// Wide enough for the ID of an app at Microsoft.
-const ID: Pixels = px(330.);
 
 /// What Forb does once a game started.
 fn while_playing(launcher: &LauncherSettings, cx: &App) -> Div {
@@ -273,12 +164,6 @@ fn play_reminder(launcher: &LauncherSettings, cx: &App) -> Div {
     });
     let hint = Some(texts.settings.play_reminder_hint.into());
     widgets::setting(texts.settings.play_reminder, hint, menu, cx)
-}
-
-/// A field at the end of a setting's line.
-fn field(input: Input) -> Div {
-    let input = input.h(widgets::CONTROL_HEIGHT);
-    div().w(MENU).text_left().child(input)
 }
 
 /// Other folders with instances.

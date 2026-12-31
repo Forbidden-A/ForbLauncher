@@ -27,11 +27,12 @@ use crate::{
     widgets,
 };
 
+/// Where Minecraft's EULA is.
 const EULA: &str = "https://aka.ms/MinecraftEULA";
-/// Older lines are forgotten.
+/// How many lines of the log stay, where older ones are forgotten.
 const MAX_LINES: usize = 5000;
 
-/// What a server starts with, until it does.
+/// What a server starts with, as chosen on the page.
 struct Setup {
     /// Whether it has a world, which then stays.
     has_world: bool,
@@ -56,6 +57,7 @@ pub(crate) struct ServerPage {
     lines: VecDeque<SharedString>,
     /// The number of the first line that isn't in `lines`.
     next: u64,
+    /// Whether the server ran when the page was updated last.
     was_running: bool,
     command: Entity<InputState>,
     scroll: UniformListScrollHandle,
@@ -185,7 +187,7 @@ impl ServerPage {
         port.filter(|it| *it != 0)
     }
 
-    /// Where others find the server, with the port if it isn't the usual one.
+    /// Where others find the server, with the port if it isn't the default one.
     fn at(&self, address: &str, cx: &App) -> String {
         match self.typed_port(cx) {
             Some(port) if port != ServerStart::DEFAULT_PORT => format!("{address}:{port}"),
@@ -193,7 +195,7 @@ impl ServerPage {
         }
     }
 
-    /// Adds what the server printed since the last time.
+    /// Adds what the server printed since the last time, starting again with a new server.
     fn read(&mut self, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
         let is_running = store.runs_server(&self.id);

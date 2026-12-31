@@ -12,6 +12,7 @@ use gpui_kit::{
 use super::{SettingsForm, with_text};
 use crate::{texts::texts, theme::look, ui, widgets};
 
+/// Where a game can start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum PlaceKind {
     Menu,

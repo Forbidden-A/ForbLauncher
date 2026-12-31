@@ -66,7 +66,7 @@ pub(crate) struct SettingsForm {
 
 impl EventEmitter<GameSettings> for SettingsForm {}
 
-/// Goes up to all the memory of this computer, starting at `megabytes`.
+/// A slider up to all the memory of this computer, starting at `megabytes`.
 pub(crate) fn memory_slider(megabytes: u32, cx: &mut App) -> Entity<SliderState> {
     let total = total_memory_mb().unwrap_or(ASSUMED_MEMORY) as f32;
     cx.new(|_| {

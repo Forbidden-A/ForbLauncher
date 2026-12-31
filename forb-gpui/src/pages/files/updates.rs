@@ -52,7 +52,21 @@ impl FilesPage {
         Some(button)
     }
 
-    /// What's at the end of the line above the mods.
+    /// `button` with how far the update is, where a click cancels it.
+    fn cancel_button(&self, button: Button, cx: &App) -> Button {
+        let (texts, id) = (texts(cx), self.id.clone());
+        let fraction = self.store.read(cx).update_fraction(&id);
+        let label = match fraction {
+            Some(fraction) => (texts.files.updating)((fraction * 100.) as u32),
+            None => texts.common.starting.into(),
+        };
+        button
+            .label(label)
+            .tooltip(texts.common.cancel)
+            .on_click(on_store(move |store, cx| store.cancel_updates(&id, cx)))
+    }
+
+    /// The buttons for updates above the mods, whichever fit to what's known now.
     pub(super) fn update_buttons(
         &self,
         content: &InstanceContent,
@@ -65,14 +79,10 @@ impl FilesPage {
         let buttons = widgets::row(cx).flex_none().gap(px(6.));
         let id = self.id.clone();
         if state.is_some_and(ModUpdates::installing) {
-            let percent = store.update_fraction(&id).map(|it| (it * 100.) as u32);
-            let cancel = Button::new("cancel-updates")
+            let button = Button::new("cancel-updates")
                 .custom(widgets::quiet_accent(cx))
-                .xsmall()
-                .label(percent.map_or(texts.common.starting.into(), texts.files.updating))
-                .tooltip(texts.common.cancel)
-                .on_click(on_store(move |store, cx| store.cancel_updates(&id, cx)));
-            return buttons.child(cancel);
+                .xsmall();
+            return buttons.child(self.cancel_button(button, cx));
         }
 
         let buttons = buttons.children(self.undo_button(content, cx));
@@ -233,15 +243,7 @@ impl FilesPage {
             .px(px(11.))
             .font_weight(FontWeight::SEMIBOLD);
         if state.is_some_and(ModUpdates::installing) {
-            let percent = store.update_fraction(&id).map(|it| (it * 100.) as u32);
-            let label = percent.map_or(texts.common.starting.into(), texts.files.updating);
-            let cancel = on_store(move |store, cx| store.cancel_updates(&id, cx));
-            return Some(
-                button
-                    .label(label)
-                    .tooltip(texts.common.cancel)
-                    .on_click(cancel),
-            );
+            return Some(self.cancel_button(button, cx));
         }
         let updates = updatable(content, updates);
         if updates.is_empty() {
@@ -258,7 +260,7 @@ impl FilesPage {
         })
     }
 
-    /// The version of a mod, and the one that's out.
+    /// The version of a mod, and the newer one if there's one.
     pub(super) fn version_line(
         &self,
         version: Option<String>,
@@ -304,7 +306,7 @@ impl FilesPage {
         short.unwrap_or_else(|| version.to_owned())
     }
 
-    /// Asks whether the player wants the beta of the mod `name`.
+    /// The button that asks whether the player wants the beta of the mod `name`.
     pub(super) fn beta_button(&self, index: usize, name: &str, beta: &Update, cx: &App) -> Popover {
         let updates = self.store.read(cx).installing.updates.get(&self.id);
         let version = self.short_version(&beta.version().name, cx);

@@ -1,4 +1,4 @@
-//! The parts of the page.
+//! The figure in front of a window with what changes it, and how the page is laid out.
 
 use forb_core::{Flower, Frame};
 use gpui_kit::{
@@ -6,15 +6,13 @@ use gpui_kit::{
     base::LogicalStyledExt,
     component::{
         Icon, IconName, Sizable, button::Button, menu::DropdownMenu, slider::Slider,
-        spinner::Spinner, switch::Switch, tooltip::Tooltip,
+        spinner::Spinner, tooltip::Tooltip,
     },
-    prelude::FluentBuilder,
     *,
 };
 
-use super::{FIGURE, SMALL, SkinsPage};
+use super::{FIGURE, SkinsPage};
 use crate::{
-    full_text::full_text,
     store::Store,
     tabs::TOP_BAR,
     texts::texts,
@@ -24,11 +22,12 @@ use crate::{
 };
 
 /// How high the lines above capes and saved skins are, so that both start alike.
-const TITLE_LINE: Pixels = px(32.);
+pub(super) const TITLE_LINE: Pixels = px(32.);
 /// How wide the card with the figure is.
 const STAGE_WIDTH: f32 = 336.;
-/// How wide and high the window behind the figure is, and the least height in a low window.
+/// How wide and high the window behind the figure is.
 const WINDOW: (f32, f32) = (316., 440.);
+/// How high it still is when Forb's window is low.
 const LEAST_HEIGHT: f32 = 230.;
 /// How much of the page's height everything else needs.
 const AROUND_WINDOW: f32 = 315.;
@@ -41,9 +40,7 @@ const ZOOM_WAY: f32 = 400.;
 /// How many flowers grow in front of the figure.
 const FLOWERS: usize = 17;
 /// How wide the card with the capes is.
-const CAPES_WIDTH: Pixels = px(284.);
-/// How big the picture of a cape is.
-const CAPE: Size<Pixels> = size(px(45.), px(72.));
+pub(super) const CAPES_WIDTH: Pixels = px(284.);
 
 impl SkinsPage {
     /// The player in front of a window, with what changes them.
@@ -295,245 +292,7 @@ impl SkinsPage {
             .children(undo)
     }
 
-    /// The player's skins, where a click tries one on.
-    fn collection(&self, cx: &mut Context<Self>) -> Div {
-        let texts = texts(cx);
-        let button = |id, icon: assets::IconName, name: &'static str| {
-            Button::new(id)
-                .h(px(32.))
-                .px(px(12.))
-                .flex_none()
-                .border_0()
-                .font_weight(FontWeight::SEMIBOLD)
-                .icon(Icon::new(icon).with_size(px(16.)))
-                .label(name)
-        };
-        let is_unsaved = self.shown.is_some() && self.chosen.is_none();
-        let keep = is_unsaved.then(|| {
-            button("save-skin", assets::IconName::Plus, texts.skins.keep_skin)
-                .on_click(cx.listener(|this, _, window, cx| this.ask_to_save(window, cx)))
-        });
-        let file = button("skin-file", assets::IconName::FileUp, texts.skins.add_file)
-            .on_click(cx.listener(|this, _, _, cx| this.choose_file(cx)));
-        let player = button(
-            "skin-player",
-            assets::IconName::UserSearch,
-            texts.skins.copy_skin,
-        )
-        .on_click(cx.listener(|this, _, window, cx| this.ask_for_player(window, cx)));
-        let title = widgets::row(cx)
-            .flex_wrap()
-            .gap(px(8.))
-            .min_h(TITLE_LINE)
-            .mb(px(12.))
-            .child(widgets::subtitle(texts.skins.my_skins).flex_1())
-            .children(keep)
-            .child(file)
-            .child(player);
-        let saved = (0..self.saved.len()).map(|it| self.saved_skin(it, cx).into_any_element());
-        let saved: Vec<_> = saved.collect();
-        let empty = saved
-            .is_empty()
-            .then(|| widgets::quiet(texts.skins.no_skins, cx));
-        let saved = widgets::row(cx)
-            .items_start()
-            .flex_wrap()
-            .gap(px(10.))
-            .children(saved);
-        div().child(title).children(empty).child(saved)
-    }
-
-    /// One saved skin with its menu.
-    fn saved_skin(&self, index: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        const PICTURE: Size<Pixels> = size(px(160.), px(158.));
-
-        let texts = texts(cx);
-        let saved = &self.saved[index];
-        let frame_kind = Frame::ALL[index % Frame::ALL.len()];
-        let frame = FrameLook::quiet(frame_kind, cx);
-        let is_shown = self.chosen == Some(index);
-        let player = saved.picture.clone().map(|picture| {
-            // It only shows down to the waist.
-            img(picture)
-                .absolute()
-                .top(px(-8.))
-                .left((PICTURE.width - px(SMALL.0)) / 2.)
-                .w(px(SMALL.0))
-                .h(px(SMALL.1))
-        });
-        let picture = div()
-            .relative()
-            .w(PICTURE.width)
-            .h(PICTURE.height)
-            .overflow_hidden()
-            .rounded(RADIUS)
-            .bg(white().opacity(if look(cx).dark { 0.1 } else { 0.45 }))
-            .children(player);
-        let is_current = self.current == Some(index);
-        let current = is_current.then(|| worn_mark(cx));
-        let (view, removed) = (cx.weak_entity(), saved.skin.clone());
-        let menu = ui::more_menu(
-            ("skin-menu", index),
-            Some(&saved.skin.name),
-            cx,
-            move |menu, _, _| {
-                let (view, skin) = (view.clone(), removed.clone());
-                let (renaming, renamed) = (view.clone(), removed.clone());
-                menu.item(ui::item(texts.common.rename, move |window, cx| {
-                    let skin = renamed.clone();
-                    let _ = renaming.update(cx, |this: &mut Self, cx| {
-                        this.ask_to_rename(skin, window, cx);
-                    });
-                }))
-                .item(
-                    ui::item(texts.common.move_to_trash, move |window, cx| {
-                        let (view, skin) = (view.clone(), skin.clone());
-                        let names = [skin.name.clone()];
-                        let work = move |_: &mut Window, cx: &mut App| {
-                            let skin = skin.clone();
-                            let _ = view.update(cx, |this: &mut Self, cx| this.delete(skin, cx));
-                        };
-                        ui::ask_to_trash(&names, work, window, cx);
-                    })
-                    .danger(),
-                )
-            },
-        );
-        let name = widgets::row(cx)
-            .w(PICTURE.width)
-            .h(px(40.))
-            .ps(px(6.), cx)
-            .gap(px(4.))
-            .child(
-                widgets::heading(15., saved.skin.name.clone())
-                    .flex_1()
-                    .min_w_0()
-                    .truncate(),
-            )
-            .children(current)
-            .child(menu);
-        let card = widgets::stepped(frame.color, widgets::STEP)
-            .p(px(8.))
-            .text_color(frame.text)
-            .child(picture)
-            .child(name);
-        let content = saved.content.clone();
-        let edge = if is_shown {
-            look(cx).accent
-        } else {
-            transparent_black()
-        };
-        widgets::stepped(edge, widgets::STEP)
-            .id(("saved-skin", index))
-            .p(px(4.))
-            .cursor_pointer()
-            .tab_index(0)
-            .role(Role::Button)
-            .aria_label(saved.skin.name.clone())
-            .aria_selected(is_shown)
-            .on_click(cx.listener(move |this, _, _, cx| this.show(content.clone(), cx)))
-            .child(card)
-    }
-
-    /// What the account can wear on its back, or why that's not known, with the capes next to
-    /// each other if it `is_wide`.
-    fn capes(&self, is_wide: bool, cx: &mut Context<Self>) -> Div {
-        let texts = texts(cx);
-        let elytra = self.figure.is_some().then(|| {
-            Switch::new("elytra")
-                .small()
-                .checked(self.has_elytra)
-                .label(texts.skins.elytra)
-                .on_change(cx.listener(|this, has: &bool, _, cx| this.show_elytra(*has, cx)))
-        });
-        let part = div().flex().flex_col().child(
-            widgets::row(cx)
-                .min_h(TITLE_LINE)
-                .mb(px(12.))
-                .child(widgets::subtitle(texts.skins.capes).flex_1())
-                .children(elytra),
-        );
-        let looks = match (&self.account, &self.looks) {
-            (None, _) => {
-                let sign_in = Button::new("skins-sign-in")
-                    .label(texts.common.sign_in)
-                    .on_click(ui::on_store(Store::go_to_sign_in));
-                return part
-                    .gap(px(12.))
-                    .child(widgets::quiet(texts.skins.skins_sign_in, cx))
-                    .child(widgets::row(cx).child(sign_in));
-            }
-            (_, Some(Err(error))) => {
-                let again = cx.listener(|this, _: &ClickEvent, _, cx| this.load(cx));
-                return part.child(widgets::failed(texts.error(error), again, cx));
-            }
-            (_, None) => return part.child(Spinner::new()),
-            (_, Some(Ok(looks))) => looks,
-        };
-        if looks.capes.is_empty() {
-            return part.child(widgets::note(texts.skins.no_capes, cx));
-        }
-
-        let worn = self.worn_cape();
-        let capes = looks.capes.iter();
-        let cape_names = capes.map(|it| (Some(it.id.clone()), SharedString::from(&it.name)));
-        let cape_choices = [(None, texts.skins.no_cape.into())]
-            .into_iter()
-            .chain(cape_names);
-        let capes = cape_choices.enumerate().map(|(index, (id, name))| {
-            let look = look(cx);
-            let is_shown = self.cape == id;
-            let side = match &id {
-                Some(id) => {
-                    let side = self.cape_sides.get(id).cloned();
-                    div().children(side.map(|it| img(it).size_full()))
-                }
-                None => div()
-                    .border_2()
-                    .border_dashed()
-                    .border_color(look.quiet_text),
-            };
-            let current = (id == worn).then(|| worn_mark(cx));
-            widgets::row(cx)
-                .id(("cape", index))
-                .h(px(92.))
-                .when(is_wide, |it| it.w(CAPES_WIDTH - px(28.)))
-                .px(px(10.))
-                .gap(px(14.))
-                .rounded(RADIUS)
-                .border_2()
-                .border_color(if is_shown {
-                    look.accent
-                } else {
-                    transparent_black()
-                })
-                .when(is_shown, |it| it.bg(look.selected))
-                .when(!is_shown, |it| it.hover(|it| it.bg(look.card)))
-                .cursor_pointer()
-                .tab_index(0)
-                .role(Role::Button)
-                .aria_label(name.clone())
-                .aria_selected(is_shown)
-                .on_click(cx.listener(move |this, _, _, cx| this.choose_cape(id.clone(), cx)))
-                .child(side.flex_none().w(CAPE.width).h(CAPE.height))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(full_text(name)),
-                )
-                .children(current)
-        });
-        if is_wide {
-            let capes = widgets::row(cx).flex_wrap().gap(px(6.)).children(capes);
-            return part.child(capes);
-        }
-        part.gap(px(6.)).children(capes)
-    }
-
-    /// Whose looks the page is about.
+    /// The menu that chooses the account whose looks are shown.
     fn wearer(&self, cx: &App) -> Option<Div> {
         let accounts = self.store.read(cx).accounts.accounts.clone();
         let chosen = self.account.clone()?;
@@ -663,7 +422,7 @@ impl Render for SkinsPage {
 }
 
 /// The mark of the skin or cape that the account wears.
-fn worn_mark(cx: &App) -> Div {
+pub(super) fn worn_mark(cx: &App) -> Div {
     widgets::row(cx)
         .gap(px(4.))
         .text_size(text_size(12.))

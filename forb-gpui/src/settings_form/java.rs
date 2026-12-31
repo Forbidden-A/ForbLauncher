@@ -12,7 +12,7 @@ use super::{SettingsForm, with_text};
 use crate::{
     full_text::full_text,
     store::Store,
-    texts::texts,
+    texts::{Texts, texts},
     theme::look,
     ui::{self, Wanted},
     widgets,
@@ -21,14 +21,13 @@ use crate::{
 /// How long to wait for the next key press before Java looks at the arguments.
 const CHECK_DELAY: Duration = Duration::from_millis(700);
 
+/// How many megabytes the slider for the memory moves at once.
 pub(super) const MEMORY_STEP: f32 = 512.;
-
+/// The least megabytes that the player can choose.
 pub(super) const LEAST_MEMORY: f32 = 1024.;
-
-/// Without a choice, the slider starts here.
+/// Where the slider for the memory starts without a choice, in megabytes.
 pub(crate) const DEFAULT_MEMORY: u32 = 4096;
-
-/// If the OS doesn't say how much there is.
+/// How many megabytes this computer has if the system doesn't say it.
 pub(super) const ASSUMED_MEMORY: u64 = 16 * 1024;
 
 /// The Java that the player can choose.
@@ -98,7 +97,7 @@ impl SettingsForm {
         (!problems.is_empty()).then(|| problems.join("\n"))
     }
 
-    /// Shows what Forb chose for the instance `id`.
+    /// Makes this the form of the instance `id`, and loads what Forb chose for it.
     pub(crate) fn load_opinions(
         &mut self,
         id: &InstanceId,
@@ -242,14 +241,7 @@ impl SettingsForm {
                 this.changed(cx);
             }
         });
-        let hint = match (own, &self.opinions) {
-            (JavaKind::Forbs, Some(it)) => Some(match it.java_reason {
-                JavaReason::Mojang => (texts.settings.java_mojang)(it.java),
-                JavaReason::Newer => (texts.settings.java_newer)(it.java),
-            }),
-            (JavaKind::From(_), _) => Some(texts.settings.java_downloaded.into()),
-            _ => None,
-        };
+        let hint = self.java_hint(own, texts);
         let choices = widgets::choices("java", kinds, own, choose, cx);
         let line = widgets::setting(texts.common.version, hint, choices, cx);
         let Some(JavaChoice::Own(path)) = &self.settings.java else {
@@ -261,8 +253,36 @@ impl SettingsForm {
         } else {
             forb_texts::short_path(path)
         };
+        div()
+            .border_t_1()
+            .border_color(look(cx).hairline)
+            .child(line.border_t_0())
+            .child(
+                widgets::row(cx)
+                    .pb(px(14.))
+                    .gap(px(12.))
+                    .child(div().flex_1().min_w_0().truncate().child(full_text(shown)))
+                    .child(self.own_java_button(cx)),
+            )
+    }
+
+    /// Why Forb chose which Java, or where a chosen one comes from.
+    fn java_hint(&self, kind: JavaKind, texts: &Texts) -> Option<String> {
+        match (kind, &self.opinions) {
+            (JavaKind::Forbs, Some(it)) => Some(match it.java_reason {
+                JavaReason::Mojang => (texts.settings.java_mojang)(it.java),
+                JavaReason::Newer => (texts.settings.java_newer)(it.java),
+            }),
+            (JavaKind::From(_), _) => Some(texts.settings.java_downloaded.into()),
+            _ => None,
+        }
+    }
+
+    /// The menu with the Javas on this computer, which also takes another file.
+    fn own_java_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let texts = texts(cx);
         let (view, javas) = (cx.weak_entity(), self.javas.clone().unwrap_or_default());
-        let list = Button::new("own-java")
+        Button::new("own-java")
             .small()
             .label(texts.settings.choose)
             .dropdown_caret(true)
@@ -285,18 +305,7 @@ impl SettingsForm {
                     .item(ui::item(texts.settings.other_file, move |_, cx| {
                         let _ = view.update(cx, |this, cx| this.choose_java(cx));
                     }))
-            });
-        div()
-            .border_t_1()
-            .border_color(look(cx).hairline)
-            .child(line.border_t_0())
-            .child(
-                widgets::row(cx)
-                    .pb(px(14.))
-                    .gap(px(12.))
-                    .child(div().flex_1().min_w_0().truncate().child(full_text(shown)))
-                    .child(list),
-            )
+            })
     }
 
     /// Whether the player wants an own Java, but didn't choose which.
@@ -304,7 +313,7 @@ impl SettingsForm {
         self.settings.java == Some(JavaChoice::Own(PathBuf::new()))
     }
 
-    /// Uses the player's own Java.
+    /// Uses the Java at `path`.
     fn use_java(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         self.settings.java = Some(JavaChoice::Own(path));
         self.check_arguments(cx);

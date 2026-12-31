@@ -30,6 +30,7 @@ use crate::{
 /// How many pictures a project's page shows.
 const PICTURES: usize = 12;
 
+/// The names in the menu with the versions.
 pub(super) type Versions = Names;
 
 /// The project that the player clicked, with its versions to choose from.
@@ -42,7 +43,9 @@ pub(super) struct Details {
     pub(super) shows_changelog: bool,
     /// `None` until they're there.
     pub(super) versions: Option<Vec<ProjectVersion>>,
+    /// The menu with `versions`.
     pub(super) list: Entity<SelectState<Versions>>,
+    /// The place of the chosen one in `versions`.
     pub(super) chosen: Option<usize>,
     pub(super) _loading: Task<()>,
     pub(super) _page: Task<()>,
@@ -175,7 +178,7 @@ impl Browser {
         cx.notify();
     }
 
-    /// What's at the end of a project's line.
+    /// What's at the end of a project's line, e.g., the button that installs it.
     pub(super) fn action(
         &self,
         index: usize,
@@ -250,7 +253,7 @@ impl Browser {
         }
     }
 
-    /// The versions of the project that's open.
+    /// The menu with the versions of the open project, and the button that installs one.
     pub(super) fn versions(&self, project: &Project, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let store = self.store.read(cx);
@@ -441,7 +444,7 @@ fn pictures(page: &ProjectPage, cx: &App) -> Option<impl IntoElement + use<>> {
     })
 }
 
-/// What the author wrote, about the project or about its newest version.
+/// What the author wrote, about the project or about the chosen version.
 fn text(details: &Details, cx: &App) -> AnyElement {
     let texts = texts(cx);
     let text = if details.shows_changelog {

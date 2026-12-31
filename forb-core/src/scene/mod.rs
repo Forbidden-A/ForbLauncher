@@ -55,6 +55,11 @@ pub enum Daylight {
 }
 
 impl Daylight {
+    /// The light that fits a theme, without any lights on.
+    pub fn of_theme(is_dark: bool) -> Self {
+        if is_dark { Self::Night } else { Self::Day }
+    }
+
     /// Whether it's dark outside, also with the light on.
     pub fn is_night(self) -> bool {
         self != Self::Day

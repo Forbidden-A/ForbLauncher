@@ -31,7 +31,9 @@ use crate::{
     ui, widgets,
 };
 
+/// How wide and high an icon is.
 const ICON_SIDE: Pixels = px(32.);
+/// How many pixels an icon has.
 const ICON_SIZE: (u32, u32) = (64, 64);
 /// How many mods get their icons at once.
 const ICONS_AT_ONCE: usize = 16;
@@ -132,7 +134,7 @@ impl FilesPage {
         }
     }
 
-    /// Looks at the instance's folder again.
+    /// Reads the instance's files again, and searches for updates if that was long ago.
     pub(crate) fn read(&mut self, cx: &mut Context<Self>) {
         self.store
             .update(cx, |store, cx| store.search_updates_if_old(&self.id, cx));
@@ -276,7 +278,7 @@ pub(crate) struct WantsToBrowse;
 
 impl EventEmitter<WantsToBrowse> for FilesPage {}
 
-/// What a player without any files can do.
+/// The button that opens the browser, for a panel without files.
 fn browse_button(cx: &mut Context<FilesPage>) -> Div {
     let button = Button::new("browse-first")
         .label(texts(cx).common.browse_online)

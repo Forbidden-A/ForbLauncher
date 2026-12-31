@@ -13,7 +13,7 @@ use gpui_kit::{
         ActiveTheme, Disableable, Icon, Sizable,
         button::{Button, ButtonVariants},
         input::Input,
-        menu::DropdownMenu,
+        menu::{DropdownMenu, PopupMenuItem},
         switch::Switch,
     },
     prelude::FluentBuilder,
@@ -22,8 +22,13 @@ use gpui_kit::{
 
 use super::{FilesPage, browse_button, filled, groups::group_items, nothing, tile};
 use crate::{
-    full_text::full_text, give_packs, missing, mod_about, pages::instance::panel::Space,
-    store::Store, texts::texts, theme::look, ui, version_dialog, versions, widgets,
+    full_text::full_text,
+    give_packs, missing, mod_about,
+    pages::instance::panel::Space,
+    store::Store,
+    texts::{Texts, texts},
+    theme::look,
+    ui, version_dialog, versions, widgets,
 };
 
 /// Lets the player choose a mod loader for an instance that has none.
@@ -162,7 +167,7 @@ impl FilesPage {
         Some(button)
     }
 
-    /// One mod with its switch, problems and update.
+    /// One mod with its switch, problems and update, where small panels leave out some of it.
     fn mod_row(
         &self,
         index: usize,
@@ -256,31 +261,15 @@ impl FilesPage {
             .child(div().pe(px(4.), cx).child(switch))
     }
 
-    /// Says why a mod may not work.
+    /// The icon that says why a mod may not work, where a click helps if Forb knows how.
     fn problem_icon(&self, index: usize, found: &Mod, cx: &App) -> Option<Button> {
         if found.problems.is_empty() {
             return None;
         }
 
         let texts = texts(cx);
-        let problems = found
-            .problems
-            .iter()
-            .map(|problem| match problem {
-                ModProblem::Unreadable => texts.files.mod_unreadable.to_owned(),
-                ModProblem::NoLoader => texts.files.mod_needs_loader.to_owned(),
-                ModProblem::Off { name, .. } => (texts.files.mod_off)(name),
-                ModProblem::OtherVersion(name) => (texts.files.mod_other_version)(name),
-                ModProblem::Breaks(name) => (texts.files.mod_breaks)(name),
-                ModProblem::WrongLoader(loaders) => {
-                    let names: Vec<_> = loaders.iter().map(ToString::to_string).collect();
-                    (texts.files.mod_wrong_loader)(&names.join(", "))
-                }
-                ModProblem::WrongMinecraft => texts.files.mod_wrong_minecraft.to_owned(),
-                ModProblem::Missing(id) => (texts.files.mod_missing)(id),
-                ModProblem::Twice => texts.files.mod_twice.to_owned(),
-            })
-            .collect::<Vec<_>>();
+        let problems = found.problems.iter().map(|it| problem_text(it, texts));
+        let problems: Vec<_> = problems.collect();
         let first = problems.first().cloned().unwrap_or_default();
         let problems = problems.join("\n");
         let mut kinds = found.problems.iter();
@@ -322,7 +311,7 @@ impl FilesPage {
         Some(button)
     }
 
-    /// The menu of a mod.
+    /// The menu with what can be done with a mod.
     fn mod_menu(
         &self,
         index: usize,
@@ -358,38 +347,15 @@ impl FilesPage {
                             cx.open_url(&page)
                         }));
                 }
-                let (locked, lock_id, lock_path) = (found.locked, id.clone(), path.clone());
-                menu = menu.item(
-                    ui::store_item(texts.files.lock_mod, move |store, cx| {
-                        let (id, path) = (lock_id.clone(), lock_path.clone());
-                        store.run_file_command(cx, move |forb| async move {
-                            forb.lock_file(&id, &path, !locked).await
-                        });
-                    })
-                    .checked(locked),
-                );
+                menu = menu.item(lock_item(&id, &found, texts));
                 let (grouped, group_path) = (view.clone(), path.clone());
                 let (groups, own) = (groups.clone(), found.group.clone());
                 menu = menu.submenu(texts.files.group, window, cx, move |menu, _, cx| {
                     let paths = vec![group_path.clone()];
                     group_items(menu, &grouped, paths, &groups, own.as_deref(), cx)
                 });
-                if let Some(mod_id) = found.id.clone() {
-                    let id = id.clone();
-                    menu = menu.item(ui::store_item(
-                        texts.files.mod_settings,
-                        move |store, cx| {
-                            let (id, mod_id) = (id.clone(), mod_id.clone());
-                            store.run_command_then(
-                                cx,
-                                move |forb| async move {
-                                    let files = forb.mod_settings_files(&id, &mod_id).await?;
-                                    files.into_iter().next().ok_or(ForbError::NoSettingsFile)
-                                },
-                                |_, file, cx| ui::open_text(file, cx),
-                            );
-                        },
-                    ));
+                if let Some(mod_id) = &found.id {
+                    menu = menu.item(settings_item(&id, mod_id, texts));
                 }
                 let view = view.clone();
                 menu.separator().item(
@@ -403,4 +369,50 @@ impl FilesPage {
             },
         )
     }
+}
+
+/// What's wrong with a mod, in words.
+fn problem_text(problem: &ModProblem, texts: &Texts) -> String {
+    match problem {
+        ModProblem::Unreadable => texts.files.mod_unreadable.to_owned(),
+        ModProblem::NoLoader => texts.files.mod_needs_loader.to_owned(),
+        ModProblem::Off { name, .. } => (texts.files.mod_off)(name),
+        ModProblem::OtherVersion(name) => (texts.files.mod_other_version)(name),
+        ModProblem::Breaks(name) => (texts.files.mod_breaks)(name),
+        ModProblem::WrongLoader(loaders) => {
+            let names: Vec<_> = loaders.iter().map(ToString::to_string).collect();
+            (texts.files.mod_wrong_loader)(&names.join(", "))
+        }
+        ModProblem::WrongMinecraft => texts.files.mod_wrong_minecraft.to_owned(),
+        ModProblem::Missing(id) => (texts.files.mod_missing)(id),
+        ModProblem::Twice => texts.files.mod_twice.to_owned(),
+    }
+}
+
+/// The menu item that keeps a mod at its version, or lets it be updated again.
+fn lock_item(id: &InstanceId, found: &Mod, texts: &Texts) -> PopupMenuItem {
+    let (id, path, locked) = (id.clone(), found.path(), found.locked);
+    let item = ui::store_item(texts.files.lock_mod, move |store, cx| {
+        let (id, path) = (id.clone(), path.clone());
+        store.run_file_command(cx, move |forb| async move {
+            forb.lock_file(&id, &path, !locked).await
+        });
+    });
+    item.checked(locked)
+}
+
+/// The menu item that opens the settings file of the mod `mod_id`.
+fn settings_item(id: &InstanceId, mod_id: &str, texts: &Texts) -> PopupMenuItem {
+    let (id, mod_id) = (id.clone(), mod_id.to_owned());
+    ui::store_item(texts.files.mod_settings, move |store, cx| {
+        let (id, mod_id) = (id.clone(), mod_id.clone());
+        store.run_command_then(
+            cx,
+            move |forb| async move {
+                let files = forb.mod_settings_files(&id, &mod_id).await?;
+                files.into_iter().next().ok_or(ForbError::NoSettingsFile)
+            },
+            |_, file, cx| ui::open_text(file, cx),
+        );
+    })
 }

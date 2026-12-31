@@ -120,12 +120,13 @@ impl PlacesPage {
             move |menu, _, cx| {
                 let texts = texts(cx);
                 let address = server.address.clone();
-                let (asked, edited, up, removed) =
+                // Every item needs a copy of what it works with.
+                let (asked, edited, reordered, removed) =
                     (view.clone(), view.clone(), view.clone(), view.clone());
-                let (again, server) = (address.clone(), server.clone());
-                let (moved, gone) = (server.clone(), server.clone());
+                let (address_to_ask, server) = (address.clone(), server.clone());
+                let (moved_server, removed_server) = (server.clone(), server.clone());
                 menu.item(ui::item(texts.places.ask_again, move |_, cx| {
-                    let _ = asked.update(cx, |this, cx| this.ask(again.clone(), cx));
+                    let _ = asked.update(cx, |this, cx| this.ask(address_to_ask.clone(), cx));
                 }))
                 .item(ui::item(texts.places.copy_address, move |_, cx| {
                     ui::copy_text(address.clone(), cx);
@@ -135,8 +136,8 @@ impl PlacesPage {
                 }))
                 .item(
                     ui::item(texts.places.move_up, move |_, cx| {
-                        let _ = up.update(cx, |this, cx| {
-                            let place = place_of(&this.servers, index, &moved);
+                        let _ = reordered.update(cx, |this, cx| {
+                            let place = place_of(&this.servers, index, &moved_server);
                             if let Some(place) = place.filter(|it| *it > 0) {
                                 let mut servers = this.placed_servers();
                                 servers.swap(place, place - 1);
@@ -148,11 +149,12 @@ impl PlacesPage {
                 )
                 .item(
                     ui::item(texts.common.remove, move |window, cx| {
-                        let (removed, name) = (removed.clone(), gone.name.clone());
-                        let gone = gone.clone();
+                        let (removed, name) = (removed.clone(), removed_server.name.clone());
+                        let removed_server = removed_server.clone();
                         let work = move |_: &mut Window, cx: &mut App| {
                             let _ = removed.update(cx, |this, cx| {
-                                if let Some(place) = place_of(&this.servers, index, &gone) {
+                                if let Some(place) = place_of(&this.servers, index, &removed_server)
+                                {
                                     let mut servers = this.placed_servers();
                                     servers.remove(place);
                                     this.save_servers(servers, cx);

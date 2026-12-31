@@ -33,7 +33,7 @@ impl SettingsPage {
         .detach();
     }
 
-    /// Deletes a part, which Forb downloads again when it's needed.
+    /// Deletes the files of `part`, which Forb downloads again when it needs them.
     fn free(&mut self, part: StoragePart, cx: &mut Context<Self>) {
         self.freeing = Some(part);
         let forb = self.store.read(cx).forb.clone();

@@ -112,7 +112,7 @@ impl SettingsForm {
     }
 
     /// A folder that mods can use, and whether they can change it, where `None` means never.
-    pub(super) fn folder(
+    fn folder(
         &self,
         index: usize,
         path: &Path,

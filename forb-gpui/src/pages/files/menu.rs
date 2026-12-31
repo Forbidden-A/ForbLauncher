@@ -13,7 +13,7 @@ use crate::{
 };
 
 impl FilesPage {
-    /// Everything else that has to do with the files.
+    /// The menu with everything else for mods, which other panels don't have.
     pub(super) fn menu(
         &self,
         content: &InstanceContent,
