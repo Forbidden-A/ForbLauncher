@@ -1,5 +1,4 @@
-//! The state between core and the pages: core's newest snapshots, what the player does in the
-//! window, and the commands that pages run.
+//! The state that all pages share, and the commands that they run.
 
 mod accounts;
 mod beside;
@@ -164,8 +163,7 @@ struct GlobalStore(Entity<Store>);
 impl Global for GlobalStore {}
 
 impl Store {
-    /// Makes the store and starts what it loads in the background, blocking until the settings are
-    /// read.
+    /// Creates the store and loads its data, blocking until the settings are read.
     pub(crate) fn start(forb: Forb, cx: &mut App) {
         let loaded = cx.foreground_executor().block_on(forb.settings());
         let last_window = forb.last_window();
@@ -254,7 +252,7 @@ impl Store {
         cx.try_global::<GlobalStore>().map(|it| it.0.clone())
     }
 
-    /// Reads core's snapshots again after each change, for as long as the store exists.
+    /// Reads core's snapshots again after each change.
     fn watch(forb: Forb, cx: &mut Context<Self>) -> Task<()> {
         cx.spawn(async move |this, cx| {
             let mut seen = 0;
@@ -384,14 +382,13 @@ impl Store {
         self.retry = can_help.then(|| Rc::new(retry) as Retry);
     }
 
-    /// Tells pages to read the files of instances again, by counting up `file_changes`.
+    /// Tells pages to read the files of instances again.
     pub(crate) fn files_changed(&mut self, cx: &mut Context<Self>) {
         self.file_changes += 1;
         self.draw_windows(cx);
     }
 
-    /// Draws the windows of instances again if a game made new screenshots while Forb was in the
-    /// background.
+    /// Redraws the windows of instances if a game made new screenshots.
     pub(crate) fn files_seen(&mut self, cx: &mut Context<Self>) {
         self.draw_windows(cx);
     }

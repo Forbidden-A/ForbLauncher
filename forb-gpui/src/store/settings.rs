@@ -1,5 +1,4 @@
-//! Forb's and the instances' settings, which are used right away and saved a moment after the last
-//! change.
+//! Settings, used right away and saved a moment after the last change.
 
 use std::{future::Future, io::ErrorKind, path::PathBuf, time::Duration};
 
@@ -48,7 +47,7 @@ impl Store {
         self.show_menu_bar(cx);
     }
 
-    /// Applies the chosen theme, text size, font, motion and language to the window.
+    /// Applies the appearance settings to the window.
     pub(crate) fn show_appearance(&mut self, cx: &mut Context<Self>) {
         let own_theme = match theme::shown(&self.settings.appearance, cx) {
             Theme::Own(name) => {
@@ -277,8 +276,7 @@ impl Store {
     }
 }
 
-/// Writes the settings that `scope` names, `settings` for everything and `game_settings` for one
-/// instance.
+/// Writes the settings of `scope`.
 pub(super) async fn save(
     forb: &Forb,
     scope: &SettingsOf,

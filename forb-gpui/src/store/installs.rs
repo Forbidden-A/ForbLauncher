@@ -1,4 +1,4 @@
-//! Installing mods, modpacks and other files, from a platform or from the player's computer.
+//! Installing mods, modpacks and other files.
 
 use std::path::PathBuf;
 
@@ -190,8 +190,7 @@ impl Store {
         cx.notify();
     }
 
-    /// Reads which projects an instance has, first those on record and then with what they are on
-    /// the other platform.
+    /// Reads which projects an instance has, and finds them on the other platform.
     pub(crate) fn reload_installed(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
         let (forb, id) = (self.forb.clone(), id.clone());
         let command = {

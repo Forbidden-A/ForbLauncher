@@ -1,4 +1,4 @@
-//! Starting and stopping games and servers, and what the player hears about them.
+//! Starting and stopping games and servers, and notifications about them.
 
 use std::time::{Duration, Instant};
 
@@ -111,8 +111,7 @@ impl Store {
         self.play_with(id, options, cx);
     }
 
-    /// Starts the game with `options` unless it already runs, and again after it if the player
-    /// asked for a restart.
+    /// Starts the game with `options`, unless it already runs.
     pub(crate) fn play_with(
         &mut self,
         id: &InstanceId,
@@ -189,8 +188,7 @@ impl Store {
         }
     }
 
-    /// Tells the player that something worked if they aren't looking at Forb, and nothing if
-    /// `result` is an error.
+    /// Notifies the player that something worked, unless `result` is an error.
     pub(super) fn finished<T>(&self, title: &str, text: &str, result: &ForbResult<T>, cx: &App) {
         if result.is_ok() {
             self.notify_player(title, text, cx);

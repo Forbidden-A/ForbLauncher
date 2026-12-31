@@ -1,4 +1,4 @@
-//! The drawn windows that stand for instances, and the picture behind the whole page.
+//! The drawn windows of instances, and the background.
 
 use std::{collections::HashMap, path::PathBuf, sync::Arc, time::Duration};
 
@@ -196,8 +196,7 @@ impl Store {
         }
     }
 
-    /// Replaces the picture behind everything, freeing the old one, or keeps it if there's no new
-    /// one.
+    /// Replaces the background, if there's a new one.
     fn show_background(&mut self, new_picture: Option<WindowPicture>, cx: &mut Context<Self>) {
         let Some(new_picture) = new_picture.and_then(shown) else {
             return;
@@ -217,7 +216,7 @@ impl Store {
         }
     }
 
-    /// Draws the wide windows that pages show after `delay`, where a newer call replaces this one.
+    /// Draws the wide windows after `delay`, replacing an earlier call.
     fn draw_wide_windows(&mut self, delay: Duration, cx: &mut Context<Self>) {
         let wide = self.windows.widths.iter().filter_map(|(id, width)| {
             let light = self.light(self.instances.get(id)?, cx);

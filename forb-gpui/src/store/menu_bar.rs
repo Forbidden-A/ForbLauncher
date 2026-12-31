@@ -111,7 +111,7 @@ impl Store {
         menu_bar::set_icon(MenuBarIcon::new(self.games.is_playing(), progress));
     }
 
-    /// Does what the clicked line of the menu says, where separators do nothing.
+    /// Runs the action of a clicked line.
     fn menu_bar_clicked(&mut self, line: usize, cx: &mut Context<Self>) {
         match self.menu_bar_items.get(line).cloned().flatten() {
             Some(MenuBarItem::ShowForb) => ui::come_to_front(cx),

@@ -1,4 +1,4 @@
-//! Which page is shown, the tabs, the way back, and remembering all of it for the next start.
+//! The current page, the tabs, and the way back.
 
 use std::{mem, time::Duration};
 
@@ -160,7 +160,7 @@ impl Store {
         }
     }
 
-    /// Closes the tabs of instances that are gone, showing Home if one was open.
+    /// Closes the tabs of instances that are gone.
     pub(super) fn close_missing_tabs(&mut self) {
         let mut tabs = mem::take(&mut self.tabs);
         tabs.retain(|it| self.is_known(it));

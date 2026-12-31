@@ -1,4 +1,4 @@
-//! The start of Forb: its shortcuts, menus and log, and the window that it opens.
+//! Forb's entry point, with its shortcuts, menus, log and window.
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 #![forbid(unsafe_code)]
@@ -75,8 +75,8 @@ const APP_ID: &str = "io.github.forbidden-a.forb";
 const LEAST_SIZE: Size<Pixels> = size(px(760.), px(520.));
 /// The environment variable that changes what gets into the log.
 const LOG_VARIABLE: &str = "FORB_LOG";
-/// What gets into the log without that variable, where GPUI says a lot that only its authors need.
-const USUAL_LOG: &str = "info,gpui=warn";
+/// The default logging levels.
+const DEFAULT_LOG_LEVELS: &str = "info,gpui=warn";
 
 actions!(
     forb,
@@ -110,7 +110,7 @@ struct ShowTab(usize);
 /// Forb's page on GitHub.
 pub(crate) const WEBSITE: &str = "https://github.com/Forbidden-A/ForbLauncher";
 
-/// Starts Forb and runs it until it quits, or hands its files to a Forb that's already running.
+/// Starts Forb, or hands its files to one that's already running.
 fn main() {
     #[cfg(windows)]
     forb_core::run_as_helper();
@@ -232,10 +232,10 @@ pub(crate) fn open_main_window(cx: &mut App) {
     .detach_and_log_err(cx);
 }
 
-/// Writes what Forb does, and every panic, into a file and to the terminal.
+/// Starts logging to a file and the terminal, including panics.
 fn start_log() {
     let filter = EnvFilter::try_from_env(LOG_VARIABLE);
-    let filter = filter.unwrap_or_else(|_| EnvFilter::new(USUAL_LOG));
+    let filter = filter.unwrap_or_else(|_| EnvFilter::new(DEFAULT_LOG_LEVELS));
     let log_file = Dir::installed().and_then(|it| it.start_log());
     let (log_file, log_error) = match log_file {
         Ok(log_file) => (Some(Arc::new(log_file)), None),
@@ -264,8 +264,7 @@ fn open_forb() -> ForbResult<Forb> {
     Forb::new(Dir::installed()?)
 }
 
-/// Binds `action` to a shortcut that works everywhere in Forb, `mac` on macOS and `other` on the
-/// other systems.
+/// A shortcut for `action`, `mac` on macOS and `other` elsewhere.
 fn key<A: Action>(mac: &'static str, other: &'static str, action: A) -> KeyBinding {
     let key = if cfg!(target_os = "macos") {
         mac
@@ -280,7 +279,7 @@ fn go_back() -> KeyBinding {
     KeyBinding::new("escape", GoBack, Some(window::CONTEXT))
 }
 
-/// How the system should make Forb's window, e.g., its place, least size and title bar.
+/// The options for Forb's window.
 fn window_options(last: &LastWindow, cx: &App) -> WindowOptions {
     let (window_bounds, display_id) = window_place(last, cx);
     WindowOptions {
@@ -331,7 +330,7 @@ fn window_place(last: &LastWindow, cx: &App) -> (WindowBounds, Option<DisplayId>
     }
 }
 
-/// Fills the menu bar of the system in the current language.
+/// Sets the menu bar in the current language.
 pub(crate) fn set_menus(cx: &mut App) {
     let texts = texts(cx);
     let mut forb_menu = vec![

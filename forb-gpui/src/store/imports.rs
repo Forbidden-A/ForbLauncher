@@ -1,5 +1,4 @@
-//! Imports from other launchers and from files, one after the other since each one can download a
-//! lot.
+//! Imports from other launchers and files, one after the other.
 
 use std::{mem, path::PathBuf};
 
@@ -116,7 +115,7 @@ impl Store {
         self.import_next(cx);
     }
 
-    /// Lets the player choose modpacks or shared instances, asking about each before it's imported.
+    /// Lets the player choose modpacks or shared instances to import.
     pub(crate) fn choose_file_to_import(&mut self, cx: &mut Context<Self>) {
         ui::choose(Wanted::Files, cx, |this, paths, cx| {
             for path in paths {
@@ -170,7 +169,7 @@ impl Store {
         });
     }
 
-    /// Starts the next waiting import unless one is running, or tells the player that all are done.
+    /// Starts the next waiting import, unless one is running.
     fn import_next(&mut self, cx: &mut Context<Self>) {
         cx.notify();
         let mut states = self.imports.values();

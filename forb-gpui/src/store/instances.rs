@@ -49,7 +49,7 @@ impl Store {
         self.instances.sorted(sort, self.versions.as_ref())
     }
 
-    /// Whether the player doesn't want the deleted instance called `name` back.
+    /// Whether the offer to bring back the deleted instance `name` is hidden.
     pub(crate) fn hides_deleted(&self, name: &str) -> bool {
         self.hidden_deleted.as_deref() == Some(name)
     }
@@ -60,7 +60,7 @@ impl Store {
         cx.notify();
     }
 
-    /// Reads all instances again, and how much space is left where Forb keeps its files.
+    /// Reads all instances and the free space again.
     pub(crate) fn reload_instances(&mut self, cx: &mut Context<Self>) {
         let forb = self.forb.clone();
         let command = async move { forb.refresh_instances().await };
@@ -116,8 +116,7 @@ impl Store {
         .detach();
     }
 
-    /// Makes an instance with its look and memory, installs the starter kit in it, and shows it if
-    /// the player waited there.
+    /// Creates an instance and installs its starter kit.
     pub(crate) fn create(
         &mut self,
         name: String,
@@ -198,8 +197,7 @@ impl Store {
         self.install_many(id.clone(), name, command, cx);
     }
 
-    /// Runs `command`, which installs several things in an instance, and tells the player when
-    /// `name` is ready.
+    /// Runs `command`, which installs several things in an instance.
     fn install_many(
         &mut self,
         id: InstanceId,
@@ -309,7 +307,7 @@ impl Store {
         });
     }
 
-    /// Doesn't show anymore that the sandbox blocked `path`, which stays blocked.
+    /// Hides the notice about `path`, which stays blocked.
     pub(crate) fn dismiss_blocked(
         &mut self,
         id: &InstanceId,

@@ -67,8 +67,7 @@ impl Store {
         }
     }
 
-    /// Searches for updates of an instance, showing what went wrong only if the player `asked` for
-    /// it.
+    /// Searches for updates, showing errors only if the player `asked` for it.
     pub(crate) fn search_updates(&mut self, id: &InstanceId, asked: bool, cx: &mut Context<Self>) {
         let (forb, id) = (self.forb.clone(), id.clone());
         let command = {
@@ -137,8 +136,7 @@ impl Store {
         self.change_mods(id, command, cx);
     }
 
-    /// Runs `command`, which changes an instance's mods, unless another one still does, then
-    /// searches again.
+    /// Runs `command`, which changes an instance's mods, then searches for updates again.
     fn change_mods(
         &mut self,
         id: InstanceId,

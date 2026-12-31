@@ -1,4 +1,4 @@
-//! The player's accounts: signing in and out, and the pictures of their heads.
+//! Accounts, signing in and out, and the pictures of heads.
 
 use std::{mem, sync::Arc};
 
