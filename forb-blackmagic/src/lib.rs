@@ -17,6 +17,8 @@ pub mod memory;
 pub mod menu;
 #[cfg(target_os = "macos")]
 pub mod menu_bar;
+#[cfg(target_os = "macos")]
+pub mod seatbelt;
 #[cfg(windows)]
 pub mod sound;
 #[cfg(windows)]

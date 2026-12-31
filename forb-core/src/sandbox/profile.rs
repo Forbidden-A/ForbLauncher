@@ -60,7 +60,8 @@ impl Profile {
     }
 }
 
-/// How macOS's sandbox wants it.
+/// How macOS's sandbox wants it, in the language that
+/// <https://reverse.put.as/wp-content/uploads/2011/09/Apple-Sandbox-Guide-v1.0.pdf> describes.
 #[cfg(any(target_os = "macos", all(test, unix)))]
 impl Profile {
     /// The profile's text, where the system puts `tag` on every report about it, blocking.
