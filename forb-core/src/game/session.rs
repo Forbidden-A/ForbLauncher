@@ -20,15 +20,15 @@ use crate::{
 const SESSION_VERSION: u32 = 1;
 /// How often Forb looks at a running game.
 const INTERVAL: Duration = Duration::from_secs(2);
-/// How often to look for the game while its sandbox is being set up.
-const SETUP: Duration = Duration::from_millis(100);
+/// How often to look for the game while its sandbox is being set up, and how many times.
+const LOOK_INTERVAL: Duration = Duration::from_millis(100);
 const MOST_LOOKS: usize = 50;
-/// With more samples, two neighbours become one.
+/// How many samples a session has before two neighbours become one.
 const MOST_SAMPLES: usize = 360;
-/// Shorter pauses are hard to notice.
+/// The shortest pause that counts, as shorter ones are hard to notice.
 const SHORTEST_SPIKE: Duration = Duration::from_millis(100);
-/// Pauses before this belong to the start of the game.
-const START: Duration = Duration::from_secs(5);
+/// How long the start of the game takes, whose pauses don't count.
+const START_PHASE: Duration = Duration::from_secs(5);
 const MOST_SPIKES: usize = 200;
 
 /// How a game ran, from its start.
@@ -65,6 +65,7 @@ pub struct Spike {
     pub cause: SpikeCause,
 }
 
+/// Why a game hung.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SpikeCause {
@@ -133,7 +134,7 @@ impl Session {
     /// Adds a pause if it's long enough and after the start, dropping the oldest one if there are
     /// too many.
     fn add_spike(&mut self, at: Duration, took: Duration, cause: SpikeCause) {
-        if took < SHORTEST_SPIKE || at < START {
+        if took < SHORTEST_SPIKE || at < START_PHASE {
             return;
         }
         if self.spikes.len() == MOST_SPIKES {
@@ -146,7 +147,7 @@ impl Session {
         });
     }
 
-    /// Blocking.
+    /// Reads a saved session, or returns `None` if there's none that Forb understands, blocking.
     fn load(path: &Path) -> Option<Self> {
         let bytes = fs::read(path).if_there().transpose()?;
         match bytes.and_then(|it| Ok(serde_json::from_slice::<Self>(&it)?)) {
@@ -253,7 +254,7 @@ impl GameHandle {
             if game.is_some() {
                 break;
             }
-            Timer::after(SETUP).await;
+            Timer::after(LOOK_INTERVAL).await;
         }
         let mut meter = ProcessMeter::new(game.unwrap_or(process));
         loop {

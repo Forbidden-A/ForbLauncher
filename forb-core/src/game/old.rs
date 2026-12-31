@@ -1,7 +1,7 @@
 //! What versions before 1.13 need in addition.
 
 use std::{
-    fs::{self},
+    fs,
     path::{Path, PathBuf},
 };
 

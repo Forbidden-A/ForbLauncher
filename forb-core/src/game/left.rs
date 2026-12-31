@@ -167,7 +167,7 @@ impl Forb {
 }
 
 impl GameHandle {
-    /// Waits until a game that isn't Forb's child is gone.
+    /// Waits until a game that isn't Forb's child is gone, measuring it and passing on `quit_game`.
     async fn wait_for(&self, process: u32, folder: &GameFolder, quit_asked: oneshot::Receiver<()>) {
         let gone = async {
             loop {

@@ -59,7 +59,7 @@ pub(crate) struct Redactor {
 }
 
 impl Redactor {
-    /// `accounts` are the UUIDs of players without dashes.
+    /// Hides `token`, the player's home folder and `accounts`, which are UUIDs without dashes.
     pub(crate) fn new(token: Option<&Secret>, accounts: &[String]) -> Self {
         let token = token.map(|token| (token.expose().to_owned(), "<token>"));
         // It usually has the player's real name in it.
@@ -112,12 +112,11 @@ impl Redactor {
                 text
             }
         });
-        self.without_devices(text)
+        self.without_names(text)
     }
 
-    /// Replaces the names of audio devices, also later in the text without what comes before them
-    /// there.
-    fn without_devices(&self, text: String) -> String {
+    /// Replaces names of devices, the player's own name and internet addresses in every line.
+    fn without_names(&self, text: String) -> String {
         let mut devices = lock(&self.devices);
         for name in text.lines().filter_map(|it| Some(&it[named_device(it)?])) {
             // One word could also be something else.

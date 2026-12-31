@@ -8,9 +8,10 @@ use std::{
 
 use quick_xml::{Reader, XmlVersion, events::Event};
 
-/// Longer events are kept as plain lines.
+/// How big an event can get before its lines are kept as plain text.
 const MAX_EVENT_BYTES: usize = 1024 * 1024;
 
+/// How serious a log entry is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GameLogLevel {
     Trace,
@@ -22,7 +23,16 @@ pub enum GameLogLevel {
 }
 
 impl GameLogLevel {
-    /// The one in a line of a log file, if it's a problem, e.g., "[main/WARN]: Oh".
+    const ALL: [Self; 6] = [
+        Self::Trace,
+        Self::Debug,
+        Self::Info,
+        Self::Warn,
+        Self::Error,
+        Self::Fatal,
+    ];
+
+    /// The level in a line of a log file, if it's a problem, e.g., "[main/WARN]: Oh".
     pub fn problem_in(line: &str) -> Option<Self> {
         let problems = [
             ("/WARN]", Self::Warn),
@@ -52,15 +62,7 @@ impl GameLogLevel {
 
     /// The level that logs write as `name`.
     fn from_name(name: &str) -> Option<Self> {
-        Some(match name {
-            "TRACE" => Self::Trace,
-            "DEBUG" => Self::Debug,
-            "INFO" => Self::Info,
-            "WARN" => Self::Warn,
-            "ERROR" => Self::Error,
-            "FATAL" => Self::Fatal,
-            _ => return None,
-        })
+        Self::ALL.into_iter().find(|it| it.name() == name)
     }
 }
 

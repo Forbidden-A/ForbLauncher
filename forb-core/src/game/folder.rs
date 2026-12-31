@@ -233,10 +233,11 @@ impl GameFolder {
             .and_then(Path::extension)
             .map(|it| it.to_string_lossy())
             .map(|it| it.to_ascii_lowercase());
+        let not_a_picture = |picture: &Path| ForbError::NotAPicture(picture.display().to_string());
         if let (Some(picture), Some(kind)) = (picture, &kind)
             && !ICON_KINDS.contains(&kind.as_str())
         {
-            return Err(ForbError::NotAPicture(picture.display().to_string()));
+            return Err(not_a_picture(picture));
         }
         if let Some(picture) = picture
             && kind.as_deref() != Some("svg")
@@ -245,7 +246,7 @@ impl GameFolder {
                 .into_dimensions()
                 .is_err()
         {
-            return Err(ForbError::NotAPicture(picture.display().to_string()));
+            return Err(not_a_picture(picture));
         }
 
         let old = self.icon();
