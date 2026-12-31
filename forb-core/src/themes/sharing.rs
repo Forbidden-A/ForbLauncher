@@ -24,7 +24,7 @@ use crate::{
 const ENDING: &str = "forbtheme";
 const THEME: &str = "theme.kdl";
 const BACKGROUND: &str = "background.jpg";
-/// The most bytes that Forb reads of the two.
+/// How many bytes the theme and its background can have.
 const BIGGEST_THEME: u64 = 1024 * 1024;
 const BIGGEST_BACKGROUND: u64 = 32 * 1024 * 1024;
 /// A shared background is at most this big, in pixels.
@@ -57,7 +57,7 @@ impl Contents {
             .extension()
             .is_some_and(|it| it.eq_ignore_ascii_case("kdl"));
         let (theme, background) = if is_plain {
-            (limited(File::open(path)?, BIGGEST_THEME)?, None)
+            (read_at_most(File::open(path)?, BIGGEST_THEME)?, None)
         } else {
             let mut zip = read_zip(File::open(path)?).map_err(broken)?;
             let theme = entry(&mut zip, THEME, BIGGEST_THEME)?;
@@ -82,7 +82,7 @@ fn broken(error: ZipError) -> ForbError {
 }
 
 /// Reads everything, or fails if that's more than `most` bytes, blocking.
-fn limited(file: impl Read, most: u64) -> ForbResult<Vec<u8>> {
+fn read_at_most(file: impl Read, most: u64) -> ForbResult<Vec<u8>> {
     let mut bytes = Vec::new();
     file.take(most + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > most {
@@ -94,7 +94,7 @@ fn limited(file: impl Read, most: u64) -> ForbResult<Vec<u8>> {
 /// The file `name` in `zip`, if it's there, blocking.
 fn entry(zip: &mut ZipFile, name: &str, most: u64) -> ForbResult<Option<Vec<u8>>> {
     match zip.by_name(name) {
-        Ok(file) => limited(file, most).map(Some),
+        Ok(file) => read_at_most(file, most).map(Some),
         Err(ZipError::FileNotFound) => Ok(None),
         Err(error) => Err(broken(error)),
     }
@@ -106,8 +106,8 @@ impl Forb {
         format!("{}.{ENDING}", name::file_name(theme))
     }
 
-    /// Writes one of the player's own themes to `to`, with a smaller copy of the picture
-    /// `background`, which doesn't say where it's from.
+    /// Writes one of the player's own themes to `to`, with a copy of the picture `background`
+    /// that isn't bigger than `BACKGROUND_SIZE` and doesn't say where it's from.
     pub async fn export_theme(
         &self,
         theme: &str,
@@ -141,8 +141,8 @@ impl Forb {
 
     /// Makes a shared theme one of the player's own, with another name if that's taken.
     pub async fn import_theme(&self, file: &Path) -> ForbResult<ImportedTheme> {
-        let read = file.to_path_buf();
-        let contents = blocking::unblock(move || Contents::read(&read)).await?;
+        let source = file.to_path_buf();
+        let contents = blocking::unblock(move || Contents::read(&source)).await?;
         let base = file.file_stem().unwrap_or_default().to_string_lossy();
         let name = self.free_theme_name(&name::file_name(name::checked(&base)?))?;
         let path = self.theme_path(&name)?;

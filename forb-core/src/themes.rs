@@ -40,6 +40,8 @@ const THEME_VERSION: i128 = 1;
 const PETALS: usize = 5;
 /// How big a patch of the gradient can be, in percent of the window.
 const MOST_PATCH_SIZE: u32 = 200;
+/// How long to wait for more changes, as many editors write a file in several steps.
+const WATCH_DELAY: Duration = Duration::from_millis(100);
 
 /// Every colour that a theme can change, with the ones from before that count for nothing.
 const COLORS: [&str; 24] = [
@@ -188,9 +190,6 @@ fn read(document: &KdlDocument) -> Found<OwnTheme> {
     }
     Ok(theme)
 }
-
-/// How long to wait for more changes, as many editors write a file in several steps.
-const WATCH_DELAY: Duration = Duration::from_millis(100);
 
 /// Notices changes in the folder with the player's own themes until it's dropped.
 pub struct ThemeWatch {
