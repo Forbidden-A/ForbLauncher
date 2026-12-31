@@ -71,7 +71,7 @@ use window::{FailedWindow, MainWindow};
 
 /// What systems know Forb by.
 const APP_ID: &str = "io.github.forbidden-a.forb";
-/// The smallest size that the player can give the window.
+/// The smallest size that the window can have.
 const LEAST_SIZE: Size<Pixels> = size(px(760.), px(520.));
 /// The environment variable that changes what gets into the log.
 const LOG_VARIABLE: &str = "FORB_LOG";
