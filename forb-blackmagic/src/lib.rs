@@ -6,12 +6,18 @@
 #[cfg(windows)]
 pub mod battery;
 #[cfg(windows)]
+mod caught;
+#[cfg(windows)]
+pub mod credentials;
+#[cfg(windows)]
 pub mod disk;
 pub mod dns;
 #[cfg(target_os = "macos")]
 pub mod memory;
 #[cfg(windows)]
 pub mod sound;
+#[cfg(windows)]
+pub mod trash;
 #[cfg(windows)]
 mod windows_error;
 #[cfg(windows)]

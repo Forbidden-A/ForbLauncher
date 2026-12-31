@@ -39,7 +39,7 @@ pub(crate) fn move_to_trash(path: &Path) -> ForbResult<Option<PathBuf>> {
 /// Moves the file or folder at `path` to the Recycle Bin, blocking.
 #[cfg(all(windows, not(test)))]
 pub(crate) fn move_to_trash(path: &Path) -> ForbResult<Option<PathBuf>> {
-    recycle_bin::move_to(path)
+    Ok(forb_blackmagic::trash::recycle(path)?)
 }
 
 /// Tests leave the player's own Trash alone, blocking.
@@ -65,210 +65,12 @@ pub(crate) fn take_out(trashed: &Path, path: &Path) -> io::Result<()> {
 
 #[cfg(windows)]
 mod recycle_bin {
-    use std::{
-        cell::RefCell,
-        fs, io,
-        path::{Path, PathBuf, absolute},
-        rc::Rc,
-        thread,
-    };
-
-    use windows::{
-        Win32::{
-            Foundation::E_ABORT,
-            System::Com::{
-                CLSCTX_ALL, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
-                CoTaskMemFree, CoUninitialize,
-            },
-            UI::Shell::{
-                FOF_ALLOWUNDO, FOF_NO_UI, FOFX_EARLYFAILURE, FOFX_RECYCLEONDELETE, FileOperation,
-                IFileOperation, IFileOperationProgressSink, IFileOperationProgressSink_Impl,
-                IShellItem, SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
-                TSF_DELETE_RECYCLE_IF_POSSIBLE,
-            },
-        },
-        core::{HRESULT, HSTRING, PCWSTR, Ref, Result, implement},
-    };
-
-    use crate::ForbResult;
+    use std::{fs, path::Path};
 
     /// What the names of things in the Recycle Bin start with.
     const THING: &str = "$R";
     /// What the names of the notes about them start with.
     const NOTE: &str = "$I";
-
-    /// Moves `path` to the Recycle Bin, returning where it is now.
-    pub(super) fn move_to(path: &Path) -> ForbResult<Option<PathBuf>> {
-        // The shell deletes what's missing without a word.
-        fs::symlink_metadata(path)?;
-        let path = absolute(path)?;
-        // A thread of its own can choose how it uses the shell.
-        let moved = thread::spawn(move || {
-            // SAFETY: Everything from the shell is gone before it's closed on this thread.
-            unsafe {
-                CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
-                let moved = recycle(&path);
-                CoUninitialize();
-                moved
-            }
-        });
-        let failed = || io::Error::other("the thread for the Recycle Bin crashed");
-        let moved = moved.join().map_err(|_| failed())?;
-        Ok(moved.map_err(io::Error::from)?)
-    }
-
-    /// Needs a thread that uses the shell.
-    unsafe fn recycle(path: &Path) -> Result<Option<PathBuf>> {
-        let trashed = Rc::new(RefCell::new(None));
-        let watcher: IFileOperationProgressSink = Watcher(trashed.clone()).into();
-        // SAFETY: The caller opened the shell, and everything is only used here.
-        unsafe {
-            let work: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
-            let how = FOF_ALLOWUNDO | FOF_NO_UI | FOFX_EARLYFAILURE | FOFX_RECYCLEONDELETE;
-            work.SetOperationFlags(how)?;
-            let item: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(path), None)?;
-            work.DeleteItem(&item, &watcher)?;
-            work.PerformOperations()?;
-            if work.GetAnyOperationsAborted()?.as_bool() {
-                return Err(E_ABORT.into());
-            }
-        }
-        Ok(trashed.take())
-    }
-
-    /// Hears where something went, and stops what would be deleted for good.
-    #[implement(IFileOperationProgressSink)]
-    struct Watcher(Rc<RefCell<Option<PathBuf>>>);
-
-    impl IFileOperationProgressSink_Impl for Watcher_Impl {
-        fn PreDeleteItem(&self, flags: u32, _: Ref<IShellItem>) -> Result<()> {
-            // Some drives have no Recycle Bin.
-            if flags & TSF_DELETE_RECYCLE_IF_POSSIBLE.0 as u32 == 0 {
-                return Err(E_ABORT.into());
-            }
-            Ok(())
-        }
-
-        fn PostDeleteItem(
-            &self,
-            _: u32,
-            _: Ref<IShellItem>,
-            result: HRESULT,
-            new: Ref<IShellItem>,
-        ) -> Result<()> {
-            result.ok()?;
-            if let Some(new) = new.as_ref() {
-                // SAFETY: The shell makes a text that's freed once after it was copied.
-                unsafe {
-                    let text = new.GetDisplayName(SIGDN_FILESYSPATH)?;
-                    let path = text.to_string();
-                    CoTaskMemFree(Some(text.0.cast_const().cast()));
-                    *self.0.borrow_mut() = path.ok().map(PathBuf::from);
-                }
-            }
-            Ok(())
-        }
-
-        fn StartOperations(&self) -> Result<()> {
-            Ok(())
-        }
-
-        fn FinishOperations(&self, _: HRESULT) -> Result<()> {
-            Ok(())
-        }
-
-        fn PreRenameItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR) -> Result<()> {
-            Ok(())
-        }
-
-        fn PostRenameItem(
-            &self,
-            _: u32,
-            _: Ref<IShellItem>,
-            _: &PCWSTR,
-            _: HRESULT,
-            _: Ref<IShellItem>,
-        ) -> Result<()> {
-            Ok(())
-        }
-
-        fn PreMoveItem(
-            &self,
-            _: u32,
-            _: Ref<IShellItem>,
-            _: Ref<IShellItem>,
-            _: &PCWSTR,
-        ) -> Result<()> {
-            Ok(())
-        }
-
-        fn PostMoveItem(
-            &self,
-            _: u32,
-            _: Ref<IShellItem>,
-            _: Ref<IShellItem>,
-            _: &PCWSTR,
-            _: HRESULT,
-            _: Ref<IShellItem>,
-        ) -> Result<()> {
-            Ok(())
-        }
-
-        fn PreCopyItem(
-            &self,
-            _: u32,
-            _: Ref<IShellItem>,
-            _: Ref<IShellItem>,
-            _: &PCWSTR,
-        ) -> Result<()> {
-            Ok(())
-        }
-
-        fn PostCopyItem(
-            &self,
-            _: u32,
-            _: Ref<IShellItem>,
-            _: Ref<IShellItem>,
-            _: &PCWSTR,
-            _: HRESULT,
-            _: Ref<IShellItem>,
-        ) -> Result<()> {
-            Ok(())
-        }
-
-        fn PreNewItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR) -> Result<()> {
-            Ok(())
-        }
-
-        fn PostNewItem(
-            &self,
-            _: u32,
-            _: Ref<IShellItem>,
-            _: &PCWSTR,
-            _: &PCWSTR,
-            _: u32,
-            _: HRESULT,
-            _: Ref<IShellItem>,
-        ) -> Result<()> {
-            Ok(())
-        }
-
-        fn UpdateProgress(&self, _: u32, _: u32) -> Result<()> {
-            Ok(())
-        }
-
-        fn ResetTimer(&self) -> Result<()> {
-            Ok(())
-        }
-
-        fn PauseTimer(&self) -> Result<()> {
-            Ok(())
-        }
-
-        fn ResumeTimer(&self) -> Result<()> {
-            Ok(())
-        }
-    }
 
     /// Removes the note about something that isn't in the Recycle Bin anymore.
     pub(super) fn forget(trashed: &Path) {
@@ -282,7 +84,9 @@ mod recycle_bin {
     mod test_recycle_bin {
         use std::fs;
 
-        use super::{NOTE, THING, move_to};
+        use forb_blackmagic::trash::recycle;
+
+        use super::{NOTE, THING};
         use crate::trash::take_out;
 
         #[test]
@@ -291,7 +95,7 @@ mod recycle_bin {
             let world = root.path().join("My world");
             fs::create_dir(&world).unwrap();
             fs::write(world.join("level.dat"), "mine").unwrap();
-            let trashed = move_to(&world).unwrap().unwrap();
+            let trashed = recycle(&world).unwrap().unwrap();
             assert!(!world.exists() && trashed.join("level.dat").is_file());
             let name = trashed.file_name().unwrap().to_str().unwrap();
             let note = trashed.with_file_name(name.replacen(THING, NOTE, 1));
@@ -300,7 +104,7 @@ mod recycle_bin {
             take_out(&trashed, &world).unwrap();
             assert_eq!(fs::read_to_string(world.join("level.dat")).unwrap(), "mine");
             assert!(!trashed.exists() && !note.exists());
-            assert!(move_to(&root.path().join("missing")).is_err());
+            assert!(recycle(&root.path().join("missing")).is_err());
         }
     }
 }
