@@ -30,13 +30,7 @@ fn start(forb: &Forb) -> TaskHandle {
     })
 }
 
-pub(super) fn file(
-    root: &TempDir,
-    part: TaskPartKind,
-    name: &str,
-    sha1: &str,
-    size: u64,
-) -> TaskFile {
+fn file(root: &TempDir, part: TaskPartKind, name: &str, sha1: &str, size: u64) -> TaskFile {
     TaskFile {
         part,
         file: RemoteFile {
@@ -146,13 +140,13 @@ fn time_left_follows_the_speed() {
         &[file(&root, part, "a", HELLO_SHA1, 1000)],
     );
     let now = Instant::now();
-    task.update(|task| {
+    task.change(|task| {
         task.speed = Speed::new(now);
         task.speed.add(now, 200);
         task.part(part).bytes_done = 200;
     });
 
-    forb.update_tasks(|tasks| {
+    forb.change_tasks(|tasks| {
         let snapshot = tasks[0].snapshot(now + Duration::from_secs(2));
         assert_eq!(snapshot.bytes_per_second, Some(100));
         assert_eq!(snapshot.time_left, Some(Duration::from_secs(8)));

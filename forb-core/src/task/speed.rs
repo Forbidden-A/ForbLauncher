@@ -1,20 +1,22 @@
-//! How fast a task is, for the time that's left.
+//! How fast a task downloads, also to tell how much time is left.
 
 use std::{
     collections::VecDeque,
     time::{Duration, Instant},
 };
 
+/// How far back the average goes.
 const WINDOW: Duration = Duration::from_secs(5);
 /// Chunks closer together than this share a sample.
 const SAMPLE: Duration = Duration::from_millis(100);
 /// Too early to tell before this.
 const WARM_UP: Duration = Duration::from_secs(1);
 
-/// Average speed over the last few seconds.
+/// The average speed over the last few seconds.
 #[derive(Debug)]
 pub(super) struct Speed {
     started: Instant,
+    /// When bytes arrived and how many, oldest first.
     samples: VecDeque<(Instant, u64)>,
 }
 
@@ -27,7 +29,7 @@ impl Speed {
         }
     }
 
-    /// Adds the bytes that arrived at `now`.
+    /// Adds the bytes that arrived at `now`, and forgets the ones that are too old to count.
     pub(super) fn add(&mut self, now: Instant, bytes: u64) {
         while self
             .samples
