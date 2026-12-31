@@ -20,6 +20,7 @@ pub struct Kit {
     projects: Vec<KitProject>,
 }
 
+/// A project in a kit, without its version.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct KitProject {
     platform: Platform,
@@ -116,7 +117,6 @@ impl Forb {
     /// Saves `projects` as a kit, without what belongs to one world.
     async fn save_as_kit(&self, name: &str, projects: Vec<Project>) -> ForbResult<Kit> {
         let found = projects.into_iter();
-        // Data packs and worlds belong to one world.
         let found = found.filter(|project| {
             let kinds = [
                 ProjectKind::Mod,

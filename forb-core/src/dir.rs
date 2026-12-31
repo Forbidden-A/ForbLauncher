@@ -31,7 +31,7 @@ impl Dir {
     }
 
     /// Where Forb's files are: next to a portable Forb, where the player moved them, or
-    /// the OS's usual place.
+    /// the OS's default place.
     pub fn installed() -> ForbResult<Self> {
         let default_root = Self::default_root()?;
         match fs::read_to_string(default_root.join(MOVED)) {
@@ -41,7 +41,7 @@ impl Dir {
         }
     }
 
-    /// Looks for Forb's files in `folder` from the next start on, or in the usual place.
+    /// Looks for Forb's files in `folder` from the next start on, or in the default place.
     pub fn use_folder(folder: Option<&Path>) -> ForbResult<()> {
         let pointer = Self::default_root()?.join(MOVED);
         match folder {
@@ -54,7 +54,7 @@ impl Dir {
     }
 
     /// Where Forb's files are unless the player moved them: the folder next to a portable
-    /// Forb, or the OS's usual data root, e.g., ~/Library/Application Support/Forb.
+    /// Forb, or the OS's default data root, e.g., ~/Library/Application Support/Forb.
     pub(crate) fn default_root() -> ForbResult<PathBuf> {
         if let Some(portable) = portable() {
             return Ok(portable);
@@ -334,7 +334,7 @@ pub(crate) fn ensure_is_relative(path: &str) -> ForbResult<()> {
     safe.ok_or_else(|| ForbError::UnsafePath(path.into()))
 }
 
-/// Joins `path` to `folder`, fails if it would leave it.
+/// Joins `path` to `folder`, failing if it would leave it.
 pub(crate) fn inside(folder: &Path, path: &str) -> ForbResult<PathBuf> {
     ensure_is_relative(path).map(|()| folder.join(path))
 }

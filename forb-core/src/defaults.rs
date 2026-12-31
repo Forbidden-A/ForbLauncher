@@ -12,7 +12,7 @@ use crate::{
     opinions::is_at_least, options::OPTIONS, sharing::merged, trash::move_to_trash, write::replace,
 };
 
-/// OptiFine has its own.
+/// The options of OptiFine, which has its own file.
 const OPTIFINE: &str = "optionsof.txt";
 
 /// Copies what every new instance gets into a `minecraft` folder, where a modpack's files

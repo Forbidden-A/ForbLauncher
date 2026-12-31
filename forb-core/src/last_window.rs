@@ -15,6 +15,7 @@ pub struct LastWindow {
     pub tabs: Vec<LastTab>,
 }
 
+/// Where Forb's window was, and how big.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WindowPlace {
     pub x: f32,

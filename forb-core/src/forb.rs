@@ -41,6 +41,7 @@ use crate::{
     task::{TaskFile, Tasks},
 };
 
+/// What every copy of a `Forb` shares.
 #[derive(Debug)]
 pub(crate) struct InnerForb {
     root_lock: fs::File,
@@ -102,7 +103,7 @@ pub struct Forb {
 }
 
 impl Forb {
-    /// Opens Forb on `dir`, fails if another process already has it.
+    /// Opens Forb with its files in `dir`, failing if another process already has them.
     pub fn new(dir: Dir) -> ForbResult<Self> {
         let root = dir.root();
         let lock = fs::File::create(root.join("forb.lock"))?;

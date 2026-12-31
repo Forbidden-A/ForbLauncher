@@ -9,9 +9,12 @@ use std::{
 use tracing::{error, info, warn};
 
 use crate::{
-    Forb, ForbError, ForbResult, InstanceId, dir::MOVED, game::copy_with_links, if_there::IfThere,
-    walk::size_of, write::replace,
+    Dir, Forb, ForbError, ForbResult, InstanceId, dir::MOVED, game::copy_with_links,
+    if_there::IfThere, walk::size_of, write::replace,
 };
+
+/// What stays where it was when everything else moves.
+const LEFT_BEHIND: [&str; 3] = ["forb.lock", "staging", MOVED];
 
 /// Files that Forb can download again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,9 +47,6 @@ fn delete(path: &Path) -> io::Result<()> {
         fs::remove_file(path)
     }
 }
-
-/// What stays where it was when everything else moves.
-const LEFT_BEHIND: [&str; 3] = ["forb.lock", "staging", MOVED];
 
 /// What moved from one folder to another, as pairs of the old and the new place.
 #[derive(Default)]
@@ -219,7 +219,7 @@ impl Forb {
     pub async fn move_data_folder(&self, to: &Path) -> ForbResult<()> {
         self.ensure_idle()?;
         let (from, to) = (self.inner.dir.root().to_path_buf(), to.to_path_buf());
-        let default_root = crate::Dir::default_root()?;
+        let default_root = Dir::default_root()?;
         blocking::unblock(move || {
             if to.starts_with(&from) || from.starts_with(&to) {
                 return Err(ForbError::OwnFolder);

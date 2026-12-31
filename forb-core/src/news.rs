@@ -7,6 +7,7 @@ use serde::{Deserialize, de::DeserializeOwned};
 
 use crate::{Forb, ForbResult, PageText, http::ApiBody};
 
+/// Where Mojang's launcher gets its news.
 const ROOT: &str = "https://launchercontent.mojang.com";
 
 /// An article about Minecraft.

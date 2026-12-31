@@ -22,6 +22,7 @@ use crate::{
     trash::{move_to_trash, take_out},
 };
 
+/// Where GitHub tells the newest release.
 const RELEASES: &str = "https://api.github.com/repos/Forbidden-A/ForbLauncher/releases/latest";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 

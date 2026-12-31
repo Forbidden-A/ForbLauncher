@@ -52,7 +52,7 @@ impl Day {
         }
     }
 
-    /// The future counts as today.
+    /// The day `day` seen from `today`, where the future counts as today.
     fn between(day: NaiveDate, today: NaiveDate) -> Self {
         match (today - day).num_days() {
             ..=0 => Self::Today,

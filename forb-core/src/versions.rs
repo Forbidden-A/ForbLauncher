@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 
 pub use crate::mojang::models::VersionKind;
 
-/// The place of the first stable one of `versions`, or of the first one if none is stable.
+/// The index of the first stable one of `versions`, or of the first one if none is stable.
 pub(crate) fn best_place<T>(versions: &[T], is_stable: impl Fn(&T) -> bool) -> Option<usize> {
     let stable = versions.iter().position(is_stable);
     stable.or((!versions.is_empty()).then_some(0))
