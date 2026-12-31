@@ -22,7 +22,7 @@ use serde::Deserialize;
 use tracing::{info, warn};
 
 use crate::{
-    Forb, ForbError, ForbResult, Instance, InstanceId, Loader, LoaderKind,
+    Forb, ForbError, ForbResult, GameSettings, Instance, InstanceId, Loader, LoaderKind,
     content::{ModInfo, jars},
     dir::inside,
     download::{RemoteFile, sha1_of},
@@ -41,12 +41,16 @@ pub use setup::{ServerSetup, ServerStart};
 
 /// How much memory a server has if nobody chose any.
 const DEFAULT_MEMORY: u32 = 4096;
-/// Older lines are forgotten.
+/// How many lines of its log a server keeps.
 const MAX_LINES: usize = 5_000;
+/// Where Fabric has its versions and servers.
 const FABRIC: &str = "https://meta.fabricmc.net/v2/versions";
+/// How many of its last lines say why a server failed.
+const SHOWN_LINES: usize = 20;
+/// The command that makes a server save and stop.
 const STOP: &str = "stop";
 /// The folders with settings of mods that servers use too.
-const SETTINGS: [&str; 3] = ["config", "defaultconfigs", "kubejs"];
+const SETTINGS_FOLDERS: [&str; 3] = ["config", "defaultconfigs", "kubejs"];
 const EULA: &str = "eula=true\n";
 const NO_EULA: &str = "eula=false\n";
 
@@ -59,6 +63,7 @@ pub struct RunningServer {
     pub stopping: bool,
 }
 
+/// A server in the snapshot, with its log.
 #[derive(Debug)]
 struct ServerState {
     server: RunningServer,
@@ -81,6 +86,7 @@ enum Order {
 #[derive(Debug, Default)]
 pub(crate) struct RunningServers(Mutex<Vec<ServerState>>);
 
+/// A version of what makes Fabric's servers.
 #[derive(Deserialize)]
 struct FabricInstaller {
     version: String,
@@ -123,24 +129,24 @@ impl ServerHandle {
         });
     }
 
-    /// Passes what arrives in `order_receiver` on and reads what `child` prints, until it ends, or returns `None` if
-    /// the player ended it.
+    /// Passes orders on and reads what `child` prints until it ends, or returns `None` if the
+    /// player ended it.
     async fn watch(
         &self,
         child: Child,
         mut order_receiver: mpsc::UnboundedReceiver<Order>,
     ) -> io::Result<Option<ExitStatus>> {
         let mut process = Process(child);
-        let is_over = self
+        let status = self
             .watch_process(&mut process.0, &mut order_receiver)
             .await?;
-        if is_over.is_none() {
+        if status.is_none() {
             // Until then, its port and world are in use.
             sandbox::end(process.0.id());
             process.0.kill()?;
             process.0.status().await?;
         }
-        Ok(is_over)
+        Ok(status)
     }
 
     /// Passes commands on until the server ends, returning `None` once the player wants to end it.
@@ -355,7 +361,7 @@ impl Forb {
         let java = self.java_for(&version.java_version, &settings).await?;
         let files = folder.minecraft();
         let loader = instance.loader.as_ref();
-        let start = self
+        let arguments = self
             .install_server(&instance.version_id, loader, &java, &files)
             .await?;
         if loader.is_some() {
@@ -364,20 +370,10 @@ impl Forb {
 
         // The world of a server isn't the game's.
         settings.start_in = None;
-        let sandbox = self
-            .sandbox(id, &folder, &settings, &java, Vec::new())
+        let memory_mb = own_memory.or(settings.memory_mb).unwrap_or(DEFAULT_MEMORY);
+        let child = self
+            .spawn_server(id, &folder, &settings, &java, memory_mb, arguments)
             .await?;
-        let memory = own_memory.or(settings.memory_mb).unwrap_or(DEFAULT_MEMORY);
-        let child = sandbox::command(sandbox.as_ref(), &java, &settings.environment)?
-            .arg(format!("-Xmx{memory}M"))
-            .args(start)
-            .arg("nogui")
-            .current_dir(&files)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true)
-            .spawn()?;
         info!("started a server for '{}'", instance.name);
         handle.update(|state| state.server.started = true);
 
@@ -392,12 +388,36 @@ impl Forb {
             Ok(())
         } else {
             let (lines, _) = self.server_log(id, 0);
-            let last = lines.len().saturating_sub(20);
+            let last = lines.len().saturating_sub(SHOWN_LINES);
             Err(ForbError::ServerFailed(lines[last..].join("\n")))
         }
     }
 
-    /// Downloads the server's program, returning the arguments that start it.
+    /// Starts the program of the server in `folder` with `arguments`.
+    async fn spawn_server(
+        &self,
+        id: &InstanceId,
+        folder: &GameFolder,
+        settings: &GameSettings,
+        java: &Path,
+        memory_mb: u32,
+        arguments: Vec<String>,
+    ) -> ForbResult<Child> {
+        let sandbox = self.sandbox(id, folder, settings, java, Vec::new()).await?;
+        let child = sandbox::command(sandbox.as_ref(), java, &settings.environment)?
+            .arg(format!("-Xmx{memory_mb}M"))
+            .args(arguments)
+            .arg("nogui")
+            .current_dir(folder.minecraft())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()?;
+        Ok(child)
+    }
+
+    /// Downloads the server's program to the folder `to`, returning the arguments that start it.
     async fn install_server(
         &self,
         version_id: &str,
@@ -405,62 +425,92 @@ impl Forb {
         java: &Path,
         to: &Path,
     ) -> ForbResult<Vec<String>> {
-        let jar = |name: &str| vec!["-jar".to_owned(), name.to_owned()];
         let Some(loader) = loader else {
-            let version = self.version_json(version_id).await?;
-            let missing = || ForbError::NoServer(version_id.into());
-            let server = version.downloads.server.ok_or_else(missing)?;
-            let file = RemoteFile::new("server.jar", server.url, to.join("server.jar"))
-                .with_sha1(server.sha1, Some(server.size));
-            self.ensure(&file).await?;
-            return Ok(jar("server.jar"));
+            return self.install_vanilla_server(version_id, to).await;
         };
-
         match loader.kind {
             LoaderKind::Fabric => {
-                let installers_json = self.fetch(&format!("{FABRIC}/installer")).await?;
-                let installers: Vec<FabricInstaller> = serde_json::from_str(&installers_json)?;
-                let newest = installers
-                    .iter()
-                    .find(|it| it.stable)
-                    .or(installers.first())
-                    .map(|it| it.version.as_str())
-                    .unwrap_or_default();
-                let version = &loader.version;
-                let name = format!("fabric-server-{version_id}-{version}-{newest}.jar");
-                let dest = to.join(&name);
-                if !dest.exists() {
-                    let file = RemoteFile::new(
-                        &name,
-                        format!("{FABRIC}/loader/{version_id}/{version}/{newest}/server/jar"),
-                        dest,
-                    );
-                    self.ensure(&file).await?;
-                }
-                Ok(jar(&name))
+                self.install_fabric_server(version_id, &loader.version, to)
+                    .await
             }
             LoaderKind::NeoForge | LoaderKind::Forge => {
-                if let Some(start) = forge_start(to, loader, version_id) {
-                    return Ok(start);
-                }
-                let installer = self.installer_jar(loader, version_id).await?;
-                let status = Command::from(java::command(java))
-                    .arg("-jar")
-                    .arg(installer)
-                    .arg("--installServer")
-                    .current_dir(to)
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .kill_on_drop(true)
-                    .status()
-                    .await?;
-                let failed = || ForbError::ServerFailed(format!("the installer ended: {status}"));
-                forge_start(to, loader, version_id).ok_or_else(failed)
+                self.install_forge_server(version_id, loader, java, to)
+                    .await
             }
             LoaderKind::Quilt => Err(ForbError::UnsupportedLoader("Quilt".into())),
         }
     }
+
+    /// Like `install_server`, without a mod loader.
+    async fn install_vanilla_server(&self, version_id: &str, to: &Path) -> ForbResult<Vec<String>> {
+        let version = self.version_json(version_id).await?;
+        let missing = || ForbError::NoServer(version_id.into());
+        let server = version.downloads.server.ok_or_else(missing)?;
+        let file = RemoteFile::new("server.jar", server.url, to.join("server.jar"))
+            .with_sha1(server.sha1, Some(server.size));
+        self.ensure(&file).await?;
+        Ok(start_jar("server.jar"))
+    }
+
+    /// Like `install_server`, with Fabric in `loader_version` and its newest installer.
+    async fn install_fabric_server(
+        &self,
+        version_id: &str,
+        loader_version: &str,
+        to: &Path,
+    ) -> ForbResult<Vec<String>> {
+        let installers_json = self.fetch(&format!("{FABRIC}/installer")).await?;
+        let installers: Vec<FabricInstaller> = serde_json::from_str(&installers_json)?;
+        let newest = installers
+            .iter()
+            .find(|it| it.stable)
+            .or(installers.first())
+            .map(|it| it.version.as_str())
+            .unwrap_or_default();
+        let name = format!("fabric-server-{version_id}-{loader_version}-{newest}.jar");
+        let dest = to.join(&name);
+        if !dest.exists() {
+            let file = RemoteFile::new(
+                &name,
+                format!("{FABRIC}/loader/{version_id}/{loader_version}/{newest}/server/jar"),
+                dest,
+            );
+            self.ensure(&file).await?;
+        }
+        Ok(start_jar(&name))
+    }
+
+    /// Like `install_server`, with the installer of Forge or NeoForge unless it already ran.
+    async fn install_forge_server(
+        &self,
+        version_id: &str,
+        loader: &Loader,
+        java: &Path,
+        to: &Path,
+    ) -> ForbResult<Vec<String>> {
+        if let Some(arguments) = forge_start(to, loader, version_id) {
+            return Ok(arguments);
+        }
+        let installer = self.installer_jar(loader, version_id).await?;
+        let status = Command::from(java::command(java))
+            .arg("-jar")
+            .arg(installer)
+            .arg("--installServer")
+            .current_dir(to)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .status()
+            .await?;
+        let failed = || ForbError::ServerFailed(format!("the installer ended: {status}"));
+        forge_start(to, loader, version_id).ok_or_else(failed)
+    }
+}
+
+/// The arguments that make Java start the jar `name`.
+fn start_jar(name: &str) -> Vec<String> {
+    vec!["-jar".into(), name.into()]
 }
 
 /// Whether Forb can host a server with this mod loader.
@@ -468,7 +518,7 @@ pub fn can_host(kind: LoaderKind) -> bool {
     kind != LoaderKind::Quilt
 }
 
-/// How to start what Forge's or NeoForge's installer made, if it's there.
+/// The arguments that start what Forge's or NeoForge's installer made, if it's there.
 fn forge_start(folder: &Path, loader: &Loader, version_id: &str) -> Option<Vec<String>> {
     let version = &loader.version;
     let args = if cfg!(windows) {
@@ -491,7 +541,7 @@ fn forge_start(folder: &Path, loader: &Loader, version_id: &str) -> Option<Vec<S
         format!("forge-{version_id}-{version}-{version_id}-universal.jar"),
     ];
     let name = names.into_iter().find(|it| folder.join(it).is_file())?;
-    Some(vec!["-jar".into(), name])
+    Some(start_jar(&name))
 }
 
 /// Gives the server in `folder` the mods and settings of its instance.
@@ -505,16 +555,20 @@ async fn copy_from_instance(instance: &Instance, folder: &GameFolder) -> ForbRes
     .await
 }
 
+/// The files that Forb copied to a server and their hashes, or none if `list` is missing or
+/// broken, blocking.
+fn read_copied(list: &Path) -> ForbResult<BTreeMap<String, String>> {
+    let text = fs::read(list).if_there()?;
+    let copied = text.and_then(|it| serde_json::from_slice(&it).ok());
+    Ok(copied.unwrap_or_default())
+}
+
 /// Gives a server the instance's mods, without the ones that only a player needs, keeping
 /// what the player added or replaced there since Forb wrote names and hashes to `list`,
 /// blocking.
 fn copy_mods(from: &Path, to: &Path, list: &Path) -> ForbResult<()> {
     fs::create_dir_all(to)?;
-    let saved_list = fs::read(list).if_there()?;
-    let copied: BTreeMap<String, String> = saved_list
-        .and_then(|it| serde_json::from_slice(&it).ok())
-        .unwrap_or_default();
-    for (name, sha1) in copied {
+    for (name, sha1) in read_copied(list)? {
         let old = inside(to, &name)?;
         if old.is_file() && sha1_of(&old)? == sha1 {
             fs::remove_file(old)?;
@@ -552,11 +606,8 @@ fn has_link(folder: &Path, path: &Path) -> bool {
 /// Gives a server the settings of the instance's mods, keeping every file that the server or
 /// the player changed there since Forb wrote its path and hash to `list`, blocking.
 fn copy_settings(from: &Path, to: &Path, list: &Path) -> ForbResult<()> {
-    let saved_list = fs::read(list).if_there()?;
-    let mut copied: BTreeMap<String, String> = saved_list
-        .and_then(|it| serde_json::from_slice(&it).ok())
-        .unwrap_or_default();
-    for folder in SETTINGS {
+    let mut copied = read_copied(list)?;
+    for folder in SETTINGS_FOLDERS {
         let files = real_files_in(&from.join(folder)).if_there()?;
         for file in files.unwrap_or_default() {
             let Some(path) = file.strip_prefix(from).ok().and_then(Path::to_str) else {
