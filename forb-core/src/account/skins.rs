@@ -10,21 +10,25 @@ use serde::Deserialize;
 use serde_json::json;
 use tracing::{info, warn};
 
-use super::{AccountId, Drawing, SignInError, figure::head_of, secret::Secret};
+use super::{
+    AccountId, Drawing, SignInError, figure::head_of, minecraft::as_player, secret::Secret,
+};
 use crate::{
     Forb, ForbError, ForbResult, NetworkError,
-    http::{ApiBody, ApiRequest, ApiResponse},
+    http::{ApiBody, ApiResponse},
     if_there::IfThere,
     trash::move_to_trash,
     write::write_safe,
 };
 
+/// Where Mojang tells the ID of the player with a name.
 const PROFILES: &str = "https://api.mojang.com/users/profiles/minecraft";
 /// How the file of a saved skin with thin arms ends.
 const SLIM: &str = ".slim.png";
+/// How every PNG starts.
 const PNG: [u8; 4] = [0x89, b'P', b'N', b'G'];
 
-/// Whether it's a PNG with a size that Minecraft takes.
+/// Whether `png` is a PNG with a size that Minecraft takes.
 pub(super) fn is_skin(png: &[u8]) -> bool {
     // The size is the first thing after the name of the first part.
     let number_at = |at: usize| Some(u32::from_be_bytes(png.get(at..at + 4)?.try_into().ok()?));
@@ -185,7 +189,7 @@ impl Forb {
         token.ok_or(ForbError::NotSignedIn)
     }
 
-    /// Calls a part of the profile's API as `account`.
+    /// Calls `path` of the profile's API as `account`, failing if Minecraft refuses.
     async fn call_minecraft(
         &self,
         account: &AccountId,
@@ -194,11 +198,7 @@ impl Forb {
     ) -> ForbResult<ApiResponse> {
         let token = self.token_of(account).await?;
         let api = &self.inner.accounts.endpoints.minecraft;
-        let request = ApiRequest {
-            origin: format!("{api}/minecraft/profile{path}"),
-            headers: vec![("Authorization", format!("Bearer {}", token.expose()))],
-            body,
-        };
+        let request = as_player(format!("{api}/minecraft/profile{path}"), &token, body);
         let answer = self.inner.network.call(request).await?;
         checked(&answer)?;
         Ok(answer)
@@ -273,7 +273,7 @@ impl Forb {
         self.skin_by_id(&player.id).await
     }
 
-    /// The skin that everyone sees on the player with this UUID, or `None` for a usual
+    /// The skin that everyone sees on the player with this UUID, or `None` for a default
     /// one.
     async fn skin_by_id(&self, id: &str) -> ForbResult<Option<Skin>> {
         let origin = format!("{}/{id}", self.inner.accounts.endpoints.sessions);
@@ -321,7 +321,7 @@ impl Forb {
         }
     }
 
-    /// The player's own collection.
+    /// Every skin in the player's collection, by name.
     pub async fn saved_skins(&self) -> ForbResult<Vec<SavedSkin>> {
         let folder = self.inner.dir.skins();
         blocking::unblock(move || {

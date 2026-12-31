@@ -35,6 +35,7 @@ pub(super) struct Profile {
     pub(super) name: String,
 }
 
+/// Xbox's answer with a token and whose it is.
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct XboxToken {
@@ -53,6 +54,7 @@ struct UserClaims {
     uhs: String,
 }
 
+/// Xbox's answer to an account that it doesn't let in.
 #[derive(Deserialize)]
 struct XboxRefusal {
     #[serde(rename = "XErr")]
@@ -66,6 +68,7 @@ struct MinecraftToken {
     expires_in: u64,
 }
 
+/// What the account owns.
 #[derive(Deserialize)]
 struct Licenses {
     #[serde(default)]
@@ -88,7 +91,12 @@ pub(super) async fn start_session(
 
     let licenses: Licenses = {
         let origin = format!("{}/entitlements/mcstore", endpoints.minecraft);
-        read("Minecraft", &network.call(get(origin, &token)).await?)?
+        read(
+            "Minecraft",
+            &network
+                .call(as_player(origin, &token, ApiBody::None))
+                .await?,
+        )?
     };
     let owned = |license: &License| LICENSES.contains(&license.name.as_str());
     if !licenses.items.iter().any(owned) {
@@ -96,7 +104,9 @@ pub(super) async fn start_session(
     }
 
     let origin = format!("{}/minecraft/profile", endpoints.minecraft);
-    let answer = network.call(get(origin, &token)).await?;
+    let answer = network
+        .call(as_player(origin, &token, ApiBody::None))
+        .await?;
     if answer.status == 404 {
         return Err(SignInError::NoPlayerName.into());
     }
@@ -179,11 +189,11 @@ fn xbox(origin: String, body: serde_json::Value) -> ApiRequest {
 }
 
 /// A request to Minecraft's services with the player's token.
-fn get(origin: String, token: &Secret) -> ApiRequest {
+pub(super) fn as_player(origin: String, token: &Secret, body: ApiBody) -> ApiRequest {
     ApiRequest {
         origin,
         headers: vec![("Authorization", format!("Bearer {}", token.expose()))],
-        body: ApiBody::None,
+        body,
     }
 }
 
@@ -195,7 +205,7 @@ fn read<T: DeserializeOwned>(service: &str, answer: &ApiResponse) -> ForbResult<
     Ok(serde_json::from_str(&answer.body)?)
 }
 
-/// The error for an answer that Forb doesn't know.
+/// The error for an answer of `service` that Forb doesn't know.
 fn unexpected(service: &str, status: u16) -> SignInError {
     SignInError::UnexpectedAnswer {
         service: service.into(),

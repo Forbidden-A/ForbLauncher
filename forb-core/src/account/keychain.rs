@@ -183,7 +183,7 @@ mod system {
         Ok(Some(secret))
     }
 
-    /// Saves `secret` so that a crash leaves either the old one or the new one.
+    /// Saves `secret` so that a crash leaves either the old one or the new one, blocking.
     fn write_to(target: &str, secret: &[u8]) -> ForbResult<()> {
         // A broken one gets replaced.
         let old = Parts::read(target).unwrap_or_else(|error| {
@@ -217,7 +217,7 @@ mod system {
         credentials::write(name, SERVICE, secret).map_err(failed)
     }
 
-    /// An entry that stays is only a leftover.
+    /// Deletes one entry, where one that stays is only a leftover, blocking.
     fn delete_entry(name: &str) {
         if let Err(error) = credentials::delete(name) {
             warn!("can't delete a part of an old login: {error}");

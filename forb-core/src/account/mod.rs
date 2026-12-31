@@ -145,6 +145,7 @@ impl fmt::Debug for Accounts {
     }
 }
 
+/// The tokens of every account that's signed in.
 type TokensById = HashMap<AccountId, Tokens>;
 
 /// What an account needs to play without asking the player.
@@ -348,14 +349,14 @@ impl Forb {
     /// Starts a new session with the saved refresh token.
     async fn renew(
         &self,
-        tokens: &mut Option<TokensById>,
+        lock: &mut Option<TokensById>,
         saved: &Tokens,
     ) -> ForbResult<(Account, Secret)> {
         let (network, endpoints) = (&self.inner.network, &self.inner.accounts.endpoints);
         let microsoft = microsoft::refresh(network, endpoints, &saved.microsoft_refresh).await?;
         let session = minecraft::start_session(network, endpoints, &microsoft.access_token).await?;
         let token = session.token.clone();
-        let account = self.keep_session(tokens, microsoft, session).await?;
+        let account = self.keep_session(lock, microsoft, session).await?;
         info!("session renewed");
         Ok((account, token))
     }
@@ -462,7 +463,7 @@ fn is_connection_problem(error: &ForbError) -> bool {
     }
 }
 
-/// Whether a server can't answer right now, whatever it says about it.
+/// Whether a server can't answer right now, judging by the status of its answer.
 fn is_busy(status: u16) -> bool {
     status >= 500 || status == 429
 }

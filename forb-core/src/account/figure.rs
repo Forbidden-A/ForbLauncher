@@ -25,9 +25,10 @@ const CAPE: u32 = 100;
 /// The colour of a player without a skin, and of an elytra without a cape.
 const PLAIN: Rgba<u8> = Rgba([150, 150, 150, 255]);
 
-/// Where the game doesn't draw a pixel anymore.
+/// How little of a pixel can be there until the game doesn't draw it anymore.
 const CLEAR: u8 = 25;
 
+/// A place in three dimensions, to the right, up and to the front.
 type Point = [f32; 3];
 
 /// A picture that Forb drew.
@@ -109,6 +110,7 @@ struct Glass {
     color: [u8; 4],
 }
 
+/// The picture while it's being drawn.
 struct Canvas {
     /// See `Drawing`.
     pixels: Vec<u8>,
@@ -433,7 +435,7 @@ impl Canvas {
     }
 }
 
-/// Everything that a player with this skin has.
+/// The boxes of a player, where `is_old` skins have the same arms and legs on both sides.
 fn parts(is_old: bool, slim: bool) -> Vec<Part> {
     let arm = if slim { 3. } else { 4. };
     let part = |from: Point, size: Point, texture: (u32, u32), grown: f32| Part {
@@ -501,6 +503,23 @@ impl Skin {
     pub fn head(&self) -> Option<Drawing> {
         head_of(&self.png)
     }
+
+    /// Whether players look the same with both.
+    pub fn looks_like(&self, other: &Self) -> bool {
+        if self == other {
+            return true;
+        }
+        let (Some(one), Some(two)) = (read(&self.png), read(&other.png)) else {
+            return false;
+        };
+        let is_same = |(one, two): (&Rgba<u8>, &Rgba<u8>)| {
+            // What nobody sees can have any colour.
+            one == two || (one.0[3] == 0 && two.0[3] == 0)
+        };
+        self.slim == other.slim
+            && one.dimensions() == two.dimensions()
+            && one.pixels().zip(two.pixels()).all(is_same)
+    }
 }
 
 /// Like `Skin::head`, for the bytes of a PNG.
@@ -514,15 +533,12 @@ pub(super) fn head_of(png: &[u8]) -> Option<Drawing> {
         pixel.0[3] = 255;
     }
     imageops::overlay(&mut face, &*imageops::crop_imm(&skin, 40, 8, 8, 8), 0, 0);
-    let mut head = imageops::resize(&face, HEAD, HEAD, FilterType::Nearest);
-    for pixel in head.pixels_mut() {
-        pixel.0.swap(0, 2);
-    }
-    Some(Drawing {
-        width: HEAD,
-        height: HEAD,
-        pixels: head.into_raw(),
-    })
+    Some(drawing(imageops::resize(
+        &face,
+        HEAD,
+        HEAD,
+        FilterType::Nearest,
+    )))
 }
 
 /// A picture of the player from the `camera`, and grey without a skin.
@@ -584,25 +600,6 @@ pub fn draw_cape(cape: &[u8]) -> Option<Drawing> {
     let (width, height) = (side.width() * bigger, side.height() * bigger);
     let side = side.resize_exact(width, height, FilterType::Nearest);
     Some(drawing(side.into_rgba8()))
-}
-
-impl Skin {
-    /// Whether players look the same with both.
-    pub fn looks_like(&self, other: &Self) -> bool {
-        if self == other {
-            return true;
-        }
-        let (Some(one), Some(two)) = (read(&self.png), read(&other.png)) else {
-            return false;
-        };
-        let is_same = |(one, two): (&Rgba<u8>, &Rgba<u8>)| {
-            // What nobody sees can have any colour.
-            one == two || (one.0[3] == 0 && two.0[3] == 0)
-        };
-        self.slim == other.slim
-            && one.dimensions() == two.dimensions()
-            && one.pixels().zip(two.pixels()).all(is_same)
-    }
 }
 
 #[cfg(test)]
