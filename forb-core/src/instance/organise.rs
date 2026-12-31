@@ -35,6 +35,7 @@ pub enum Follows {
 }
 
 impl Follows {
+    /// Its name in `instance.kdl`.
     fn name(self) -> &'static str {
         match self {
             Self::Releases => "releases",
@@ -42,6 +43,7 @@ impl Follows {
         }
     }
 
+    /// The one that `instance.kdl` calls `name`.
     pub(super) fn from_name(name: &str) -> Option<Self> {
         let all = [Self::Releases, Self::Snapshots];
         all.into_iter().find(|it| it.name() == name)
@@ -62,6 +64,7 @@ pub enum Channel {
 impl Channel {
     pub const ALL: [Self; 4] = [Self::Same, Self::Release, Self::Beta, Self::Alpha];
 
+    /// Its name in `instance.kdl`.
     fn name(self) -> &'static str {
         match self {
             Self::Same => "same",
@@ -71,6 +74,7 @@ impl Channel {
         }
     }
 
+    /// The one that `instance.kdl` calls `name`.
     pub(super) fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|it| it.name() == name)
     }
@@ -147,6 +151,7 @@ impl Forb {
         self.change_line(id, "account", line).await
     }
 
+    /// Chooses how finished the instance's updates have to be.
     pub async fn set_channel(&self, id: &InstanceId, channel: Channel) -> ForbResult<()> {
         let line = (channel != Channel::default()).then(|| quoted(channel.name()));
         self.change_line(id, "updates", line).await
@@ -168,6 +173,7 @@ impl Forb {
         Ok(notes.if_there()?.unwrap_or_default())
     }
 
+    /// Saves what the player wrote about the instance.
     pub async fn save_notes(&self, id: &InstanceId, notes: String) -> ForbResult<()> {
         let path = self.find_instance(id).await?.game_folder().notes();
         write_safe(&self.inner.dir, &path, notes.into_bytes()).await?;
@@ -235,6 +241,7 @@ impl Forb {
     }
 }
 
+/// Writes a file that plays the instance when it's opened with Forb.
 #[cfg(not(target_os = "linux"))]
 fn write_shortcut(path: &Path, instance: &Instance) -> io::Result<()> {
     fs::write(path, instance.id.to_string())
@@ -254,6 +261,7 @@ fn write_shortcut(path: &Path, instance: &Instance) -> io::Result<()> {
     fs::set_permissions(path, fs::Permissions::from_mode(0o755))
 }
 
+/// The text of a shortcut for Linux desktops.
 #[cfg(target_os = "linux")]
 fn desktop_entry(app: &Path, instance: &Instance) -> String {
     let icon = instance.game_folder().icon();

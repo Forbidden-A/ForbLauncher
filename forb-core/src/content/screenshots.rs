@@ -1,3 +1,5 @@
+//! Screenshots: listing, sorting, renaming, sharing and deleting them.
+
 use std::{
     cmp::Reverse,
     fs,
@@ -25,6 +27,7 @@ pub enum ScreenshotSort {
 impl ScreenshotSort {
     pub const ALL: [Self; 3] = [Self::Newest, Self::Oldest, Self::Name];
 
+    /// Its name in the settings file.
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Newest => "newest",
@@ -33,6 +36,7 @@ impl ScreenshotSort {
         }
     }
 
+    /// The one that the settings file calls `name`.
     pub(crate) fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|it| it.name() == name)
     }

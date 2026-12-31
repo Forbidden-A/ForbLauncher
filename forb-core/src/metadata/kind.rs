@@ -1,3 +1,5 @@
+//! The kinds of lists that Forb gets from servers.
+
 use std::fmt;
 
 use crate::{JavaVendor, LoaderKind};
@@ -13,6 +15,7 @@ pub enum MetadataKind {
 }
 
 impl fmt::Display for MetadataKind {
+    /// Writes the kind for messages, e.g., "version manifest".
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             MetadataKind::VersionManifest => f.write_str("version manifest"),

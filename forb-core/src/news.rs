@@ -75,6 +75,7 @@ struct Notes {
 }
 
 impl Forb {
+    /// Gets a JSON file with news.
     async fn ask_mojang<T: DeserializeOwned>(&self, path: &str) -> ForbResult<T> {
         let origin = format!("{ROOT}/v2/{path}");
         self.inner.network.ask_json(origin, ApiBody::None).await
@@ -112,6 +113,7 @@ impl Forb {
         Ok(notes.collect())
     }
 
+    /// Loads the text of some release notes.
     pub async fn read_release_notes(&self, notes: &ReleaseNotes) -> ForbResult<PageText> {
         let found: Notes = self.ask_mojang(&notes.path).await?;
         Ok(PageText::Html(found.body))

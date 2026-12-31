@@ -1,3 +1,5 @@
+//! Tests for reading Modrinth's answers.
+
 use super::{SearchAnswer, Version, query};
 use crate::{
     Hash, LoaderKind, ProjectKind, ProjectSearch,

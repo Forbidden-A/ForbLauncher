@@ -1,3 +1,5 @@
+//! Tasks, which show the player how far something is that takes a while.
+
 use std::{
     cmp::Reverse,
     collections::HashSet,

@@ -1,3 +1,5 @@
+//! The list of Mojang's Javas, and the files of each.
+
 use std::collections::HashMap;
 
 use serde::Deserialize;

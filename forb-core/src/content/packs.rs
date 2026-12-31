@@ -67,6 +67,7 @@ struct PackAbout {
 }
 
 impl From<ProjectKind> for FileKind {
+    /// What a project's files are.
     fn from(kind: ProjectKind) -> Self {
         match kind {
             ProjectKind::Mod => Self::Mod,

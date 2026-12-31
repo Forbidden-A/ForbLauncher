@@ -13,6 +13,7 @@ type Known<T> = HashMap<PathBuf, (SystemTime, u64, T)>;
 pub(crate) struct JarCache<T>(Mutex<Known<T>>);
 
 impl<T> Default for JarCache<T> {
+    /// An empty cache.
     fn default() -> Self {
         Self(Mutex::default())
     }

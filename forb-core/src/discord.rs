@@ -56,6 +56,7 @@ struct Activity {
 }
 
 impl Activity {
+    /// The activity as Discord wants it.
     fn to_json(&self) -> Value {
         let since = self.since.duration_since(SystemTime::UNIX_EPOCH);
         let mut activity = json!({
@@ -175,6 +176,7 @@ impl<P: Read + Write> Connection<P> {
         }
     }
 
+    /// Sends a message with its kind and length in front, blocking.
     fn send(&mut self, kind: u32, message: &[u8]) -> io::Result<()> {
         let length = u32::try_from(message.len()).map_err(io::Error::other)?;
         // In one piece, as Windows keeps the pieces apart.

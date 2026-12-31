@@ -141,6 +141,7 @@ struct Refusal {
     message: Option<String>,
 }
 
+/// Fails if Minecraft's services refused a change.
 fn checked(answer: &ApiResponse) -> ForbResult<()> {
     let status = answer.status;
     match status {
@@ -177,12 +178,14 @@ fn file_of(name: &str, slim: bool) -> String {
 }
 
 impl Forb {
+    /// The token of `account`, failing if they have to sign in.
     async fn token_of(&self, account: &AccountId) -> ForbResult<Secret> {
         let found = self.account_to_play(Some(account)).await?;
         let token = found.and_then(|it| it.token);
         token.ok_or(ForbError::NotSignedIn)
     }
 
+    /// Calls a part of the profile's API as `account`.
     async fn call_minecraft(
         &self,
         account: &AccountId,
@@ -395,6 +398,7 @@ impl Forb {
         .await
     }
 
+    /// Moves a saved skin to the Trash.
     pub async fn delete_skin(&self, skin: &SavedSkin) -> ForbResult<()> {
         let path = skin.path.clone();
         blocking::unblock(move || move_to_trash(&path).map(drop)).await?;

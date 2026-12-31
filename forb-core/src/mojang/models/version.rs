@@ -1,3 +1,5 @@
+//! The JSON of one version, with everything that it needs to run.
+
 use serde::Deserialize;
 
 use super::{Library, Rule, VersionKind};

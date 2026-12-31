@@ -1,3 +1,5 @@
+//! Tests for installing projects.
+
 use std::{
     fs,
     path::{Path, PathBuf},

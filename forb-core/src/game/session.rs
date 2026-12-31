@@ -75,16 +75,19 @@ pub enum SpikeCause {
 }
 
 impl Spike {
+    /// When it happened, counted from the start of the game.
     pub fn at(self) -> Duration {
         Duration::from_millis(self.at)
     }
 
+    /// How long the game hung.
     pub fn took(self) -> Duration {
         Duration::from_millis(self.took)
     }
 }
 
 impl Session {
+    /// How long the game ran.
     pub fn length(&self) -> Duration {
         Duration::from_millis(self.millis)
     }
@@ -99,10 +102,12 @@ impl Session {
         average(&self.samples)
     }
 
+    /// The longest time that the game hung.
     pub fn longest_spike(&self) -> Option<Spike> {
         self.spikes.iter().copied().max_by_key(|it| it.took)
     }
 
+    /// A session that starts now.
     fn new() -> Self {
         Self {
             version: SESSION_VERSION,
@@ -111,6 +116,7 @@ impl Session {
         }
     }
 
+    /// Adds a sample, halving how many there are once there would be too many.
     fn add_sample(&mut self, sample: Sample) {
         self.waiting.push(sample);
         if (self.waiting.len() as u64) < self.step / INTERVAL.as_millis() as u64 {
@@ -124,6 +130,8 @@ impl Session {
         }
     }
 
+    /// Adds a pause if it's long enough and after the start, dropping the oldest one if there are
+    /// too many.
     fn add_spike(&mut self, at: Duration, took: Duration, cause: SpikeCause) {
         if took < SHORTEST_SPIKE || at < START {
             return;
@@ -152,6 +160,7 @@ impl Session {
     }
 }
 
+/// The average of some samples, or `None` without any.
 fn average(samples: &[Sample]) -> Option<Sample> {
     let count = samples.len();
     let cpu: f32 = samples.iter().map(|it| it.cpu).sum();
@@ -170,6 +179,7 @@ pub(super) struct Watched {
 }
 
 impl Watched {
+    /// Starts watching a game.
     pub(super) fn new() -> Self {
         Self {
             started: Instant::now(),
@@ -278,6 +288,7 @@ impl Forb {
         Ok(blocking::unblock(move || Session::load(&path)).await)
     }
 
+    /// Saves how a game ran.
     pub(super) async fn save_session(&self, path: &Path, session: &Session) -> ForbResult<()> {
         write_safe(&self.inner.dir, path, serde_json::to_vec(session)?).await
     }

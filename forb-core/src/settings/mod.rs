@@ -1,3 +1,5 @@
+//! `settings.kdl`: reading, changing and saving what the player set.
+
 use std::{fs, path::Path};
 
 use kdl::KdlDocument;

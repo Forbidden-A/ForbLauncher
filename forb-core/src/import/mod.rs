@@ -1,3 +1,5 @@
+//! Instances of other launchers: finding and copying them.
+
 use std::{
     fmt,
     fs::{self, File},

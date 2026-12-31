@@ -66,6 +66,7 @@ impl Suspects {
         Ok(Self(suspects.collect()))
     }
 
+    /// The first mod that `is_it` is true for.
     fn find(&self, is_it: impl FnMut(&&Suspect) -> bool) -> Option<NamedMod> {
         self.0.iter().find(is_it).map(|it| it.known_as.clone())
     }

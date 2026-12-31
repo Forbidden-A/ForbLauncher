@@ -22,6 +22,7 @@ pub enum Day {
 }
 
 impl Day {
+    /// The day of `time`, seen from today.
     pub fn of(time: SystemTime) -> Self {
         let day = DateTime::<Local>::from(time).date_naive();
         Self::between(day, Local::now().date_naive())
@@ -42,6 +43,7 @@ impl Day {
         }
     }
 
+    /// A date, with its year only if that's not this one.
     fn date_seen_from(day: NaiveDate, today: NaiveDate) -> Self {
         Self::Date {
             day: day.day(),

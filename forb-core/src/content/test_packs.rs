@@ -1,3 +1,5 @@
+//! Tests for packs, and files that the player adds.
+
 use std::{fs, path::Path};
 
 use futures::executor::block_on;

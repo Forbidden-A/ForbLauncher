@@ -50,6 +50,7 @@ pub(crate) struct NewFiles {
     pub(crate) loader: Option<Loader>,
 }
 
+/// Copies a file or folder, blocking.
 fn copy(from: &Path, to: &Path) -> io::Result<()> {
     if from.is_dir() {
         copy_with_links(from, to)
@@ -58,6 +59,7 @@ fn copy(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
+/// Deletes a file or folder if it's there, blocking.
 fn remove(path: &Path) -> io::Result<()> {
     if path.is_dir() {
         fs::remove_dir_all(path)

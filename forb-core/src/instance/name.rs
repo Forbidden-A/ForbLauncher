@@ -1,3 +1,5 @@
+//! Names of instances, and folder names that work on every system.
+
 use std::{fs, io, path::Path};
 
 use crate::{ForbError, ForbResult, InstanceId, if_there::IfThere};

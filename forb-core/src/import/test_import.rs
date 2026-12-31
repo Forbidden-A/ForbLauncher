@@ -1,3 +1,5 @@
+//! Tests for importing from other launchers.
+
 use std::{fs, path::Path};
 
 use futures::executor::block_on;

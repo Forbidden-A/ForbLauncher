@@ -76,6 +76,7 @@ impl Contents {
     }
 }
 
+/// The error for a theme file that can't be read.
 fn broken(error: ZipError) -> ForbError {
     ForbError::BrokenTheme(error.to_string())
 }

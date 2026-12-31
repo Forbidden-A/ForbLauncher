@@ -1,3 +1,5 @@
+//! How fast a task is, for the time that's left.
+
 use std::{
     collections::VecDeque,
     time::{Duration, Instant},
@@ -17,6 +19,7 @@ pub(super) struct Speed {
 }
 
 impl Speed {
+    /// Starts measuring at `now`.
     pub(super) fn new(now: Instant) -> Self {
         Self {
             started: now,
@@ -24,6 +27,7 @@ impl Speed {
         }
     }
 
+    /// Adds the bytes that arrived at `now`.
     pub(super) fn add(&mut self, now: Instant, bytes: u64) {
         while self
             .samples
@@ -39,6 +43,7 @@ impl Speed {
         }
     }
 
+    /// The bytes per second, or `None` while it's too early to tell.
     pub(super) fn per_second(&self, now: Instant) -> Option<u64> {
         let elapsed = now.duration_since(self.started);
         if elapsed < WARM_UP {

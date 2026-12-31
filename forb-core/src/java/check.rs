@@ -1,3 +1,5 @@
+//! Checking that a Java runs, and which version it is.
+
 use std::{
     io,
     path::Path,
@@ -20,6 +22,7 @@ pub(crate) fn command(program: &Path) -> Command {
     hidden(command)
 }
 
+/// The error for a Java that doesn't run as expected.
 pub(super) fn broken(path: &Path, reason: impl Into<String>) -> ForbError {
     ForbError::BrokenJava {
         path: path.display().to_string(),

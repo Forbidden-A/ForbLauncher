@@ -1,3 +1,5 @@
+//! Why a sign-in can fail.
+
 /// Why a player can't sign in.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]

@@ -1,3 +1,5 @@
+//! Tests for finding the mod that causes a problem.
+
 use std::{collections::HashSet, fs, path::Path};
 
 use futures::executor::block_on;

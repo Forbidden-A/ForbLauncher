@@ -89,6 +89,7 @@ impl GameSettings {
         *choice = (on != usual).then_some(on);
     }
 
+    /// What the player chose, or `None` if they didn't.
     fn choice(&self, switch: GameSwitch) -> Option<bool> {
         match switch {
             GameSwitch::Sandbox => self.sandbox.on,

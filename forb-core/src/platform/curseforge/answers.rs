@@ -165,6 +165,7 @@ pub(super) fn kind_of(class: Option<u32>) -> ProjectKind {
         .unwrap_or(ProjectKind::Mod)
 }
 
+/// CurseForge's number for a mod loader.
 pub(super) fn number_of(loader: LoaderKind) -> u32 {
     match loader {
         LoaderKind::Forge => 1,
@@ -213,6 +214,7 @@ impl Mod {
         fitting.map(|it| it.file_id).max()
     }
 
+    /// The mod as a search result.
     pub(super) fn into_project(self, kind: ProjectKind) -> Project {
         let author = self.authors.into_iter().next();
         Project {
@@ -230,6 +232,7 @@ impl Mod {
         }
     }
 
+    /// The mod with its long description, links and pictures.
     pub(super) fn into_page(self, text: String) -> ProjectPage {
         let links = [
             (LinkKind::Issues, self.links.issues_url),
@@ -263,6 +266,7 @@ impl File {
         self.is_server_pack != Some(true)
     }
 
+    /// The mod loaders that the file works with.
     fn loaders(&self) -> Vec<LoaderKind> {
         let names = self.game_versions.iter();
         names.filter_map(|it| LoaderKind::from_id(it)).collect()
@@ -274,11 +278,13 @@ impl File {
         own.is_empty() || own.iter().any(|it| wanted.contains(&number_of(*it)))
     }
 
+    /// The file's SHA-1, if CurseForge has one.
     pub(super) fn sha1(&self) -> Option<String> {
         let sha1 = self.hashes.iter().find(|it| it.algo == SHA1)?;
         Some(sha1.value.to_lowercase())
     }
 
+    /// Where the file is from, for the instance's record.
     pub(super) fn origin(&self) -> InstalledProject {
         InstalledProject {
             platform: Platform::CurseForge,

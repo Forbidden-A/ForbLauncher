@@ -1,3 +1,5 @@
+//! Installing projects with everything that they need.
+
 mod needs;
 mod origins;
 mod place;
@@ -35,6 +37,7 @@ impl ContentFile {
         file_name(&self.path)
     }
 
+    /// Where the file comes from, and its place in the store.
     fn remote_file(&self, url: &str, dir: &Dir) -> ForbResult<RemoteFile> {
         Ok(RemoteFile {
             expected_hash: Some(self.hash.clone()),

@@ -46,6 +46,7 @@ pub enum ShownMods {
 impl ShownMods {
     pub const ALL: [Self; 3] = [Self::All, Self::Own, Self::Packs];
 
+    /// Whether the list shows a mod.
     fn has(self, found: &Mod) -> bool {
         let is_from_pack = found.is_from_modpack || found.pack.is_some();
         match self {

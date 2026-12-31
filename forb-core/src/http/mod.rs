@@ -1,3 +1,5 @@
+//! HTTP requests, which all go through one client.
+
 mod error;
 #[cfg(test)]
 mod fake_server;

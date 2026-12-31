@@ -1,3 +1,5 @@
+//! Tests for CurseForge, with a server that stands in for the real one.
+
 use std::{collections::BTreeSet, fs, sync::Arc, thread, time::Duration};
 
 use futures::executor::block_on;

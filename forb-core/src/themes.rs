@@ -118,6 +118,7 @@ fn color(text: &str) -> Option<u32> {
     }
 }
 
+/// Reads a colour like "#RRGGBB".
 fn read_color(node: &KdlNode) -> Found<u32> {
     known(node, color(&text(node)?))
 }
@@ -128,6 +129,7 @@ fn read_colors<const COUNT: usize>(node: &KdlNode) -> Found<[u32; COUNT]> {
     known(node, colors.and_then(|it| it.try_into().ok()))
 }
 
+/// Reads the colour of one frame.
 fn read_frame(node: &KdlNode) -> Found<(Frame, u32)> {
     let Some(frame) = Frame::from_name(node.name().value()) else {
         return wrong(node, SettingsProblem::Unknown);
@@ -135,6 +137,7 @@ fn read_frame(node: &KdlNode) -> Found<(Frame, u32)> {
     Ok((frame, read_color(node)?))
 }
 
+/// Reads one patch of the gradient.
 fn read_patch(node: &KdlNode) -> Found<OwnPatch> {
     let mut patch = OwnPatch::default();
     for node in section(node)? {
@@ -150,6 +153,7 @@ fn read_patch(node: &KdlNode) -> Found<OwnPatch> {
     Ok(patch)
 }
 
+/// Reads a theme's file.
 fn read(document: &KdlDocument) -> Found<OwnTheme> {
     let mut theme = OwnTheme::default();
     for node in once_each(document)? {
@@ -195,6 +199,7 @@ pub struct ThemeWatch {
 }
 
 impl ThemeWatch {
+    /// Starts watching `folder`, which has to exist.
     fn start(folder: &Path) -> notify::Result<Self> {
         let (sender, names) = mpsc::unbounded();
         let tell = move |event: notify::Result<Event>| {

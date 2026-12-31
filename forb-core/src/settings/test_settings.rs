@@ -1,3 +1,5 @@
+//! Tests for reading and writing settings.
+
 use std::path::Path;
 
 use super::{

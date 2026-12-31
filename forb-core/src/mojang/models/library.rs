@@ -1,3 +1,5 @@
+//! The libraries that a version needs.
+
 use std::collections::HashMap;
 
 use serde::Deserialize;

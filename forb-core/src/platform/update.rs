@@ -1,3 +1,5 @@
+//! Newer versions of an instance's mods and packs: finding, installing and undoing them.
+
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs,
@@ -38,6 +40,7 @@ pub struct Update {
 }
 
 impl Update {
+    /// The version that the update brings.
     pub fn version(&self) -> &ProjectVersion {
         &self.release.version
     }
@@ -111,6 +114,7 @@ pub(super) struct Known {
 }
 
 impl Known {
+    /// Sorts mods by the platform that has to be asked about them.
     pub(super) fn of<'a>(mods: impl IntoIterator<Item = &'a PresentMod>) -> Self {
         let (mut sha1, mut curseforge) = (Vec::new(), Vec::new());
         for it in mods {
@@ -124,6 +128,7 @@ impl Known {
         Self { sha1, curseforge }
     }
 
+    /// The numbers of files on CurseForge.
     pub(super) fn numbers(&self) -> Vec<String> {
         self.curseforge.iter().map(|(_, it)| it.clone()).collect()
     }
@@ -286,7 +291,7 @@ pub(crate) struct KnownContent {
     pub(crate) pack_mods: Option<BTreeSet<String>>,
 }
 
-/// Blocks.
+/// Reads what Forb remembers about an instance's files, blocking.
 pub(crate) fn known_content(folder: &GameFolder) -> KnownContent {
     let record = ContentRecord::load(&folder.content());
     KnownContent {

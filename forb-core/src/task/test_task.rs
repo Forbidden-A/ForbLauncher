@@ -1,3 +1,5 @@
+//! Tests for tasks and their progress.
+
 use std::{
     fs,
     sync::atomic::Ordering,

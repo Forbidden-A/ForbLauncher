@@ -1,3 +1,5 @@
+//! Programs without a window of their own.
+
 use std::process::Command;
 
 /// Keeps the window of a terminal away that Windows would open for `command`.

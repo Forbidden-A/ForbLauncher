@@ -1,3 +1,5 @@
+//! Java: finding, downloading and checking the one that a game needs.
+
 use std::{fs, path::PathBuf};
 
 use serde::{Deserialize, Serialize};

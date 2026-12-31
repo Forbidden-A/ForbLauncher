@@ -1,3 +1,5 @@
+//! The list of a version's assets, e.g., sounds and languages.
+
 use std::collections::HashMap;
 
 use serde::Deserialize;

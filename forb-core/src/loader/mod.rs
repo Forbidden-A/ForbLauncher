@@ -1,3 +1,5 @@
+//! Mod loaders: their versions, and what they change about Minecraft.
+
 use std::{fmt, path::PathBuf};
 
 use crate::{
@@ -16,7 +18,7 @@ mod neoforge;
 pub(crate) mod old_window;
 mod profile;
 
-/// Something that runs mods.
+/// A mod loader that Forb supports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LoaderKind {
     Fabric,
@@ -56,6 +58,7 @@ impl LoaderKind {
 }
 
 impl fmt::Display for LoaderKind {
+    /// Writes the loader's own name.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Fabric => "Fabric",
@@ -87,6 +90,7 @@ impl Loader {
 }
 
 impl fmt::Display for Loader {
+    /// Writes the loader's name and version.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{} {}", self.kind, self.version)
     }
@@ -229,6 +233,7 @@ impl Forb {
     }
 }
 
+/// The error for a loader whose files aren't as expected.
 fn broken(loader: &Loader, reason: String) -> ForbError {
     ForbError::BrokenLoader {
         loader: loader.clone(),

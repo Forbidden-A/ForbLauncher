@@ -107,6 +107,7 @@ pub(super) async fn start_session(
     })
 }
 
+/// Trades a Microsoft token for an Xbox one.
 async fn xbox_user(
     network: &Network,
     endpoints: &Endpoints,
@@ -125,6 +126,7 @@ async fn xbox_user(
     read("Xbox", &network.call(xbox(origin, body)).await?)
 }
 
+/// Trades an Xbox token for a Minecraft one, returning when it expires.
 async fn minecraft_token(
     network: &Network,
     endpoints: &Endpoints,
@@ -167,6 +169,7 @@ async fn minecraft_token(
     Ok((token.access_token, expires_at))
 }
 
+/// A request to one of Xbox's services.
 fn xbox(origin: String, body: serde_json::Value) -> ApiRequest {
     ApiRequest {
         origin,
@@ -175,6 +178,7 @@ fn xbox(origin: String, body: serde_json::Value) -> ApiRequest {
     }
 }
 
+/// A request to Minecraft's services with the player's token.
 fn get(origin: String, token: &Secret) -> ApiRequest {
     ApiRequest {
         origin,
@@ -183,6 +187,7 @@ fn get(origin: String, token: &Secret) -> ApiRequest {
     }
 }
 
+/// Reads the answer of `service`, failing if it isn't a success.
 fn read<T: DeserializeOwned>(service: &str, answer: &ApiResponse) -> ForbResult<T> {
     if !(200..300).contains(&answer.status) {
         return Err(unexpected(service, answer.status).into());
@@ -190,6 +195,7 @@ fn read<T: DeserializeOwned>(service: &str, answer: &ApiResponse) -> ForbResult<
     Ok(serde_json::from_str(&answer.body)?)
 }
 
+/// The error for an answer that Forb doesn't know.
 fn unexpected(service: &str, status: u16) -> SignInError {
     SignInError::UnexpectedAnswer {
         service: service.into(),

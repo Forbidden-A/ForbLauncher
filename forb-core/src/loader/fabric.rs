@@ -28,6 +28,7 @@ pub(super) struct FabricVersionsItem<'a> {
     pub(super) version_id: &'a str,
 }
 
+/// The address that lists the loader's versions.
 fn api(kind: LoaderKind) -> &'static str {
     match kind {
         LoaderKind::Quilt => "https://meta.quiltmc.org/v3/versions/loader",
@@ -80,10 +81,12 @@ struct FabricLibrary {
 impl MetadataItem for FabricVersionsItem<'_> {
     type Output = Vec<FabricVersion>;
 
+    /// What's being loaded, for messages about it.
     fn kind(&self) -> MetadataKind {
         MetadataKind::LoaderVersions(self.kind)
     }
 
+    /// The list of versions for one version of Minecraft.
     fn remote_file(&self, dir: &Dir) -> RemoteFile {
         let Self { kind, version_id } = self;
         let name = format!("{}-versions-{version_id}.json", kind.id());
@@ -91,6 +94,7 @@ impl MetadataItem for FabricVersionsItem<'_> {
         RemoteFile::new(&name, origin, dir.loader_cache().join(&name))
     }
 
+    /// How long the saved list is used without asking again.
     fn max_age(&self) -> Duration {
         MAX_AGE
     }
@@ -142,6 +146,7 @@ pub(super) fn listed(
     versions
 }
 
+/// The address of the JSON for one version of the loader and of Minecraft.
 fn profile_origin(kind: LoaderKind, version: &str, version_id: &str) -> String {
     format!("{}/{version_id}/{version}/profile/json", api(kind))
 }

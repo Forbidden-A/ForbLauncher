@@ -1,3 +1,5 @@
+//! The sandbox around a game, which each system does in its own way.
+
 use std::{
     collections::BTreeMap,
     env, fs, io, iter,

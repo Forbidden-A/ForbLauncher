@@ -21,6 +21,7 @@ pub struct BoxColors {
 }
 
 impl Default for BoxColors {
+    /// Red clay, with green grass.
     fn default() -> Self {
         Self {
             sill: [0x8a4a2c, 0xa85c38],
@@ -40,6 +41,7 @@ pub struct Block {
     pub color: u32,
 }
 
+/// A rectangle whose place is on whole pixels.
 fn block(x: f32, y: f32, width: f32, height: f32, color: u32) -> Block {
     Block {
         x: x.round(),

@@ -1,3 +1,5 @@
+//! What's in an instance: mods, packs, worlds, screenshots and servers.
+
 use std::{
     collections::HashMap,
     fs, mem,

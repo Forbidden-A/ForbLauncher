@@ -1,3 +1,5 @@
+//! Modrinth and CurseForge: searching them, and installing and updating what they have.
+
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fmt,

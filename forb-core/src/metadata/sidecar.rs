@@ -1,3 +1,5 @@
+//! The small file next to each saved list that says how old it is.
+
 use std::{
     path::Path,
     time::{Duration, SystemTime},
@@ -50,6 +52,7 @@ impl Sidecar {
         }
     }
 
+    /// Saves this next to `cache_file`.
     pub(super) async fn write(&self, dir: &Dir, cache_file: &Path) -> ForbResult<()> {
         write_safe(dir, &Dir::sidecar(cache_file), serde_json::to_vec(self)?).await
     }

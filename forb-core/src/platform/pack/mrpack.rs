@@ -53,6 +53,7 @@ enum Side {
     Unsupported,
 }
 
+/// Reads the text of a `modrinth.index.json`.
 pub(super) fn read(text: &str) -> ForbResult<PackContents> {
     let index: Index = serde_json::from_str(text)?;
     if index.format_version != FORMAT {

@@ -76,6 +76,7 @@ impl Forb {
 }
 
 impl NewDownloads {
+    /// Remembers what's in `folder` already.
     async fn in_folder(folder: PathBuf) -> ForbResult<Self> {
         blocking::unblock(move || {
             let before = Arc::new(list(&folder)?.into_iter().collect());

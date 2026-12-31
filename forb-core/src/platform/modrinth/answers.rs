@@ -136,6 +136,7 @@ pub(crate) struct Hashes {
 }
 
 impl FullProject {
+    /// What the project is for Forb.
     pub(super) fn kind(&self) -> ProjectKind {
         let is_only_a_pack = self.loaders.iter().all(|it| it == "datapack");
         match self.project_type.as_str() {
@@ -148,6 +149,7 @@ impl FullProject {
         }
     }
 
+    /// The project as a search result.
     pub(super) fn into_project(self) -> Project {
         let kind = self.kind();
         let slug = self.slug.unwrap_or_else(|| self.id.clone());
@@ -164,6 +166,7 @@ impl FullProject {
         }
     }
 
+    /// The project with its long description, links and pictures.
     pub(super) fn into_page(self) -> ProjectPage {
         let links = [
             (LinkKind::Issues, self.issues_url),
@@ -196,6 +199,7 @@ impl FullProject {
 }
 
 impl Hit {
+    /// The hit as a search result.
     pub(super) fn into_project(self, kind: ProjectKind) -> Project {
         let slug = self.slug.unwrap_or_else(|| self.project_id.clone());
         Project {

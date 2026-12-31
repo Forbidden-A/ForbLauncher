@@ -21,6 +21,7 @@ pub enum LibrarySort {
 impl LibrarySort {
     pub const ALL: [Self; 4] = [Self::LastPlayed, Self::Name, Self::Playtime, Self::Version];
 
+    /// Its name in the settings file.
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Name => "name",
@@ -30,6 +31,7 @@ impl LibrarySort {
         }
     }
 
+    /// The one that the settings file calls `name`.
     pub(crate) fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|it| it.name() == name)
     }
@@ -51,10 +53,12 @@ impl Instance {
 }
 
 impl InstancesSnapshot {
+    /// The instance with this ID, if it's still there.
     pub fn get(&self, id: &InstanceId) -> Option<&Instance> {
         self.instances.iter().find(|it| it.id == *id)
     }
 
+    /// The instance that was played last.
     pub fn last_played(&self) -> Option<&Instance> {
         let played = self.instances.iter().filter(|it| it.last_played.is_some());
         played.max_by_key(|it| it.last_played)

@@ -1,3 +1,5 @@
+//! The handle to core, which every command is a method of.
+
 use std::{
     collections::{HashMap, HashSet},
     fs,
@@ -65,6 +67,7 @@ pub(crate) struct InnerForb {
 }
 
 impl Drop for InnerForb {
+    /// Empties `staging` and lets another Forb use the folder.
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(self.dir.staging());
         // A program that's just being started can still hold a copy.
@@ -159,6 +162,7 @@ impl Forb {
         self.inner.change_counter.load(Ordering::SeqCst)
     }
 
+    /// Makes sure that a file is there and whole, downloading it if needed.
     pub(crate) async fn ensure(&self, remote_file: &RemoteFile) -> ForbResult<Ensured> {
         remote_file.ensure(self.clone(), None).await
     }

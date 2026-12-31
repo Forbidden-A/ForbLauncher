@@ -31,6 +31,7 @@ struct NewLibrary {
 }
 
 impl From<NewLibrary> for Library {
+    /// Turns an entry of Forb's own list into one of Mojang's format.
     fn from(new: NewLibrary) -> Self {
         let artifact = Artifact {
             path: new.path,

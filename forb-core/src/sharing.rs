@@ -267,6 +267,7 @@ fn unlink(minecraft: &Path, shared: &Path, still_shared: &[SharedPart]) -> ForbR
 }
 
 impl Forb {
+    /// The folder of a preset, failing if `name` would leave the one for presets.
     fn preset_folder(&self, name: &str) -> ForbResult<PathBuf> {
         inside(&self.inner.dir.presets(), name)
     }
@@ -343,6 +344,7 @@ impl Forb {
         Ok(())
     }
 
+    /// Gives an instance its own copies of what it doesn't share anymore.
     async fn leave_folders(
         &self,
         instance: &Instance,

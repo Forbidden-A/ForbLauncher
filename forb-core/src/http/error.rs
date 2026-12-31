@@ -1,3 +1,5 @@
+//! What can go wrong with a request.
+
 use std::{io::ErrorKind, time::Duration};
 use ureq::{Error as UreqError, Timeout as UreqTimeout};
 
@@ -42,6 +44,7 @@ pub enum TimeoutKind {
 }
 
 impl NetworkError {
+    /// Turns the error of the HTTP library into one of Forb's.
     pub(super) fn from_ureq(value: UreqError, origin: String) -> Self {
         match value {
             UreqError::BadUri(_) => Self::BadUri { origin },

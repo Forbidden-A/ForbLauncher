@@ -1,3 +1,5 @@
+//! Tests for finding, installing and undoing updates.
+
 use std::{fs, sync::Arc};
 
 use futures::executor::block_on;

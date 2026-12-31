@@ -44,6 +44,7 @@ pub(super) struct SearchedMod {
 }
 
 impl Search {
+    /// A search that still suspects every one of `mods`.
     pub(super) fn new(mods: Vec<SearchedMod>) -> Self {
         Self {
             version: SEARCH_VERSION,
@@ -119,6 +120,7 @@ impl Search {
             .collect()
     }
 
+    /// What the player sees of the search.
     pub(super) fn state(&self) -> ProblemSearch {
         if self.done && self.bad.is_empty() {
             return ProblemSearch::NoMod;

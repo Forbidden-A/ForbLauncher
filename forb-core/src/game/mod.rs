@@ -1,3 +1,5 @@
+//! Games: starting them, what's running right now, and what the window can ask about them.
+
 use std::{
     collections::VecDeque,
     fs::{self, File},

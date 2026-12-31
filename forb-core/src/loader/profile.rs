@@ -1,3 +1,5 @@
+//! What a mod loader changes about a version, and saving that.
+
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -51,6 +53,7 @@ pub(super) struct MadeFile {
 }
 
 impl LoaderLibrary {
+    /// The library as a file to download, the way that Mojang describes one.
     pub(super) fn to_artifact(&self) -> Artifact {
         Artifact {
             path: self.path.clone(),
@@ -60,6 +63,7 @@ impl LoaderLibrary {
         }
     }
 
+    /// The library as an entry of Mojang's version JSON.
     fn to_library(&self) -> Library {
         Library {
             name: self.name.clone(),
@@ -75,6 +79,7 @@ impl LoaderLibrary {
 }
 
 impl LoaderProfile {
+    /// A profile without any libraries or arguments.
     pub(super) fn new(id: String, main_class: String) -> Self {
         Self {
             version: PROFILE_VERSION,
@@ -160,6 +165,7 @@ impl Forb {
         }
     }
 
+    /// Saves what was worked out for `loader`, for the next start.
     pub(super) async fn save_profile(
         &self,
         loader: &Loader,

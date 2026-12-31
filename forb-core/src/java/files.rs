@@ -1,3 +1,5 @@
+//! The files of a Java from Mojang, and putting them in place.
+
 use std::{
     collections::HashSet,
     fs,
@@ -69,6 +71,7 @@ impl RuntimeFiles {
         Ok((on_disk, downloads))
     }
 
+    /// Adds the folders that `path` is in, up to the runtime's own one.
     fn add_parents(&mut self, path: &Path) {
         let parents = path
             .ancestors()
@@ -170,6 +173,7 @@ fn make_executable(path: &Path) -> ForbResult<bool> {
     Ok(true)
 }
 
+/// Does nothing, as Windows has no such permission.
 #[cfg(not(unix))]
 fn make_executable(_path: &Path) -> ForbResult<bool> {
     Ok(false)

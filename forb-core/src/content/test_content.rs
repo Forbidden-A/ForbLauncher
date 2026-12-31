@@ -1,3 +1,5 @@
+//! Tests for reading what's in an instance.
+
 use std::{
     fs,
     io::Write,

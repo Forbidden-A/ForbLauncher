@@ -1,3 +1,5 @@
+//! How Forb itself behaves, and how it gets to the internet.
+
 use std::{fmt, path::PathBuf};
 
 use kdl::{KdlDocument, KdlNode};
@@ -24,6 +26,7 @@ pub enum WhilePlaying {
 impl WhilePlaying {
     pub const ALL: [Self; 4] = [Self::Stay, Self::Hide, Self::MenuBar, Self::Quit];
 
+    /// Its name in the settings file.
     fn name(self) -> &'static str {
         match self {
             Self::Stay => "stay",
@@ -77,6 +80,7 @@ impl LauncherSwitch {
 }
 
 impl LauncherSettings {
+    /// Whether something is on, by the player's choice or by default.
     pub fn is_on(&self, switch: LauncherSwitch) -> bool {
         let choice = match switch {
             LauncherSwitch::MenuBar => self.menu_bar,
@@ -102,6 +106,7 @@ impl LauncherSettings {
         *choice = (on != switch.is_usually_on()).then_some(on);
     }
 
+    /// Reads the section `launcher`.
     pub(super) fn read(&mut self, node: &KdlNode) -> Found<()> {
         for node in section(node)? {
             match node.name().value() {
@@ -132,6 +137,7 @@ impl LauncherSettings {
         Ok(())
     }
 
+    /// Writes the section `launcher`, leaving out what isn't set.
     pub(super) fn write(&self, document: &mut KdlDocument) {
         let is_unset = *self == Self::default();
         let Some(mut section) = Section::open(document, "launcher", is_unset) else {
@@ -169,6 +175,7 @@ impl ApiKey {
 }
 
 impl fmt::Debug for ApiKey {
+    /// Leaves out the key.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("ApiKey(…)")
     }
@@ -213,10 +220,12 @@ pub struct WrongNetwork {
     pub discord_app: bool,
 }
 
+/// Whether `text` is the address of a proxy.
 fn is_proxy(text: &str) -> bool {
     ureq::Proxy::new(text).is_ok()
 }
 
+/// Whether `text` can be sent as a user agent.
 fn is_user_agent(text: &str) -> bool {
     !text.trim().is_empty() && text.bytes().all(|it| it.is_ascii_graphic() || it == b' ')
 }
@@ -227,6 +236,7 @@ fn is_microsoft_app(text: &str) -> bool {
     text.split('-').all(is_hex) && text.split('-').map(str::len).eq([8, 4, 4, 4, 12])
 }
 
+/// Whether `text` looks like the ID of an application, which is a number.
 fn is_discord_app(text: &str) -> bool {
     text.bytes().all(|it| it.is_ascii_digit()) && text.parse::<u64>().is_ok()
 }
@@ -285,6 +295,7 @@ impl NetworkSettings {
         wrong
     }
 
+    /// Reads the section `network`.
     pub(super) fn read(&mut self, node: &KdlNode) -> Found<()> {
         for node in section(node)? {
             match node.name().value() {
@@ -304,6 +315,7 @@ impl NetworkSettings {
         Ok(())
     }
 
+    /// Writes the section `network`, leaving out what isn't set.
     pub(super) fn write(&self, document: &mut KdlDocument) {
         let is_unset = *self == Self::default();
         let Some(mut section) = Section::open(document, "network", is_unset) else {

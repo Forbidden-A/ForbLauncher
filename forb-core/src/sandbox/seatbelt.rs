@@ -31,11 +31,13 @@ impl Confinement {
         Ok(command)
     }
 
+    /// More variables for the game.
     pub(super) fn variables(&self) -> &[(&'static str, OsString)] {
         &self.variables
     }
 }
 
+/// The end of the names of the system's own folders for this game.
 fn suffix(id: &InstanceId) -> String {
     format!("forb-{id}")
 }

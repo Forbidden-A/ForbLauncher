@@ -1,3 +1,5 @@
+//! The player's Minecraft accounts: signing in, sessions, and saving them without secrets in files.
+
 use std::{
     collections::HashMap,
     fmt,
@@ -42,6 +44,7 @@ const MIN_SESSION: Duration = Duration::from_hours(2);
 pub struct AccountId(String);
 
 impl AccountId {
+    /// An ID from a file, or `None` if it isn't a UUID without dashes.
     pub(crate) fn from_text(text: String) -> Option<Self> {
         let valid = |byte: u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte);
         (text.len() == 32 && text.bytes().all(valid)).then_some(Self(text))
@@ -49,6 +52,7 @@ impl AccountId {
 }
 
 impl fmt::Display for AccountId {
+    /// Writes the UUID without dashes.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
     }
@@ -109,6 +113,7 @@ struct Endpoints {
 }
 
 impl Default for Endpoints {
+    /// The real services.
     fn default() -> Self {
         Self {
             // "consumers" is the only kind of account that Xbox takes.
@@ -132,6 +137,7 @@ pub(crate) struct Accounts {
 }
 
 impl fmt::Debug for Accounts {
+    /// Leaves out everything that could hold a secret.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Accounts")
             .field("snapshot", &self.snapshot)
@@ -168,6 +174,7 @@ pub(crate) struct GameAccount {
 struct SignInHandle(Forb);
 
 impl SignInHandle {
+    /// Shows `step` to the player.
     fn show(&self, step: SignInStep) {
         self.0
             .update_accounts(|accounts| accounts.sign_in = Some(step));
@@ -175,6 +182,7 @@ impl SignInHandle {
 }
 
 impl Drop for SignInHandle {
+    /// Shows that no sign-in is going on anymore.
     fn drop(&mut self) {
         self.0.update_accounts(|accounts| accounts.sign_in = None);
     }
@@ -197,6 +205,7 @@ impl Forb {
         Ok(())
     }
 
+    /// Reads `accounts.json`, failing if it's from a newer Forb.
     async fn read_accounts(&self) -> ForbResult<AccountsFile> {
         let read = async_fs::read(self.inner.dir.accounts()).await;
         let file = match read.if_there()? {
@@ -307,6 +316,7 @@ impl Forb {
         }
     }
 
+    /// The account with a token that's good for a while, renewing it if needed.
     async fn with_session(&self, account: Account) -> ForbResult<GameAccount> {
         let mut lock = self.inner.accounts.tokens.lock().await;
         let tokens = self.read_tokens(&mut lock).await?;
@@ -335,6 +345,7 @@ impl Forb {
         Ok(GameAccount { account, token })
     }
 
+    /// Starts a new session with the saved refresh token.
     async fn renew(
         &self,
         tokens: &mut Option<TokensById>,
@@ -399,6 +410,7 @@ impl Forb {
         Ok(lock.get_or_insert_default())
     }
 
+    /// Saves the tokens in the keychain, and keeps them for the next time.
     async fn write_tokens(
         &self,
         lock: &mut Option<TokensById>,
@@ -435,6 +447,7 @@ impl Forb {
         Ok(())
     }
 
+    /// Changes the snapshot of the accounts.
     fn update_accounts(&self, change: impl FnOnce(&mut AccountsSnapshot)) {
         self.inner.change(&self.inner.accounts.snapshot, change);
     }

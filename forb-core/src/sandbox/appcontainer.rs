@@ -60,6 +60,7 @@ pub(super) fn is_passed(name: &str) -> bool {
     passed.any(|it| it.eq_ignore_ascii_case(name))
 }
 
+/// The folders that the game gets for temporary files and settings.
 pub(super) fn own_folders(id: &InstanceId, folder: &GameFolder) -> ForbResult<OwnFolders> {
     let data = folder.home().join("AppData");
     Ok(OwnFolders {
@@ -80,6 +81,7 @@ pub(super) fn forget(id: &InstanceId) {
     }
 }
 
+/// The name of the instance's container.
 fn container(id: &InstanceId) -> String {
     format!("forb-{id}")
 }
@@ -143,6 +145,7 @@ impl Confinement {
         Ok(hidden(command))
     }
 
+    /// More variables for the game, which Windows doesn't need.
     pub(super) fn variables(&self) -> &[(&'static str, OsString)] {
         &[]
     }

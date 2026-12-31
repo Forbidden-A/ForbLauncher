@@ -1,3 +1,5 @@
+//! Lists from servers, saved so that they work offline and aren't loaded each time.
+
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -19,6 +21,7 @@ use crate::{
     metadata::sidecar::Sidecar,
 };
 
+/// Reads and parses a JSON file, blocking.
 fn parse_json<T: DeserializeOwned>(path: &Path) -> ForbResult<T> {
     Ok(serde_json::from_slice(&fs::read(path)?)?)
 }

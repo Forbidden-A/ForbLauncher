@@ -1,3 +1,5 @@
+//! Tests for moving an instance to another version of Minecraft.
+
 use std::fs;
 
 use futures::executor::block_on;

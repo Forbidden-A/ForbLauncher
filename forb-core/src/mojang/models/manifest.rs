@@ -1,3 +1,5 @@
+//! The list of every version of Minecraft.
+
 use std::fmt;
 
 use serde::Deserialize;
@@ -32,6 +34,7 @@ pub enum VersionKind {
 }
 
 impl fmt::Display for VersionKind {
+    /// Writes the kind the way that Mojang does.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Release => "release",

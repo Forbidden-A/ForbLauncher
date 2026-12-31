@@ -76,6 +76,7 @@ fn with_property(text: &str, name: &str, value: &str) -> String {
     format!("{text}{end}{name}={value}\n")
 }
 
+/// Reads `server.properties`, or nothing if it isn't there, blocking.
 fn read_properties(folder: &GameFolder) -> ForbResult<String> {
     let text = fs::read_to_string(folder.minecraft().join(PROPERTIES)).if_there()?;
     Ok(text.unwrap_or_default())

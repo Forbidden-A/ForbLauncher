@@ -73,10 +73,12 @@ struct Step {
     value: u32,
 }
 
+/// A step that doesn't compare anything.
 fn step(code: u16, value: u32) -> Step {
     compare(code, value, 0, 0)
 }
 
+/// A step that skips `yes` or `no` steps, depending on the answer.
 fn compare(code: u16, value: u32, yes: u8, no: u8) -> Step {
     Step {
         code,
@@ -86,6 +88,7 @@ fn compare(code: u16, value: u32, yes: u8, no: u8) -> Step {
     }
 }
 
+/// Every step, which refuses some calls and pretends not to know others.
 fn program() -> Vec<Step> {
     let refuse = || step(RETURN, FAIL_WITH | EPERM as u32);
     let pretend = || step(RETURN, FAIL_WITH | ENOSYS as u32);

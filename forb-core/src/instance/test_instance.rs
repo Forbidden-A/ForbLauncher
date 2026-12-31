@@ -1,3 +1,5 @@
+//! Tests for making, changing and deleting instances.
+
 use std::{
     fs,
     time::{Duration, SystemTime},

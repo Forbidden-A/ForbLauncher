@@ -1,3 +1,5 @@
+//! The system's Trash, which deleted things go to.
+
 use std::{
     fs, io,
     path::{Path, PathBuf},

@@ -1,3 +1,5 @@
+//! Tests for NeoForge's installers.
+
 use std::{
     collections::HashSet,
     fs::{self, File},

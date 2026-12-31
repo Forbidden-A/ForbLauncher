@@ -30,6 +30,7 @@ impl Language {
         }
     }
 
+    /// The language with this code, e.g., "de".
     pub fn from_code(code: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|it| it.code() == code)
     }
@@ -125,6 +126,7 @@ impl Theme {
         !is_first && self.name() == name
     }
 
+    /// Its name in the settings file.
     pub(super) fn name(&self) -> &str {
         match self {
             Self::Light => "light",
@@ -152,6 +154,7 @@ impl Theme {
         }
     }
 
+    /// The theme that the settings file calls `name`, which is an own one if Forb doesn't know it.
     fn from_name(name: String) -> Self {
         if Self::GONE.contains(&name.as_str()) {
             return Self::System;
@@ -183,6 +186,7 @@ impl Background {
     /// What was there before the gradient.
     const COLORS: &str = "colors";
 
+    /// Its name in the settings file, or the path of a picture.
     fn name(&self) -> Cow<'_, str> {
         match self {
             Self::Newest => Self::NEWEST.into(),
@@ -191,6 +195,7 @@ impl Background {
         }
     }
 
+    /// The background that the settings file calls `name`.
     fn from_name(name: String) -> Option<Self> {
         match name.as_str() {
             Self::NEWEST => Some(Self::Newest),
@@ -264,22 +269,27 @@ impl Appearance {
         }
     }
 
+    /// Whether to show how long instances were played.
     pub fn shows_playtime(&self) -> bool {
         self.playtime.unwrap_or(true)
     }
 
+    /// Whether the top bar shows how busy the computer is.
     pub fn shows_computer_load(&self) -> bool {
         self.computer_load.unwrap_or(true)
     }
 
+    /// Whether Home shows a list instead of cards.
     pub fn shows_list(&self) -> bool {
         self.list.unwrap_or(false)
     }
 
+    /// Whether long lines of a log wrap.
     pub fn wraps_log(&self) -> bool {
         self.wrapped_log.unwrap_or(false)
     }
 
+    /// Whether screenshots are grouped by instance.
     pub fn groups_screenshots(&self) -> bool {
         self.screenshot_groups.unwrap_or(true)
     }
@@ -289,6 +299,7 @@ impl Appearance {
         self.screenshot_size.unwrap_or(230)
     }
 
+    /// Whether instances have flowers.
     pub fn shows_flowers(&self) -> bool {
         self.flowers.unwrap_or(true)
     }
@@ -298,6 +309,7 @@ impl Appearance {
         self.text_size.unwrap_or(100)
     }
 
+    /// Reads the section `appearance`.
     pub(super) fn read(&mut self, node: &KdlNode) -> Found<()> {
         for node in section(node)? {
             match node.name().value() {
@@ -338,6 +350,7 @@ impl Appearance {
         Ok(())
     }
 
+    /// Writes the section `appearance`, leaving out what isn't set.
     pub(super) fn write(&self, document: &mut KdlDocument) {
         let is_unset = *self == Self::default();
         let Some(mut section) = Section::open(document, "appearance", is_unset) else {

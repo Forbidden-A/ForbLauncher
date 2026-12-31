@@ -1,3 +1,5 @@
+//! What a list that Forb gets from a server has to tell.
+
 use std::time::Duration;
 
 use serde::de::DeserializeOwned;
@@ -9,6 +11,7 @@ pub(crate) trait MetadataItem: Sync {
     /// What the JSON parses into.
     type Output: DeserializeOwned + Send + 'static;
 
+    /// What it is, for messages about it.
     fn kind(&self) -> MetadataKind;
 
     /// Where it comes from and where it's cached, while the manager sets `etag` and

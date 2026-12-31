@@ -94,6 +94,7 @@ struct ServerHandle {
 }
 
 impl Drop for ServerHandle {
+    /// Removes the server from the snapshot.
     fn drop(&mut self) {
         self.forb
             .update_servers(|servers| servers.retain(|it| it.server.instance_id != self.id));
@@ -101,6 +102,7 @@ impl Drop for ServerHandle {
 }
 
 impl ServerHandle {
+    /// Changes the server in the snapshot, if it's still there.
     fn update(&self, change: impl FnOnce(&mut ServerState)) {
         self.forb.update_servers(|servers| {
             let mut servers = servers.iter_mut();
@@ -110,6 +112,7 @@ impl ServerHandle {
         });
     }
 
+    /// Adds a line to the server's log, forgetting the oldest ones.
     fn push(&self, line: String) {
         self.update(|state| {
             state.lines.push_back(line);
@@ -172,6 +175,7 @@ impl ServerHandle {
         }
     }
 
+    /// Adds every line of `output` to the log until it ends.
     async fn read(&self, output: Option<impl AsyncRead + Unpin>) {
         let Some(output) = output else {
             return;
@@ -188,6 +192,7 @@ impl ServerHandle {
 struct Process(Child);
 
 impl Drop for Process {
+    /// Ends the server if it still runs.
     fn drop(&mut self) {
         if matches!(self.0.try_status(), Ok(None)) {
             sandbox::end(self.0.id());
@@ -234,6 +239,7 @@ impl Forb {
         .await
     }
 
+    /// The folder of the instance's server.
     async fn server_folder(&self, id: &InstanceId) -> ForbResult<GameFolder> {
         let instance = self.find_instance(id).await?;
         Ok(GameFolder::new(instance.server_folder()))
@@ -245,6 +251,7 @@ impl Forb {
         servers.iter().map(|it| it.server.clone()).collect()
     }
 
+    /// The instance's server, if it runs.
     pub fn running_server(&self, id: &InstanceId) -> Option<RunningServer> {
         let mut servers = self.running_servers().into_iter();
         servers.find(|it| it.instance_id == *id)
@@ -287,6 +294,7 @@ impl Forb {
         self.tell_server(id, STOP);
     }
 
+    /// Changes the snapshot of the servers.
     fn update_servers(&self, change: impl FnOnce(&mut Vec<ServerState>)) {
         self.inner.change(&self.inner.servers.0, change);
     }

@@ -93,6 +93,7 @@ fn folders(
     Ok(found)
 }
 
+/// Reads a JSON file, or returns `None` if that fails, blocking.
 fn json<T: DeserializeOwned>(path: &Path) -> Option<T> {
     serde_json::from_slice(&fs::read(path).ok()?).ok()
 }
@@ -171,6 +172,7 @@ struct CurseForgeLoader {
     name: String,
 }
 
+/// Reads an instance of the CurseForge app, blocking.
 fn curseforge(path: &Path, folder: String) -> Option<Candidate> {
     let found: CurseForgeInstance = json(&path.join("minecraftinstance.json"))?;
     let loader = found.base_mod_loader.and_then(|it| {
@@ -230,6 +232,7 @@ struct GdLoader {
     version: String,
 }
 
+/// Reads an instance of GDLauncher, blocking.
 fn gdlauncher(path: &Path, folder: String) -> Option<Candidate> {
     let found: GdInstance = json(&path.join("instance.json"))?;
     let version = found.game_configuration.version.unwrap_or_default();
@@ -275,6 +278,7 @@ struct AtLoader {
     version: String,
 }
 
+/// Reads an instance of ATLauncher, blocking.
 fn atlauncher(path: &Path, folder: String) -> Option<Candidate> {
     let found: AtInstance = json(&path.join("instance.json"))?;
     let about = found.launcher;
@@ -422,6 +426,7 @@ impl InstalledVersion {
     }
 }
 
+/// Reads the installations of Mojang's launcher, blocking.
 fn official(root: &Path) -> ForbResult<Vec<Candidate>> {
     let files = [
         "launcher_profiles.json",

@@ -119,6 +119,7 @@ impl Exported {
         (path, path == self.path)
     }
 
+    /// Whether it's in a folder whose files can come from a platform.
     fn can_be_on_platform(&self) -> bool {
         let folder = self.path.split_once('/').map(|(folder, _)| folder);
         folder.is_some_and(|it| PLATFORM_FOLDERS.contains(&it))

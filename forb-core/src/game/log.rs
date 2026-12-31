@@ -1,3 +1,5 @@
+//! Reading a game's output as log entries.
+
 use std::{
     borrow::Cow,
     mem,
@@ -31,6 +33,7 @@ impl GameLogLevel {
         found.map(|it| it.1)
     }
 
+    /// Whether it's a warning or worse.
     pub fn is_problem(self) -> bool {
         matches!(self, Self::Warn | Self::Error | Self::Fatal)
     }
@@ -47,6 +50,7 @@ impl GameLogLevel {
         }
     }
 
+    /// The level that logs write as `name`.
     fn from_name(name: &str) -> Option<Self> {
         Some(match name {
             "TRACE" => Self::Trace,
@@ -91,6 +95,7 @@ pub(super) struct Parsed {
 }
 
 impl Parsed {
+    /// An entry that's only text, without a time or source.
     fn plain(text: String) -> Self {
         Self {
             time: None,

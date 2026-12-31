@@ -1,3 +1,5 @@
+//! Hashes that prove a file is whole.
+
 use sha1::{Digest, Sha1};
 use sha2::{Sha256, Sha512};
 use std::{
@@ -12,6 +14,7 @@ use std::{
 pub struct Hex(String);
 
 impl Hex {
+    /// Makes the digits lowercase, so that equal hashes are equal texts.
     fn new(hex: impl Into<String>) -> Self {
         let mut hex = hex.into();
         hex.make_ascii_lowercase();
@@ -45,6 +48,7 @@ impl Hash {
 }
 
 impl fmt::Display for Hash {
+    /// Writes the kind and the hash, e.g., "sha1:da39…".
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Sha1(hex) => write!(f, "sha1:{}", hex.0),
@@ -62,6 +66,7 @@ pub(super) enum Hasher {
 }
 
 impl Hasher {
+    /// Starts a hash of the same kind as `expected`.
     pub(super) fn new(expected: &Hash) -> Self {
         match expected {
             Hash::Sha1(_) => Self::Sha1(Sha1::new()),
@@ -70,6 +75,7 @@ impl Hasher {
         }
     }
 
+    /// Adds more bytes of the file.
     pub(super) fn update(&mut self, bytes: &[u8]) {
         match self {
             Self::Sha1(hasher) => hasher.update(bytes),
@@ -78,6 +84,7 @@ impl Hasher {
         }
     }
 
+    /// The hash of everything that was added.
     pub(super) fn finish(self) -> Hash {
         match self {
             Self::Sha1(hasher) => Hash::sha1(hex::encode(hasher.finalize())),

@@ -33,6 +33,7 @@ pub(super) struct SearchFolder {
 }
 
 impl SearchFolder {
+    /// The folder of a search in `game`, which doesn't have to exist.
     pub(super) fn of(game: &GameFolder) -> Self {
         Self {
             folder: game.problem_search(),
@@ -40,6 +41,7 @@ impl SearchFolder {
         }
     }
 
+    /// Where the state of the search is saved.
     pub(super) fn file(&self) -> PathBuf {
         self.folder.join("search.json")
     }
@@ -54,6 +56,7 @@ impl SearchFolder {
         self.folder.join("kept")
     }
 
+    /// Reads the saved search, or returns `None` if there's none, blocking.
     pub(super) fn load(&self) -> ForbResult<Option<Search>> {
         let Some(bytes) = fs::read(self.file()).if_there()? else {
             return Ok(None);
@@ -65,6 +68,7 @@ impl SearchFolder {
         Ok(Some(search))
     }
 
+    /// Saves the state of the search, blocking.
     pub(super) fn save(&self, search: &Search) -> ForbResult<()> {
         Ok(replace(&self.file(), &serde_json::to_vec_pretty(search)?)?)
     }

@@ -1,3 +1,5 @@
+//! When a failed download is tried again, and when a provider gets a break.
+
 use std::{
     collections::VecDeque,
     time::{Duration, Instant},

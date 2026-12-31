@@ -82,6 +82,7 @@ fn config_of(folder: &Path) -> Option<Config> {
     Some(ini::parse(&config))
 }
 
+/// Whether a setting is on.
 fn is_on(config: &Config, name: &str) -> bool {
     config.get(name).is_some_and(|it| it == "true")
 }
@@ -142,6 +143,7 @@ impl Prism {
         Ok(candidates)
     }
 
+    /// The folder with the instances, which the player can move.
     fn instances(&self) -> PathBuf {
         let folder = self.config.get("InstanceDir").filter(|it| !it.is_empty());
         // `join` keeps an absolute path as it is.
@@ -276,6 +278,7 @@ fn read(path: &Path, folder: &str, config: &Config, launcher: OtherLauncher) -> 
     instance
 }
 
+/// Takes over the versions of Minecraft and the mod loader, failing if Forb can't play them.
 fn read_pack(pack: Pack, instance: &mut ImportableInstance) -> Result<(), ImportProblem> {
     let parts = pack.components.into_iter().filter(|part| !part.disabled);
     for Component { uid, version, .. } in parts {

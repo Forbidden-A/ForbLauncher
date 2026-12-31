@@ -188,6 +188,7 @@ impl KosmicKrisp {
         Self::in_folder(&BaseDirs::new()?.home_dir().join("VulkanSDK"))
     }
 
+    /// The newest driver in a folder with Vulkan SDKs, blocking.
     fn in_folder(folder: &Path) -> Option<Self> {
         let sdks = fs::read_dir(folder).ok()?.flatten().filter_map(|entry| {
             let version = entry.file_name().into_string().ok()?;

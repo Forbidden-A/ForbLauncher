@@ -1,3 +1,5 @@
+//! Worlds: listing, copying, renaming and deleting them, and their backups.
+
 use std::{
     cmp::Reverse,
     fs, iter,
@@ -263,6 +265,7 @@ impl Forb {
         Ok(())
     }
 
+    /// Copies a world under a new name.
     pub async fn copy_world(&self, id: &InstanceId, folder: &str, name: &str) -> ForbResult<()> {
         let name = name::checked(name)?.to_owned();
         self.with_world(id, folder, move |game, world| {
@@ -304,6 +307,7 @@ impl Forb {
     }
 }
 
+/// Changes the name in a world's `level.dat`, blocking.
 fn set_name(world: &Path, name: &str) -> ForbResult<()> {
     let path = world.join(LEVEL);
     let mut level = nbt::read(&path)?;

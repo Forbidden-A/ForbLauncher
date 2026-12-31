@@ -61,6 +61,7 @@ struct About {
 }
 
 impl About {
+    /// What `instance` plays right now.
     fn of(instance: &Instance, is: PreviousPack) -> Self {
         let loader = instance.loader.as_ref();
         Self {
@@ -71,11 +72,13 @@ impl About {
         }
     }
 
+    /// Reads what was saved, blocking.
     fn load(folder: &GameFolder) -> ForbResult<Self> {
         let bytes = fs::read(folder.previous().join(ABOUT))?;
         Ok(serde_json::from_slice(&bytes)?)
     }
 
+    /// The mod loader from before, if there was one.
     fn loader(&self) -> ForbResult<Option<Loader>> {
         let Some((kind, version)) = &self.loader else {
             return Ok(None);
@@ -120,6 +123,7 @@ fn staged(folder: &GameFolder) -> ForbResult<tempfile::TempDir> {
     Ok(staged)
 }
 
+/// Writes `previous.json` into the folder `to`, blocking.
 fn write_about(about: &About, to: &Path) -> ForbResult<()> {
     Ok(fs::write(
         to.join(ABOUT),
@@ -138,12 +142,14 @@ fn finish(folder: &GameFolder, staged: &Path) -> ForbResult<()> {
 struct Moves(Vec<(PathBuf, PathBuf)>);
 
 impl Moves {
+    /// Moves something and remembers it, blocking.
     fn rename(&mut self, from: PathBuf, to: PathBuf) -> io::Result<()> {
         fs::rename(&from, &to)?;
         self.0.push((from, to));
         Ok(())
     }
 
+    /// Moves everything back, the last one first, blocking.
     fn undo(self) {
         for (from, to) in self.0.into_iter().rev() {
             if let Err(error) = fs::rename(&to, &from) {
@@ -192,6 +198,7 @@ fn swap(folder: &GameFolder, now: &About) -> ForbResult<()> {
     finish(folder, &staged)
 }
 
+/// Swaps the instance's files with the ones from before, blocking.
 fn exchange(folder: &GameFolder, now: &About, staged: &Path, moves: &mut Moves) -> ForbResult<()> {
     let (minecraft, previous) = (folder.minecraft(), folder.previous());
     write_about(now, staged)?;

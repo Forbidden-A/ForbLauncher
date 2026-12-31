@@ -25,6 +25,7 @@ impl Keychain {
         }
     }
 
+    /// Replaces the saved secret.
     pub(super) async fn write(&self, secret: Vec<u8>) -> ForbResult<()> {
         match self {
             Self::System => Box::pin(system::write(secret)).await,
@@ -47,6 +48,7 @@ mod system {
     /// `errSecItemNotFound`.
     const NOT_FOUND: i32 = -25300;
 
+    /// Reads the secret, or returns `None` if there's none.
     pub(super) async fn read() -> ForbResult<Option<Vec<u8>>> {
         let options = || PasswordOptions::new_generic_password(SERVICE, ACCOUNT);
         // Blocks while macOS asks the player.
@@ -57,6 +59,7 @@ mod system {
         }
     }
 
+    /// Replaces the secret.
     pub(super) async fn write(secret: Vec<u8>) -> ForbResult<()> {
         blocking::unblock(move || set_generic_password(SERVICE, ACCOUNT, &secret))
             .await
@@ -73,6 +76,7 @@ mod system {
 
     const ATTRIBUTES: [(&str, &str); 2] = [("service", SERVICE), ("account", ACCOUNT)];
 
+    /// Reads the secret, or returns `None` if there's none.
     pub(super) async fn read() -> ForbResult<Option<Vec<u8>>> {
         let read = async {
             let keyring = open().await?;
@@ -84,6 +88,7 @@ mod system {
         read.await.map_err(failed)
     }
 
+    /// Replaces the secret.
     pub(super) async fn write(secret: Vec<u8>) -> ForbResult<()> {
         let write = async {
             let label = format!("{SERVICE}: {ACCOUNT}");
@@ -95,12 +100,14 @@ mod system {
         write.await.map_err(failed)
     }
 
+    /// Opens the keyring, asking the player to unlock it if needed.
     async fn open() -> oo7::Result<Keyring> {
         let keyring = Keyring::new().await?;
         keyring.unlock().await?;
         Ok(keyring)
     }
 
+    /// Turns the system's error into one of Forb's.
     fn failed(error: oo7::Error) -> ForbError {
         ForbError::Keychain(error.to_string())
     }
@@ -117,14 +124,17 @@ mod system {
     use super::{ACCOUNT, SERVICE};
     use crate::{ForbError, ForbResult};
 
+    /// Reads the secret, or returns `None` if there's none.
     pub(super) async fn read() -> ForbResult<Option<Vec<u8>>> {
         blocking::unblock(|| read_from(&target())).await
     }
 
+    /// Replaces the secret.
     pub(super) async fn write(secret: Vec<u8>) -> ForbResult<()> {
         blocking::unblock(move || write_to(&target(), &secret)).await
     }
 
+    /// The name of Forb's entry.
     fn target() -> String {
         format!("{SERVICE}: {ACCOUNT}")
     }
@@ -137,6 +147,7 @@ mod system {
     }
 
     impl Parts {
+        /// Reads which entries belong together, or returns `None` if there are none, blocking.
         fn read(target: &str) -> ForbResult<Option<Self>> {
             let Some(entry) = read_entry(target)? else {
                 return Ok(None);
@@ -153,11 +164,13 @@ mod system {
                 .ok_or_else(|| ForbError::Keychain("the main entry is broken".into()))
         }
 
+        /// The names of the entries, in order.
         fn names(&self, target: &str) -> impl Iterator<Item = String> {
             (0..self.count).map(move |number| format!("{target} {}-{number}", self.save))
         }
     }
 
+    /// Puts the secret together from its entries, blocking.
     fn read_from(target: &str) -> ForbResult<Option<Vec<u8>>> {
         let Some(parts) = Parts::read(target)? else {
             return Ok(None);
@@ -194,10 +207,12 @@ mod system {
         written
     }
 
+    /// Reads one entry, blocking.
     fn read_entry(name: &str) -> ForbResult<Option<Vec<u8>>> {
         credentials::read(name).map_err(failed)
     }
 
+    /// Writes one entry, blocking.
     fn write_entry(name: &str, secret: &[u8]) -> ForbResult<()> {
         credentials::write(name, SERVICE, secret).map_err(failed)
     }
@@ -209,6 +224,7 @@ mod system {
         }
     }
 
+    /// Turns the system's error into one of Forb's.
     fn failed(error: io::Error) -> ForbError {
         ForbError::Keychain(error.to_string())
     }

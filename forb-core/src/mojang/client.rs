@@ -1,3 +1,5 @@
+//! Where Mojang's files are, both online and on the disk.
+
 use std::{collections::HashSet, time::Duration};
 
 use crate::{
@@ -20,14 +22,17 @@ pub(crate) struct VersionManifestItem;
 impl MetadataItem for VersionManifestItem {
     type Output = models::VersionManifest;
 
+    /// What's being loaded, for messages about it.
     fn kind(&self) -> MetadataKind {
         MetadataKind::VersionManifest
     }
 
+    /// The list of every version of Minecraft.
     fn remote_file(&self, dir: &Dir) -> RemoteFile {
         RemoteFile::new("version_manifest_v2.json", MANIFEST_ORIGIN, dir.manifest())
     }
 
+    /// How long the saved list is used without asking again.
     fn max_age(&self) -> Duration {
         MANIFEST_MAX_AGE
     }
@@ -39,10 +44,12 @@ pub(crate) struct JavaRuntimesItem;
 impl MetadataItem for JavaRuntimesItem {
     type Output = models::JavaRuntimes;
 
+    /// What's being loaded, for messages about it.
     fn kind(&self) -> MetadataKind {
         MetadataKind::JavaRuntimes
     }
 
+    /// The list of Mojang's Javas.
     fn remote_file(&self, dir: &Dir) -> RemoteFile {
         RemoteFile::new(
             "java_runtimes.json",
@@ -51,6 +58,7 @@ impl MetadataItem for JavaRuntimesItem {
         )
     }
 
+    /// How long the saved list is used without asking again.
     fn max_age(&self) -> Duration {
         JAVA_RUNTIMES_MAX_AGE
     }
@@ -159,6 +167,7 @@ impl models::AssetObjects {
 }
 
 impl models::VersionJson {
+    /// The game's own jar.
     pub(crate) fn client_jar(&self, dir: &Dir) -> RemoteFile {
         let client = &self.downloads.client;
 

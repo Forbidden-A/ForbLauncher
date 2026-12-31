@@ -214,6 +214,7 @@ pub(crate) fn join_in(
     Ok(added)
 }
 
+/// Whether two files have the same content, blocking.
 fn is_same(a: &Path, b: &Path) -> bool {
     let size = |path: &Path| fs::metadata(path).map(|it| it.len()).ok();
     size(a).is_some() && size(a) == size(b) && fs::read(a).ok() == fs::read(b).ok()

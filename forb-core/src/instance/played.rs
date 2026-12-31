@@ -1,3 +1,5 @@
+//! When and how long instances were played.
+
 use std::{
     collections::BTreeMap,
     fs,
@@ -112,6 +114,7 @@ impl Played {
         }
     }
 
+    /// The text of `played.json`.
     pub(crate) fn to_json(&self) -> serde_json::Result<Vec<u8>> {
         let last = self.last.unwrap_or(SystemTime::UNIX_EPOCH);
         let since = last.duration_since(SystemTime::UNIX_EPOCH);

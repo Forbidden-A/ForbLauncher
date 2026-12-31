@@ -36,6 +36,7 @@ pub struct Storage {
     pub parts: Vec<(StoragePart, u64)>,
 }
 
+/// Deletes a file or folder, blocking.
 fn delete(path: &Path) -> io::Result<()> {
     if path.is_dir() {
         fs::remove_dir_all(path)
@@ -150,6 +151,7 @@ impl Forb {
         self.inner.dir.settings()
     }
 
+    /// The folders that a part is in.
     fn folders_of(&self, part: StoragePart) -> Vec<PathBuf> {
         let dir = &self.inner.dir;
         match part {

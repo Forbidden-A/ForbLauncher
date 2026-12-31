@@ -117,10 +117,12 @@ const PASSED_STARTS: [&str; 7] = [
     "__VK_LAYER_NV_",
 ];
 
+/// Whether a game gets the variable `name` from Forb.
 pub(super) fn is_passed(name: &str) -> bool {
     PASSED_VARIABLES.contains(&name) || PASSED_STARTS.iter().any(|it| name.starts_with(it))
 }
 
+/// The folder that the game gets for temporary files.
 pub(super) fn own_folders(_id: &InstanceId, folder: &GameFolder) -> ForbResult<OwnFolders> {
     Ok(OwnFolders {
         temp: folder.temp(),
@@ -179,6 +181,7 @@ impl Confinement {
         Ok(command)
     }
 
+    /// More variables for the game.
     pub(super) fn variables(&self) -> &[(&'static str, OsString)] {
         &self.variables
     }
@@ -225,6 +228,7 @@ struct View {
 }
 
 impl View {
+    /// A view with nothing in it, apart from other processes.
     fn new() -> Self {
         let mut view = Self {
             arguments: Vec::new(),
@@ -233,6 +237,7 @@ impl View {
         view
     }
 
+    /// Adds arguments for bubblewrap.
     fn push<T: AsRef<OsStr>>(&mut self, arguments: impl IntoIterator<Item = T>) {
         let arguments = arguments.into_iter().map(|it| it.as_ref().to_owned());
         self.arguments.extend(arguments);
@@ -246,6 +251,7 @@ impl View {
         }
     }
 
+    /// Shows `path` as `inside`, for reading only.
     fn show_at(&mut self, path: &Path, inside: &Path) {
         self.push(["--ro-bind".as_ref(), path, inside]);
     }
@@ -260,6 +266,7 @@ impl View {
         }
     }
 
+    /// Shows the parts of the system that every program needs.
     fn system(&mut self) {
         for path in SYSTEM {
             self.show(path);
@@ -297,6 +304,7 @@ impl View {
         }
     }
 
+    /// Shows the devices for graphics, sound and controllers.
     fn devices(&mut self) {
         self.push(["--dev", "/dev"]);
         for name in names_in("/dev") {
@@ -346,6 +354,7 @@ impl View {
         }
     }
 
+    /// Shows the socket that plays sound.
     fn sound(&mut self, runtime: &Path) {
         let pulse = runtime.join("pulse/native");
         if pulse.exists() {
@@ -395,12 +404,14 @@ impl View {
         }
     }
 
+    /// Shows what `rule` allows as `inside`.
     fn bind(&mut self, rule: &Rule, inside: &Path) {
         let bind = if rule.write { "--bind" } else { "--ro-bind" };
         self.push([bind.as_ref(), rule.path.as_path(), inside]);
     }
 }
 
+/// The sorted names in a folder, or none if it can't be read, blocking.
 fn names_in(folder: &str) -> Vec<String> {
     let entries = fs::read_dir(folder).into_iter().flatten().flatten();
     let mut names: Vec<_> = entries

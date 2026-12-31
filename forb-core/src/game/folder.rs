@@ -1,3 +1,5 @@
+//! The folder of one instance: where everything in it is, its lock, and copying it.
+
 use std::{
     fs::{self, File},
     io,
@@ -27,6 +29,7 @@ pub(crate) fn is_launchers(name: &str) -> bool {
     name.starts_with("launcher_")
 }
 
+/// Whether a file is the instance's own picture, e.g., "icon.png".
 fn is_icon(path: &Path) -> bool {
     let is_named_so = path.file_stem().is_some_and(|it| {
         let name = it.to_string_lossy();
@@ -93,7 +96,8 @@ pub(crate) fn copy_with_links_except(
     copy_linked_folder(from, to, left_out, &mut Vec::new())
 }
 
-/// `parents` are the folders that `from` is in.
+/// Copies the folder `from` with what its links point to, where `parents` are the folders that it's
+/// in, to notice links that go in circles.
 fn copy_linked_folder(
     from: &Path,
     to: &Path,
@@ -129,17 +133,20 @@ fn copy_linked_folder(
     Ok(())
 }
 
+/// Copies a link itself, not what it points to.
 #[cfg(unix)]
 fn copy_link(from: &Path, to: &Path) -> io::Result<()> {
     std::os::unix::fs::symlink(fs::read_link(from)?, to)
 }
 
+/// Copies a link itself, not what it points to.
 #[cfg(windows)]
 fn copy_link(from: &Path, to: &Path) -> io::Result<()> {
     junction::create(fs::read_link(from)?, to)
 }
 
 impl GameFolder {
+    /// The instance folder at `root`, which doesn't have to exist.
     pub(crate) fn new(root: PathBuf) -> Self {
         Self { root }
     }
@@ -278,6 +285,7 @@ impl GameFolder {
         Ok(ids.map(|id| (id.clone(), self.of_account(&id))).collect())
     }
 
+    /// The instance's folder itself.
     pub(crate) fn root(&self) -> &Path {
         &self.root
     }
@@ -297,10 +305,12 @@ impl GameFolder {
         self.root.join("natives")
     }
 
+    /// Where a sandboxed game puts temporary files.
     pub(crate) fn temp(&self) -> PathBuf {
         self.root.join("tmp")
     }
 
+    /// The file that's locked while a game runs.
     fn lock_file(&self) -> PathBuf {
         self.root.join("forb.lock")
     }
@@ -393,6 +403,7 @@ impl GameFolder {
         result
     }
 
+    /// The error for an instance that can't be changed while its game runs.
     pub(crate) fn in_use(&self) -> ForbError {
         let name = self.root.file_name().unwrap_or_default();
         ForbError::InstanceInUse(name.to_string_lossy().into_owned())

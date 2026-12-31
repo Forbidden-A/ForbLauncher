@@ -110,6 +110,7 @@ fn load(path: &Path) -> ForbResult<Vec<Value>> {
     }
 }
 
+/// Writes the game's list of servers, blocking.
 fn save(path: &Path, servers: Vec<Value>) -> ForbResult<()> {
     let list = HashMap::from([("servers".to_owned(), Value::List(servers))]);
     nbt::write(path, &Value::Compound(list), false)
@@ -303,6 +304,7 @@ fn push_number(bytes: &mut Vec<u8>, number: i32) {
     bytes.push(rest as u8);
 }
 
+/// Reads a number in the format of the game's protocol, which takes fewer bytes for small ones.
 fn read_number(from: &mut impl Read) -> io::Result<i32> {
     let mut number = 0_u32;
     for place in 0..5 {
@@ -316,6 +318,7 @@ fn read_number(from: &mut impl Read) -> io::Result<i32> {
     Err(io::ErrorKind::InvalidData.into())
 }
 
+/// Sends a packet with its length in front.
 fn send(stream: &mut TcpStream, packet: &[u8]) -> io::Result<()> {
     let mut bytes = Vec::new();
     push_number(&mut bytes, packet.len() as i32);
@@ -323,6 +326,7 @@ fn send(stream: &mut TcpStream, packet: &[u8]) -> io::Result<()> {
     stream.write_all(&bytes)
 }
 
+/// Reads a packet, failing if it's bigger than `MAX_ANSWER`.
 fn receive(stream: &mut TcpStream) -> io::Result<Vec<u8>> {
     let length = usize::try_from(read_number(stream)?).unwrap_or(usize::MAX);
     if length > MAX_ANSWER {
@@ -346,6 +350,7 @@ fn service(host: &str) -> Option<(String, u16)> {
     }
 }
 
+/// The first host and port that DNS lists for a service, blocking.
 #[cfg(windows)]
 fn first_service(name: &str) -> io::Result<Option<(String, u16)>> {
     let first = dns::services(name)?.into_iter().next();
@@ -353,6 +358,7 @@ fn first_service(name: &str) -> io::Result<Option<(String, u16)>> {
     Ok(first.filter(|(host, _)| !host.is_empty()))
 }
 
+/// The first host and port that DNS lists for a service, blocking.
 #[cfg(unix)]
 fn first_service(name: &str) -> io::Result<Option<(String, u16)>> {
     Ok(service_in(&dns::answer(name, SRV)?))

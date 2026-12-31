@@ -35,6 +35,7 @@ impl Frame {
         Self::Peach,
     ];
 
+    /// Its name in `instance.kdl`.
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Pink => "pink",
@@ -48,10 +49,12 @@ impl Frame {
         }
     }
 
+    /// The one that `instance.kdl` calls `name`.
     pub(crate) fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|it| it.name() == name)
     }
 
+    /// A frame for a new instance.
     pub fn random() -> Self {
         fastrand::choice(Self::ALL).unwrap_or(Self::Green)
     }
@@ -79,6 +82,7 @@ impl Frame {
     const NIGHT: u32 = 0x101c24;
     const NIGHT_SHARE: f32 = 0.66;
 
+    /// The one that an instance has until the player chooses, always the same for one ID.
     fn usual(id: &InstanceId) -> Self {
         Self::ALL[(seed(id) % Self::ALL.len() as u64) as usize]
     }
@@ -116,6 +120,7 @@ impl Flower {
         Self::White,
     ];
 
+    /// Its name in `instance.kdl`.
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Pink => "pink",
@@ -128,10 +133,12 @@ impl Flower {
         }
     }
 
+    /// The one that `instance.kdl` calls `name`.
     pub(super) fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|it| it.name() == name)
     }
 
+    /// A flower for a new instance.
     pub fn random() -> Self {
         fastrand::choice(Self::ALL).unwrap_or(Self::Pink)
     }
@@ -149,6 +156,7 @@ impl Flower {
         }
     }
 
+    /// The one that an instance has until the player chooses, always the same for one ID.
     fn usual(id: &InstanceId) -> Self {
         // Another part of the number than for frames.
         let seed = seed(id) / Frame::ALL.len() as u64;
@@ -190,6 +198,7 @@ impl Panel {
         Self::Session,
     ];
 
+    /// Its name in `instance.kdl`.
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Mods => "mods",
@@ -203,6 +212,7 @@ impl Panel {
         }
     }
 
+    /// The one that `instance.kdl` calls `name`.
     fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|it| it.name() == name)
     }
@@ -213,6 +223,7 @@ impl Panel {
 pub struct Panels([Panel; Self::COUNT]);
 
 impl Default for Panels {
+    /// Mods, worlds and how the last game went.
     fn default() -> Self {
         Self([Panel::Mods, Panel::Worlds, Panel::Session])
     }
@@ -221,10 +232,12 @@ impl Default for Panels {
 impl Panels {
     pub const COUNT: usize = 3;
 
+    /// The panels in their order.
     pub fn all(self) -> [Panel; Self::COUNT] {
         self.0
     }
 
+    /// The panels with these names, or `None` if one is unknown or there twice.
     pub(super) fn from_names(names: &[String]) -> Option<Self> {
         let panels: Option<Vec<_>> = names.iter().map(|it| Panel::from_name(it)).collect();
         let panels: [Panel; Self::COUNT] = panels?.try_into().ok()?;
@@ -280,10 +293,12 @@ pub(crate) struct WindowChoices {
 }
 
 impl WindowChoices {
+    /// The chosen frame, or the default one.
     pub(crate) fn frame(&self, id: &InstanceId) -> Frame {
         self.frame.unwrap_or_else(|| Frame::usual(id))
     }
 
+    /// The chosen flower, or the default one.
     pub(crate) fn flower(&self, id: &InstanceId) -> Flower {
         self.flower.unwrap_or_else(|| Flower::usual(id))
     }
@@ -306,17 +321,20 @@ impl Instance {
     }
 }
 
+/// How many flowers grew in the time played, fast at first and then slower.
 fn flowers(played: Duration, (most, speed): (f32, f32)) -> usize {
     let hours = played.as_secs_f32() / 3600.;
     (speed * hours.sqrt()).round().min(most) as usize
 }
 
 impl Forb {
+    /// Chooses the frame of an instance.
     pub async fn set_frame(&self, id: &InstanceId, frame: Frame) -> ForbResult<()> {
         self.change_line(id, "frame", Some(quoted(frame.name())))
             .await
     }
 
+    /// Chooses the flower of an instance.
     pub async fn set_flower(&self, id: &InstanceId, flower: Flower) -> ForbResult<()> {
         self.change_line(id, "flower", Some(quoted(flower.name())))
             .await
@@ -339,6 +357,7 @@ impl Forb {
         Ok(())
     }
 
+    /// Chooses the panels of an instance's page.
     pub async fn set_panels(&self, id: &InstanceId, panels: Panels) -> ForbResult<()> {
         self.change_config(id, |text| config::with_panels(text, panels))
             .await?;

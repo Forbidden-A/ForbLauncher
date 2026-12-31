@@ -124,6 +124,7 @@ struct InstallerArtifact {
 }
 
 impl From<InstallerLibrary> for LoaderLibrary {
+    /// Takes the parts that Forb needs from the installer's own format.
     fn from(InstallerLibrary { name, downloads }: InstallerLibrary) -> Self {
         let artifact = downloads.artifact;
         Self {
@@ -139,16 +140,19 @@ impl From<InstallerLibrary> for LoaderLibrary {
 impl MetadataItem for NeoForgeVersionsItem {
     type Output = NeoForgeVersions;
 
+    /// What's being loaded, for messages about it.
     fn kind(&self) -> MetadataKind {
         MetadataKind::LoaderVersions(LoaderKind::NeoForge)
     }
 
+    /// The list of all versions.
     fn remote_file(&self, dir: &Dir) -> RemoteFile {
         let name = "neoforge-versions.json";
         let origin = format!("{MAVEN}/api/maven/versions/releases/net/neoforged/neoforge");
         RemoteFile::new(name, origin, dir.loader_cache().join(name))
     }
 
+    /// How long the saved list is used without asking again.
     fn max_age(&self) -> Duration {
         MAX_AGE
     }
@@ -212,6 +216,7 @@ impl Forb {
         Installer::read(loader.clone(), version_id, jar).await
     }
 
+    /// Downloads the installer of one version of NeoForge.
     pub(super) async fn neoforge_installer_jar(&self, loader: &Loader) -> ForbResult<PathBuf> {
         let version = &loader.version;
         let name = format!("neoforge-{version}-installer.jar");
@@ -221,6 +226,7 @@ impl Forb {
 }
 
 impl Installer {
+    /// Reads an installer, failing if it's for another version of Minecraft.
     pub(super) async fn read(loader: Loader, version_id: &str, jar: PathBuf) -> ForbResult<Self> {
         let version_id = version_id.to_owned();
         blocking::unblock(move || {
@@ -390,6 +396,7 @@ impl Installer {
         Ok(values)
     }
 
+    /// Runs one of the installer's programs, failing with the end of its output.
     async fn run_processor(
         &self,
         processor: &Processor,
@@ -509,16 +516,19 @@ fn filled(argument: &str, values: &HashMap<String, String>) -> String {
     filled + rest
 }
 
+/// Opens an installer.
 pub(super) fn open(jar: &Path, loader: &Loader) -> ForbResult<ZipFile> {
     let file = fs::File::open(jar)?;
     read_zip(file).map_err(|error| broken(loader, error.to_string()))
 }
 
+/// One file in an installer.
 fn entry<'a>(archive: &'a mut ZipFile, name: &str, loader: &Loader) -> ForbResult<impl Read + 'a> {
     let entry = archive.by_name(name);
     entry.map_err(|error| broken(loader, format!("'{name}': {error}")))
 }
 
+/// Reads a JSON file in an installer.
 pub(super) fn json<T: DeserializeOwned>(
     archive: &mut ZipFile,
     name: &str,

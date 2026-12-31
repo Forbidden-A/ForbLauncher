@@ -56,6 +56,7 @@ impl Waiting {
 }
 
 impl Drop for Waiting {
+    /// Stops waiting for these files.
     fn drop(&mut self) {
         let number = self.number;
         self.forb
@@ -75,6 +76,7 @@ impl Forb {
         self.change_waiting(Vec::clear);
     }
 
+    /// Changes what Forb waits for in the snapshot.
     fn change_waiting(&self, change: impl FnOnce(&mut Vec<(u64, BlockedDownload)>)) {
         self.inner
             .change(&self.inner.platforms.blocked.waiting, change);
@@ -88,6 +90,7 @@ impl Forb {
         self.wait_for_blocked_in(downloads_folder()?, files).await
     }
 
+    /// Waits until every file arrived in `folder`, and moves each one into the store.
     pub(super) async fn wait_for_blocked_in(
         &self,
         folder: PathBuf,

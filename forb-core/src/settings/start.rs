@@ -1,3 +1,5 @@
+//! What a game starts with: its Java, window, commands, place and libraries.
+
 use std::path::PathBuf;
 
 use kdl::{KdlDocument, KdlNode};
@@ -39,6 +41,7 @@ pub enum JavaChoice {
 }
 
 impl JavaChoice {
+    /// Reads a vendor's name or the path of a Java.
     pub(super) fn read(node: &KdlNode) -> Found<Self> {
         let choice = text(node)?;
         let vendor = JavaVendor::ALL.into_iter().find(|it| it.id() == choice);
@@ -47,6 +50,7 @@ impl JavaChoice {
         known(node, vendor.map(Self::From).or(own))
     }
 
+    /// Its text in the settings file.
     pub(super) fn text(&self) -> String {
         match self {
             Self::From(vendor) => vendor.id().into(),
@@ -75,6 +79,7 @@ impl WindowSettings {
         self.size = side(width).zip(side(height));
     }
 
+    /// Reads the section `window`.
     pub(super) fn read(&mut self, node: &KdlNode) -> Found<()> {
         for node in section(node)? {
             match node.name().value() {
@@ -90,6 +95,7 @@ impl WindowSettings {
         Ok(())
     }
 
+    /// Writes the section `window`, leaving out what isn't set.
     pub(super) fn write(&self, document: &mut KdlDocument) {
         let is_unset = *self == Self::default();
         let Some(mut section) = Section::open(document, "window", is_unset) else {
@@ -100,6 +106,7 @@ impl WindowSettings {
         section.boolean("fullscreen", self.fullscreen);
     }
 
+    /// These settings, with `global` for what isn't set.
     pub(super) fn or(self, global: Self) -> Self {
         Self {
             size: self.size.or(global.size),
@@ -119,6 +126,7 @@ pub struct Commands {
 }
 
 impl Commands {
+    /// Reads the section `commands`.
     pub(super) fn read(&mut self, node: &KdlNode) -> Found<()> {
         for node in section(node)? {
             // Empty switches off what's set for every game.
@@ -134,6 +142,7 @@ impl Commands {
         Ok(())
     }
 
+    /// Writes the section `commands`, leaving out what isn't set.
     pub(super) fn write(&self, document: &mut KdlDocument) {
         let is_unset = *self == Self::default();
         let Some(mut section) = Section::open(document, "commands", is_unset) else {
@@ -144,6 +153,7 @@ impl Commands {
         section.text("after", self.after.as_deref());
     }
 
+    /// These commands, with `global` for what isn't set.
     pub(super) fn or(self, global: Self) -> Self {
         Self {
             before: self.before.or(global.before),
@@ -163,6 +173,7 @@ pub enum StartIn {
 }
 
 impl StartIn {
+    /// Reads the section `start-in`, which has one place at most.
     pub(super) fn read(node: &KdlNode) -> Found<Option<Self>> {
         let nodes = section(node)?;
         let Some(first) = nodes.first() else {
@@ -181,6 +192,7 @@ impl StartIn {
         }
     }
 
+    /// Writes the section `start-in`, or removes it.
     pub(super) fn write(start_in: Option<&Self>, document: &mut KdlDocument) {
         let Some(mut section) = Section::open(document, "start-in", start_in.is_none()) else {
             return;
@@ -205,6 +217,7 @@ pub struct OwnLibraries {
 }
 
 impl OwnLibraries {
+    /// Reads the section `libraries`.
     pub(super) fn read(&mut self, node: &KdlNode) -> Found<()> {
         for node in section(node)? {
             let path = PathBuf::from(text(node)?);
@@ -222,6 +235,7 @@ impl OwnLibraries {
         Ok(())
     }
 
+    /// Writes the section `libraries`, leaving out what isn't set.
     pub(super) fn write(&self, document: &mut KdlDocument) {
         let is_unset = *self == Self::default();
         let Some(mut section) = Section::open(document, "libraries", is_unset) else {
@@ -232,6 +246,7 @@ impl OwnLibraries {
         }
     }
 
+    /// These libraries, with `global` for what isn't set.
     pub(super) fn or(self, global: Self) -> Self {
         Self {
             glfw: self.glfw.or(global.glfw),

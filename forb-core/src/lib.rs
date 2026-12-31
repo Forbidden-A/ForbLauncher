@@ -1,3 +1,5 @@
+//! Forb without its window: instances, accounts, downloads, games and everything else.
+
 // One test for Windows has to run before the others, see `appcontainer.rs`.
 #![cfg_attr(all(windows, test), deny(unsafe_code))]
 #![cfg_attr(not(all(windows, test)), forbid(unsafe_code))]

@@ -1,3 +1,5 @@
+//! What the description in a mod's jar says, for every mod loader.
+
 use std::{
     collections::BTreeMap,
     fs::File,
@@ -275,6 +277,7 @@ impl ModInfo {
         Some(bytes)
     }
 
+    /// Reads `fabric.mod.json`, or returns nothing about the mod if that fails.
     pub(super) fn from_fabric(text: &str) -> Self {
         // Fabric allows line breaks inside of texts, which JSON doesn't.
         let text = text.replace(['\n', '\r', '\t'], " ");
@@ -302,6 +305,7 @@ impl ModInfo {
         }
     }
 
+    /// Reads `quilt.mod.json`, or returns nothing about the mod if that fails.
     fn from_quilt(text: &str) -> Self {
         let Ok(QuiltMod { quilt_loader: it }) = serde_json::from_str(text) else {
             return Self::default();
@@ -336,6 +340,7 @@ impl ModInfo {
         }
     }
 
+    /// Reads `mcmod.info`, or returns nothing about the mod if that fails.
     fn from_old(text: &str) -> Self {
         let text = text.replace(['\n', '\r', '\t'], " ");
         let value: Value = serde_json::from_str(&text).unwrap_or_default();
@@ -422,6 +427,7 @@ struct TomlNeed {
 }
 
 impl TomlNeed {
+    /// Takes over one line of the entry.
     fn read(&mut self, key: &str, value: &str) {
         let value = value
             .split('#')
@@ -491,6 +497,7 @@ fn ids_inside(archive: &mut ZipFile) -> Vec<String> {
     ids
 }
 
+/// Opens a jar, blocking.
 fn open(jar: &Path) -> Option<ZipFile> {
     read_zip(File::open(jar).ok()?).ok()
 }

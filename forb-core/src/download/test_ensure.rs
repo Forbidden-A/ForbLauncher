@@ -1,3 +1,5 @@
+//! Tests for downloading and checking files.
+
 use std::{assert_matches, fs, path::PathBuf, sync::Arc};
 
 use futures::{executor::block_on, join, poll};

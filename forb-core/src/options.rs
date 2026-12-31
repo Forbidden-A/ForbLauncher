@@ -26,6 +26,7 @@ pub(crate) fn changed(
     lines.join("\n")
 }
 
+/// What's between a name and its value in the file `name`.
 pub(crate) fn separator(name: &str) -> char {
     if name == OPTIONS { ':' } else { '=' }
 }

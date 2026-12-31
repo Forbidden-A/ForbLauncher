@@ -1,3 +1,5 @@
+//! The versions of Minecraft that the player can choose from.
+
 use crate::{Forb, ForbResult, mojang::VersionManifestItem};
 use std::cmp::Reverse;
 
@@ -27,6 +29,7 @@ pub struct IncludedVersions {
 }
 
 impl IncludedVersions {
+    /// Whether versions of this kind are shown.
     fn has(self, kind: VersionKind) -> bool {
         match kind {
             VersionKind::Release => true,

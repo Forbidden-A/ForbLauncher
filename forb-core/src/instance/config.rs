@@ -1,3 +1,5 @@
+//! `instance.kdl`, with an instance's name, version and settings.
+
 use std::{fmt, fs, iter, path::Path};
 
 use kdl::{KdlDocument, KdlEntry, KdlNode};
@@ -25,12 +27,14 @@ pub struct InstanceId(String);
 impl InstanceId {
     const LENGTH: usize = 16;
 
+    /// A new ID.
     pub(crate) fn random() -> Self {
         let letter = || fastrand::choice(b"abcdefghijklmnopqrstuvwxyz0123456789");
         let letters = iter::repeat_with(letter).flatten().copied();
         Self(letters.take(Self::LENGTH).map(char::from).collect())
     }
 
+    /// An ID from a file, or `None` if it isn't one.
     pub(super) fn from_text(text: String) -> Option<Self> {
         let valid = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
         (text.len() == Self::LENGTH && text.bytes().all(valid)).then_some(Self(text))
@@ -50,6 +54,7 @@ impl InstanceId {
 }
 
 impl fmt::Display for InstanceId {
+    /// Writes the ID as it's saved.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
     }
@@ -75,16 +80,18 @@ pub(crate) struct InstanceConfig {
 }
 
 impl InstanceConfig {
-    /// Blocks.
+    /// Reads the file at `path`, blocking.
     pub(crate) fn load(path: &Path) -> ForbResult<Self> {
         Self::parse(&fs::read_to_string(path)?, path)
     }
 
+    /// Reads the text of an `instance.kdl`, where `path` is only for errors.
     pub(super) fn parse(text: &str, path: &Path) -> ForbResult<Self> {
         reader::parse(text, path, INSTANCE_VERSION, read)
     }
 }
 
+/// Reads every value, failing if one that's needed isn't there.
 fn read(document: &KdlDocument) -> Found<InstanceConfig> {
     let mut id = None;
     let mut name = None;

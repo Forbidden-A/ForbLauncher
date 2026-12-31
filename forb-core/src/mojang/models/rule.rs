@@ -1,3 +1,5 @@
+//! The rules that say on which systems a library or an argument is used.
+
 use std::{collections::HashMap, env, fmt};
 
 use serde::{Deserialize, de::IgnoredAny};
@@ -141,6 +143,7 @@ impl Platform {
 }
 
 impl fmt::Display for Platform {
+    /// Writes the platform for messages, e.g., "macos aarch64".
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let os = match self.os {
             OsName::Windows => "windows",

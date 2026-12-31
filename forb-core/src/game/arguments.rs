@@ -1,3 +1,5 @@
+//! The command line that starts a game, from the templates in Mojang's version JSON.
+
 use std::{collections::HashMap, env, path::Path, slice};
 
 use md5::{Digest, Md5};
@@ -17,7 +19,7 @@ const LAUNCHER_NAME: &str = "Forb";
 pub(super) const QUICK_PLAY_PATH: &str = "quickPlayPath";
 const CLASSPATH_SEPARATOR: &str = if cfg!(windows) { ";" } else { ":" };
 
-/// Who plays.
+/// The player that a game starts with.
 pub(super) struct Player {
     pub(super) name: String,
     pub(super) uuid: String,
@@ -49,6 +51,7 @@ impl Player {
 }
 
 impl From<GameAccount> for Player {
+    /// A signed-in player with their token for the game.
     fn from(GameAccount { account, token }: GameAccount) -> Self {
         Self {
             name: account.name,
@@ -161,7 +164,7 @@ fn applying<'a>(
     })
 }
 
-/// Everything after `java`, starting with `first` and ending with the player's arguments.
+/// Every argument after `java`, starting with `first` and ending with the player's own.
 pub(super) fn arguments(
     first: Vec<String>,
     version: &VersionJson,

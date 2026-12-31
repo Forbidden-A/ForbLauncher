@@ -1,3 +1,5 @@
+//! Instances: making, finding, changing and deleting them.
+
 use std::{
     collections::BTreeMap,
     fs::{self, File},

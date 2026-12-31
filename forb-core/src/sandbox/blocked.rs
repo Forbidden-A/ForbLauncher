@@ -1,3 +1,5 @@
+//! What the sandbox blocked, and what the player decided about it.
+
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -56,6 +58,7 @@ impl BlockedList {
         list.blocked
     }
 
+    /// A list for the newest format.
     pub(crate) fn new(blocked: Vec<Blocked>) -> Self {
         Self {
             version: BLOCKED_VERSION,
@@ -63,6 +66,7 @@ impl BlockedList {
         }
     }
 
+    /// The text of `blocked.json`.
     pub(crate) fn to_json(&self) -> serde_json::Result<Vec<u8>> {
         serde_json::to_vec_pretty(self)
     }

@@ -56,6 +56,7 @@ fn app(network: &Network) -> String {
     own.unwrap_or_else(|| NetworkSettings::MICROSOFT_APP.into())
 }
 
+/// Asks Microsoft for a code that the player can sign in with.
 pub(super) async fn request_code(
     network: &Network,
     endpoints: &Endpoints,
@@ -150,10 +151,12 @@ pub(super) async fn refresh(
     }
 }
 
+/// A request for tokens with `fields`.
 fn token_request(endpoints: &Endpoints, fields: Vec<(&'static str, String)>) -> ApiRequest {
     form(format!("{}/token", endpoints.microsoft), fields)
 }
 
+/// A request that sends `fields` like a form on a website.
 fn form(origin: String, fields: Vec<(&'static str, String)>) -> ApiRequest {
     ApiRequest {
         origin,
@@ -162,6 +165,7 @@ fn form(origin: String, fields: Vec<(&'static str, String)>) -> ApiRequest {
     }
 }
 
+/// Why Microsoft refused, if the answer says so.
 fn refusal(answer: &ApiResponse) -> Option<Refusal> {
     serde_json::from_str(&answer.body).ok()
 }

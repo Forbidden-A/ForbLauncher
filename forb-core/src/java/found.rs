@@ -200,6 +200,7 @@ mod windows {
         found
     }
 
+    /// The folders of the Javas that a key in the registry lists.
     fn homes(versions: &Key, inside: &str, value: &str) -> Vec<PathBuf> {
         let names = versions.keys().into_iter().flatten();
         let homes = names.filter_map(|name| {

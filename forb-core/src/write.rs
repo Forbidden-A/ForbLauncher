@@ -1,3 +1,5 @@
+//! Writing files so that a crash never leaves half of one, and links.
+
 use std::{
     fs,
     io::{self, Write},

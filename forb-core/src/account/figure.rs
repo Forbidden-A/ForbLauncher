@@ -135,6 +135,7 @@ fn inside(start: f32, step: f32, width: usize) -> (usize, usize) {
     }
 }
 
+/// The cross product, a vector that stands upright on `a` and `b`.
 fn cross(a: Point, b: Point) -> Point {
     [
         a[1] * b[2] - a[2] * b[1],
@@ -288,6 +289,7 @@ impl Canvas {
         }
     }
 
+    /// Draws every side of a box.
     fn part(&mut self, skin: &RgbaImage, part: &Part) {
         let grown = part.grown;
         let [x0, y0, z0] = part.from.map(|it| it - grown);
@@ -390,6 +392,7 @@ impl Canvas {
 }
 
 impl Canvas {
+    /// Draws a cape on the player's back.
     fn cape(&mut self, cape: &RgbaImage) {
         // Its outer side is where others have their front.
         let part = Part {

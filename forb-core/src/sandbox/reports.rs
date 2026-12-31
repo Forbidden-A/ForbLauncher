@@ -1,3 +1,5 @@
+//! What macOS writes in its log about things that the sandbox blocked.
+
 use std::path::Path;
 
 use async_process::{Child, ChildStdout, Command, Stdio};
@@ -68,6 +70,7 @@ impl Reports {
         Self::from(command)
     }
 
+    /// Reads the output of `command`, or returns `None` if it can't start.
     pub(crate) fn from(mut command: Command) -> Option<Self> {
         command
             .stdin(Stdio::piped())

@@ -20,10 +20,12 @@ const STRENGTH: f32 = 1.5;
 
 type Color = [f32; 3];
 
+/// The parts of a colour like 0xRRGGBB.
 fn color(color: u32) -> Color {
     [16, 8, 0].map(|shift| (color >> shift & 0xff) as f32)
 }
 
+/// `one` with a `share` of `other`.
 fn mixed(one: Color, other: Color, share: f32) -> Color {
     [0, 1, 2].map(|it| one[it] * (1. - share) + other[it] * share)
 }
@@ -37,6 +39,7 @@ pub(super) fn darken(picture: &mut RgbImage) {
     }
 }
 
+/// How bright a colour looks, as people see green best.
 fn brightness([red, green, blue]: Color) -> f32 {
     0.299 * red + 0.587 * green + 0.114 * blue
 }

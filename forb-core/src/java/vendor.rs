@@ -115,10 +115,12 @@ fn unpack(archive: &Path, to: &Path) -> ForbResult<()> {
     Ok(tar::Archive::new(GzDecoder::new(File::open(archive)?)).unpack(to)?)
 }
 
+/// Remembers how big an unpacked Java was, blocking.
 fn note_size(size: u64, record: &Path) -> io::Result<()> {
     fs::write(record, size.to_string())
 }
 
+/// A vendor's answer, saved in the cache.
 fn listing(name: &str, origin: String, dir: &Dir) -> RemoteFile {
     RemoteFile::new(name, origin, dir.java_cache().join(name))
 }
@@ -126,10 +128,12 @@ fn listing(name: &str, origin: String, dir: &Dir) -> RemoteFile {
 impl MetadataItem for AzulItem {
     type Output = Vec<AzulPackage>;
 
+    /// What's being loaded, for messages about it.
     fn kind(&self) -> MetadataKind {
         MetadataKind::Javas(JavaVendor::Azul)
     }
 
+    /// The newest Zulu for the platform and version.
     fn remote_file(&self, dir: &Dir) -> RemoteFile {
         let os = match self.platform.os {
             OsName::Osx => "macos",
@@ -157,6 +161,7 @@ impl MetadataItem for AzulItem {
         listing(&name, origin, dir)
     }
 
+    /// How long the saved answer is used without asking again.
     fn max_age(&self) -> Duration {
         MAX_AGE
     }
@@ -165,10 +170,12 @@ impl MetadataItem for AzulItem {
 impl MetadataItem for AdoptiumItem {
     type Output = Vec<AdoptiumAsset>;
 
+    /// What's being loaded, for messages about it.
     fn kind(&self) -> MetadataKind {
         MetadataKind::Javas(JavaVendor::Adoptium)
     }
 
+    /// The newest Temurin for the platform and version.
     fn remote_file(&self, dir: &Dir) -> RemoteFile {
         let os = match self.platform.os {
             OsName::Osx => "mac",
@@ -188,6 +195,7 @@ impl MetadataItem for AdoptiumItem {
         listing(&name, origin, dir)
     }
 
+    /// How long the saved answer is used without asking again.
     fn max_age(&self) -> Duration {
         MAX_AGE
     }

@@ -52,10 +52,12 @@ pub enum Daylight {
 }
 
 impl Daylight {
+    /// Whether it's dark outside, also with the light on.
     pub fn is_night(self) -> bool {
         self != Self::Day
     }
 
+    /// Its name in the keys of saved pictures.
     fn name(self) -> &'static str {
         match self {
             Self::Day => "day",
@@ -99,6 +101,7 @@ impl WindowShape {
         }
     }
 
+    /// Its name in the keys of saved pictures.
     fn name(self) -> &'static str {
         match self {
             Self::Tile => "tile",
@@ -276,6 +279,7 @@ fn key(source: Option<&Path>, instance: &Instance, shape: WindowShape, light: Da
     ))
 }
 
+/// A short hash of `what`, for file names.
 fn hashed(what: &str) -> String {
     hex::encode(&Sha1::digest(what)[..8])
 }

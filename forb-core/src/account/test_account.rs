@@ -1,3 +1,5 @@
+//! Tests for signing in, with a server that stands in for the real ones.
+
 use std::{
     io::Cursor,
     sync::{Arc, Mutex},

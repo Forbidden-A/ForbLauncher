@@ -1,3 +1,5 @@
+//! Hiding personal details in logs that a player might share.
+
 #[cfg(not(unix))]
 use std::env;
 use std::{
@@ -17,7 +19,7 @@ const DEVICE: &str = "<device>";
 const USER: &str = "<user>";
 const ACCOUNT: &str = "<account>";
 const ADDRESS: &str = "<address>";
-/// Names that say nothing about the player.
+/// Common user names that say nothing about the player.
 const USUAL_USERS: [&str; 5] = ["admin", "home", "minecraft", "root", "user"];
 /// What Minecraft writes before the name of the device that plays its sounds.
 const OPENAL: &str = "OpenAL initialized on device ";
@@ -95,6 +97,7 @@ impl Redactor {
         Self::new(None, &accounts)
     }
 
+    /// Replaces everything personal in `text`.
     pub(crate) fn apply(&self, text: String) -> String {
         let text = self.hidden.iter().fold(text, |text, (hidden, shown)| {
             if text.contains(hidden) {
@@ -106,6 +109,8 @@ impl Redactor {
         self.without_devices(text)
     }
 
+    /// Replaces the names of audio devices, also later in the text without what comes before them
+    /// there.
     fn without_devices(&self, text: String) -> String {
         let mut devices = lock(&self.devices);
         for name in text.lines().filter_map(|it| Some(&it[named_device(it)?])) {

@@ -1,3 +1,5 @@
+//! Files with a modpack or a shared instance, in the formats of both platforms.
+
 use std::{fs::File, io, path::Path};
 
 use zip::result::ZipError;
@@ -106,10 +108,12 @@ impl PackContents {
     }
 }
 
+/// The error for a pack that Forb can't read.
 fn broken(reason: impl ToString) -> ForbError {
     ForbError::BrokenPack(reason.to_string())
 }
 
+/// The text of a file in the pack, or `None` if it isn't there.
 fn text(archive: &mut ZipFile, name: &str) -> ForbResult<Option<String>> {
     match archive.by_name(name) {
         Ok(mut file) => Ok(Some(io::read_to_string(&mut file)?)),

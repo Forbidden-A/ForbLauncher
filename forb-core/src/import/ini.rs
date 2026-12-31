@@ -1,3 +1,5 @@
+//! INI files as Qt writes them, which Prism Launcher uses.
+
 use std::collections::HashMap;
 
 /// Reads the settings that Qt wrote into an INI file:
@@ -20,6 +22,7 @@ pub(super) fn parse(text: &str) -> HashMap<String, String> {
     values
 }
 
+/// Turns the escapes in a value back into letters.
 fn unescaped(value: &str) -> String {
     let quoted = value.strip_prefix('"').and_then(|it| it.strip_suffix('"'));
     let mut rest = quoted.unwrap_or(value).chars().peekable();

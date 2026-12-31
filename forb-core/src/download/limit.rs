@@ -1,3 +1,5 @@
+//! How much happens at once: slots for each provider, and one download for each file.
+
 use std::{
     array, fmt,
     path::PathBuf,
@@ -79,6 +81,7 @@ pub(crate) struct ProviderState {
 }
 
 impl ProviderState {
+    /// No downloads yet, and room for `downloads` at once.
     fn new(downloads: usize) -> Self {
         Self {
             permits: async_lock::Semaphore::new(downloads),
@@ -97,12 +100,14 @@ impl Providers {
         Self(array::from_fn(|_| ProviderState::new(downloads)))
     }
 
+    /// The state of one provider.
     fn get(&self, provider: RemoteProvider) -> &ProviderState {
         &self.0[provider as usize]
     }
 }
 
 impl fmt::Display for RemoteProvider {
+    /// Writes the name that players know.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Mojang => "Mojang",
@@ -130,6 +135,7 @@ pub(crate) struct PathLockGuard {
 }
 
 impl Drop for PathLockGuard {
+    /// Releases the lock, and forgets it if nobody else waits for it.
     fn drop(&mut self) {
         let mut path_locks = lock(&self.forb.inner.downloads.path_locks);
         self.lock = None;
@@ -155,6 +161,7 @@ impl Forb {
         self.inner.downloads.verify_permits.acquire().await
     }
 
+    /// The breaker of one provider.
     pub(super) fn breaker(&self, provider: RemoteProvider) -> &Mutex<Breaker> {
         &self.inner.downloads.providers.get(provider).breaker
     }

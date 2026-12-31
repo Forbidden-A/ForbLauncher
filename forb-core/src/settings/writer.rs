@@ -1,3 +1,5 @@
+//! Changing files that players can edit, without touching their comments and layout.
+
 use std::path::{Path, PathBuf};
 
 use kdl::{
@@ -17,14 +19,17 @@ pub(crate) fn quoted(text: &str) -> KdlEntry {
     entry(KdlEntry::new(text), format!("{text:?}"))
 }
 
+/// `number` as a value.
 pub(crate) fn number(number: u32) -> KdlEntry {
     entry(KdlEntry::new(i128::from(number)), number.to_string())
 }
 
+/// `value` as `#true` or `#false`.
 pub(crate) fn boolean(value: bool) -> KdlEntry {
     entry(KdlEntry::new(value), format!("#{value}"))
 }
 
+/// Writes `entry` as exactly `value_repr`, after a space.
 fn entry(mut entry: KdlEntry, value_repr: String) -> KdlEntry {
     entry.set_format(KdlEntryFormat {
         value_repr,
@@ -95,18 +100,22 @@ impl<'a> Section<'a> {
         Some(Self { nodes })
     }
 
+    /// Sets or removes a value that's on or off.
     pub(crate) fn boolean(&mut self, name: &str, value: Option<bool>) {
         self.set(name, value.map(|it| vec![boolean(it)]));
     }
 
+    /// Sets or removes a number.
     pub(crate) fn number(&mut self, name: &str, value: Option<u32>) {
         self.set(name, value.map(|it| vec![number(it)]));
     }
 
+    /// Sets or removes a text.
     pub(crate) fn text(&mut self, name: &str, value: Option<&str>) {
         self.set(name, value.map(|it| vec![quoted(it)]));
     }
 
+    /// Sets or removes a path.
     pub(crate) fn path(&mut self, name: &str, value: Option<&PathBuf>) {
         self.text(name, value.map(|it| it.to_string_lossy()).as_deref());
     }
@@ -117,6 +126,7 @@ impl<'a> Section<'a> {
         self.set(name, (!paths.is_empty()).then(|| texts.collect()));
     }
 
+    /// Sets the values of a node in this section, or removes it.
     pub(crate) fn set(&mut self, name: &str, values: Option<Vec<KdlEntry>>) {
         set(self.nodes, name, values, Self::INDENT);
     }

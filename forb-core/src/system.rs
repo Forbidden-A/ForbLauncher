@@ -1,3 +1,5 @@
+//! What the computer has: memory, disk space, load and battery.
+
 use std::sync::Mutex;
 
 #[cfg(windows)]
@@ -70,6 +72,7 @@ pub(crate) struct ProcessMeter {
 }
 
 impl ProcessMeter {
+    /// Starts measuring a process.
     pub(crate) fn new(process: u32) -> Self {
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
         Self {
@@ -93,12 +96,14 @@ impl ProcessMeter {
     }
 }
 
+/// How many bytes are free on the disk with `folder`, blocking.
 #[cfg(unix)]
 pub(crate) fn free_space(folder: &std::path::Path) -> ForbResult<Option<u64>> {
     let found = rustix::fs::statvfs(folder).map_err(std::io::Error::from)?;
     Ok(Some(found.f_bavail * found.f_frsize))
 }
 
+/// How many bytes are free on the disk with `folder`, blocking.
 #[cfg(windows)]
 pub(crate) fn free_space(folder: &std::path::Path) -> ForbResult<Option<u64>> {
     Ok(Some(forb_blackmagic::disk::free_space(folder)?))
@@ -124,6 +129,7 @@ pub fn total_memory_mb() -> Option<u64> {
     memory().map(|it| it.total_memory() / MB)
 }
 
+/// The computer's memory, if the OS says something about it.
 #[cfg(windows)]
 fn memory() -> Option<System> {
     let mut system = System::new().ok()?;
@@ -159,6 +165,7 @@ pub(crate) fn is_on_battery() -> bool {
     output.is_ok_and(|it| String::from_utf8_lossy(&it.stdout).contains("'Battery Power'"))
 }
 
+/// How much memory is free, in KB.
 #[cfg(target_os = "linux")]
 fn free_memory_kb() -> Option<u64> {
     let info = std::fs::read_to_string("/proc/meminfo").ok()?;
@@ -168,6 +175,7 @@ fn free_memory_kb() -> Option<u64> {
     free.trim_end_matches("kB").trim().parse().ok()
 }
 
+/// How much memory is free, in KB.
 #[cfg(windows)]
 fn free_memory_kb() -> Option<u64> {
     memory().map(|it| it.available_memory() / 1024)

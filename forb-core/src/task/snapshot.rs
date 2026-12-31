@@ -1,3 +1,5 @@
+//! What the window sees of the running tasks.
+
 use std::time::Duration;
 
 use crate::{InstanceId, Loader};
@@ -65,6 +67,7 @@ pub struct TaskPart {
 }
 
 impl TaskPart {
+    /// A part that has nothing to do yet.
     pub(super) fn empty(kind: TaskPartKind) -> Self {
         Self {
             kind,
@@ -146,6 +149,7 @@ impl TasksSnapshot {
     }
 }
 
+/// How many bytes of all `parts` are done, from 0 to 1.
 fn fraction<'a>(parts: impl IntoIterator<Item = &'a TaskPart>) -> f64 {
     let (done, total) = parts.into_iter().fold((0, 0), |(done, total), part| {
         (done + part.bytes_done, total + part.bytes_total)

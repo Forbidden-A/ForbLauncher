@@ -1,3 +1,5 @@
+//! The HTTP client, with the player's proxy, user agent and keys.
+
 use crate::{
     ApiKey, ForbError, ForbResult, NetworkSettings,
     download::MAX_DOWNLOADS,
@@ -55,6 +57,7 @@ fn is_curseforge(origin: &str) -> bool {
 struct LookupResolver(DefaultResolver);
 
 impl Resolver for LookupResolver {
+    /// Looks up a host, telling a failed lookup apart from other errors.
     fn resolve(
         &self,
         uri: &Uri,
@@ -96,6 +99,7 @@ fn try_parse_retry(value: &str) -> Option<Duration> {
 }
 
 impl Network {
+    /// A client with the player's settings, which refuses addresses without encryption.
     pub(crate) fn new(settings: &NetworkSettings) -> Self {
         Self::with(true, settings)
     }
@@ -106,6 +110,7 @@ impl Network {
         Self::with(false, &NetworkSettings::default())
     }
 
+    /// A client that allows addresses without encryption only if `https_only` is off.
     fn with(https_only: bool, settings: &NetworkSettings) -> Self {
         let connections = settings.downloads.map_or(MAX_DOWNLOADS, |it| it as usize);
         let proxy = settings.proxy.as_ref();
@@ -138,6 +143,7 @@ impl Network {
         *own.unwrap_or_else(PoisonError::into_inner) = settings.clone();
     }
 
+    /// The settings that are used now.
     pub(crate) fn settings(&self) -> NetworkSettings {
         let own = self.settings.read();
         own.unwrap_or_else(PoisonError::into_inner).clone()
@@ -329,6 +335,7 @@ fn multipart(
     (format!("multipart/form-data; boundary={boundary}"), body)
 }
 
+/// Sends a request and reads the whole answer, blocking.
 fn send_api_request(agent: &ureq::Agent, request: ApiRequest) -> Result<ApiResponse, ureq::Error> {
     let ApiRequest {
         origin,
@@ -360,6 +367,7 @@ fn send_api_request(agent: &ureq::Agent, request: ApiRequest) -> Result<ApiRespo
     })
 }
 
+/// Adds headers, and refuses redirects if one of them is the key for CurseForge.
 fn with_headers<B>(
     request: ureq::RequestBuilder<B>,
     headers: Vec<(&'static str, String)>,
@@ -397,6 +405,7 @@ pub(crate) struct NetworkBody {
 }
 
 impl fmt::Debug for NetworkBody {
+    /// Leaves out the reader, which has nothing to print.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("NetworkBody")
             .field("length", &self.length)
@@ -433,6 +442,7 @@ impl NetworkBody {
         Ok(bytes)
     }
 
+    /// Takes over an answer whose body wasn't read yet.
     fn from_response(response: Response<ureq::Body>, origin: String) -> Self {
         let length = response.body().content_length();
         let etag = response

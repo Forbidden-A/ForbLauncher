@@ -22,6 +22,7 @@ pub(crate) struct Needed<'a> {
 }
 
 impl<'a> Needed<'a> {
+    /// Starts with nothing needed.
     pub(in crate::platform) fn new(instance: &'a Instance, record: &'a ContentRecord) -> Self {
         Self {
             instance,

@@ -74,6 +74,7 @@ struct OldLibrary {
     checksums: Vec<String>,
 }
 
+/// One of Forge's lists, saved in the cache.
 fn listing(name: &str, dir: &Dir) -> RemoteFile {
     let saved_as = format!("forge-{name}");
     let origin = format!("{FILES}/{name}");
@@ -83,14 +84,17 @@ fn listing(name: &str, dir: &Dir) -> RemoteFile {
 impl MetadataItem for ForgeVersionsItem {
     type Output = HashMap<String, Vec<String>>;
 
+    /// What's being loaded, for messages about it.
     fn kind(&self) -> MetadataKind {
         MetadataKind::LoaderVersions(LoaderKind::Forge)
     }
 
+    /// The list of all versions.
     fn remote_file(&self, dir: &Dir) -> RemoteFile {
         listing("maven-metadata.json", dir)
     }
 
+    /// How long the saved list is used without asking again.
     fn max_age(&self) -> Duration {
         MAX_AGE
     }
@@ -99,14 +103,17 @@ impl MetadataItem for ForgeVersionsItem {
 impl MetadataItem for PromotionsItem {
     type Output = Promotions;
 
+    /// What's being loaded, for messages about it.
     fn kind(&self) -> MetadataKind {
         MetadataKind::LoaderVersions(LoaderKind::Forge)
     }
 
+    /// The list of recommended versions.
     fn remote_file(&self, dir: &Dir) -> RemoteFile {
         listing("promotions_slim.json", dir)
     }
 
+    /// How long the saved list is used without asking again.
     fn max_age(&self) -> Duration {
         MAX_AGE
     }
@@ -121,6 +128,7 @@ fn short<'a>(full: &'a str, version_id: &str) -> &'a str {
 }
 
 impl Forb {
+    /// The versions of Forge for `version_id`, newest first.
     pub(super) async fn forge_versions(&self, version_id: &str) -> ForbResult<Vec<LoaderVersion>> {
         let mut versions = self.load_metadata(&ForgeVersionsItem).await?;
         let versions = versions.remove(version_id).unwrap_or_default();
@@ -136,6 +144,7 @@ impl Forb {
         Ok(versions.collect())
     }
 
+    /// Downloads the installer of one version of Forge.
     pub(super) async fn forge_installer_jar(
         &self,
         loader: &Loader,
@@ -154,6 +163,7 @@ impl Forb {
         self.download_installer(&name, &origin).await
     }
 
+    /// Finds out what a version of Forge needs, which depends on how old its installer is.
     pub(super) async fn forge_setup(
         &self,
         loader: &Loader,

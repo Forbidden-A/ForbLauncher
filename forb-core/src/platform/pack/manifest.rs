@@ -15,6 +15,7 @@ struct Manifest {
     overrides: String,
 }
 
+/// The default name of the folder with a pack's own files.
 fn overrides() -> String {
     "overrides".into()
 }
@@ -45,10 +46,12 @@ struct File {
     required: bool,
 }
 
+/// The default for files that don't say whether they're required.
 fn yes() -> bool {
     true
 }
 
+/// Reads the text of a `manifest.json`.
 pub(super) fn read(text: &str) -> ForbResult<PackContents> {
     let manifest: Manifest = serde_json::from_str(text)?;
     let minecraft = manifest.minecraft;
@@ -76,6 +79,7 @@ pub(super) fn read(text: &str) -> ForbResult<PackContents> {
     })
 }
 
+/// The mod loader in an ID like "forge-47.4.0".
 fn loader_of(id: &str) -> ForbResult<Loader> {
     let Some((name, version)) = id.split_once('-') else {
         return Err(broken(format!("'{id}' isn't a mod loader")));

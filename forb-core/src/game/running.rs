@@ -84,6 +84,7 @@ pub(super) struct GameHandle {
 }
 
 impl Drop for GameHandle {
+    /// Removes the game from the snapshot.
     fn drop(&mut self) {
         self.forb
             .update_games(|games| games.retain(|running| running.game.id != self.id));
@@ -91,6 +92,7 @@ impl Drop for GameHandle {
 }
 
 impl GameHandle {
+    /// Changes the game in the snapshot, or returns the default if it's gone.
     pub(super) fn update<T: Default>(&self, change: impl FnOnce(&mut RunningGame) -> T) -> T {
         self.forb.update_games(|games| {
             games
@@ -328,6 +330,7 @@ impl GameHandle {
         }
     }
 
+    /// Adds entries to the game's log, noticing when it's ready and when it hung.
     pub(super) fn log(&self, parsed: impl IntoIterator<Item = log::Parsed>, redactor: &Redactor) {
         let mut parsed = parsed.into_iter().peekable();
         if parsed.peek().is_none() {
@@ -383,6 +386,7 @@ impl GameHandle {
         }
     }
 
+    /// Takes the whole log out of the snapshot.
     pub(super) fn take_log(&self) -> Vec<GameLogEntry> {
         self.update(|running| mem::take(&mut running.log).into())
     }
@@ -401,6 +405,7 @@ impl Process {
 }
 
 impl Drop for Process {
+    /// Asks the process to quit if it still runs.
     fn drop(&mut self) {
         if matches!(self.0.try_status(), Ok(None)) {
             self.quit();

@@ -1,3 +1,5 @@
+//! What's being checked and downloaded right now.
+
 use crate::{Forb, lock::lock};
 
 /// A file being hashed right now.
@@ -36,6 +38,7 @@ impl Forb {
         lock(&self.inner.downloads.snapshot).clone()
     }
 
+    /// Changes the snapshot of the downloads.
     pub(super) fn update_downloads(&self, change: impl FnOnce(&mut DownloadsSnapshot)) {
         self.inner.change(&self.inner.downloads.snapshot, change);
     }

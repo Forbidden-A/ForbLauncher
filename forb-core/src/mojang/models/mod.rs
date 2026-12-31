@@ -1,3 +1,5 @@
+//! The formats of Mojang's JSON files.
+
 mod asset;
 mod java;
 mod library;

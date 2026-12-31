@@ -1,3 +1,5 @@
+//! Downloads: checking what's there already, and getting the rest.
+
 use std::{
     collections::HashMap,
     fs,

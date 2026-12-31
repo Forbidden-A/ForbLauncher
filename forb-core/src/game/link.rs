@@ -1,3 +1,5 @@
+//! Links and files that a sandboxed game asks Forb to open.
+
 use std::{
     mem,
     path::{Path, PathBuf},
@@ -6,7 +8,7 @@ use std::{
 
 use crate::sandbox::real;
 
-/// A game that wants more than one in this time doesn't do it for the player.
+/// How long a game has to wait before it can open something again.
 const PAUSE: Duration = Duration::from_secs(1);
 
 /// Something that a sandboxed game wanted to open, which only Forb can do.
@@ -26,7 +28,8 @@ pub(super) struct GameLinks {
 }
 
 impl GameLinks {
-    /// Returns whether there was enough time since the last one.
+    /// Keeps a link for the window to open, returning whether enough time passed since the last
+    /// one.
     pub(super) fn add(&mut self, link: GameLink, now: Instant) -> bool {
         let is_fine = self.last_at.is_none_or(|last| now - last >= PAUSE);
         if is_fine {
@@ -36,6 +39,7 @@ impl GameLinks {
         is_fine
     }
 
+    /// Takes the links that wait to be opened.
     pub(super) fn take(&mut self) -> Vec<GameLink> {
         mem::take(&mut self.waiting)
     }

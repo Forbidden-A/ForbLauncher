@@ -61,6 +61,7 @@ pub(crate) fn zips(folder: &Path) -> ForbResult<Vec<Jar>> {
     files(folder, ".zip")
 }
 
+/// The files in `folder` that end with `ending`, also those that are switched off, blocking.
 pub(super) fn files(folder: &Path, ending: &str) -> ForbResult<Vec<Jar>> {
     let jars = entries(folder)?.into_iter().filter_map(|(path, name)| {
         let file = on_path(&name);

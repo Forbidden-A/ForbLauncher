@@ -1,3 +1,5 @@
+//! Choosing one of Mojang's Javas.
+
 use crate::mojang::models::{JavaRuntime, JavaRuntimes, JavaVersion, OsName, Platform};
 
 /// Mojang's name for `platform` in the runtime list.
