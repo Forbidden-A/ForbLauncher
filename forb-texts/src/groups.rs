@@ -1,4 +1,4 @@
-//! The texts by the part of the window that shows them, or in `Common` if several do.
+//! The texts by the part of the window that shows them, or in `CommonTexts` if several do.
 
 use std::time::Duration;
 
@@ -17,13 +17,16 @@ pub struct CommonTexts {
     pub create: &'static str,
     pub search: &'static str,
     pub loading: &'static str,
+    /// With the size.
     pub free_space: fn(&str) -> String,
     /// With the time since then.
     pub played_ago: fn(Duration) -> String,
+    /// With the time since then.
     pub ago: fn(Duration) -> String,
     pub not_played: &'static str,
     /// With the time in all.
     pub time_played: fn(Duration) -> String,
+    /// A length of time, e.g., "2 h 5 min".
     pub duration: fn(Duration) -> String,
     pub name: &'static str,
     pub version: &'static str,
@@ -32,6 +35,7 @@ pub struct CommonTexts {
     pub loader_unavailable: fn(&str, &str) -> String,
     pub import: &'static str,
     pub nothing_to_import: &'static str,
+    /// With the loader.
     pub import_no_loader: fn(&str) -> String,
     pub try_again: &'static str,
     pub open: &'static str,
@@ -59,13 +63,16 @@ pub struct CommonTexts {
     pub shaders: &'static str,
     pub install: &'static str,
     pub installed: &'static str,
+    /// With the version.
     pub beta: fn(&str) -> String,
     pub website: &'static str,
     pub nothing_found: &'static str,
     pub rename: &'static str,
     pub duplicate: &'static str,
+    /// With the name.
     pub copy_of: fn(&str) -> String,
     pub move_to_trash: &'static str,
+    /// With the name.
     pub delete_question: fn(&str) -> String,
     pub progress: &'static str,
     pub memory: &'static str,
@@ -97,10 +104,12 @@ pub struct CommonTexts {
     pub automatic: &'static str,
     pub own_java: &'static str,
     pub one_world: &'static str,
+    /// With what they share, and the instances with their versions.
     pub share_conflict: fn(&str, &str) -> String,
     pub mod_configs: &'static str,
     pub offline_name: &'static str,
     pub skins: &'static str,
+    /// With the instance.
     pub server_of: fn(&str) -> String,
     pub upload: &'static str,
     pub show_file: &'static str,
@@ -135,12 +144,15 @@ pub struct CommonTexts {
     pub color_white: &'static str,
     pub newest_screenshot: &'static str,
     pub own_picture: &'static str,
+    /// When something was, e.g., "Yesterday".
     pub day: fn(Day) -> String,
+    /// With the day.
     pub played_on: fn(Day) -> String,
-    /// With the way to play a world, and when that was.
+    /// For a world or a picture that Forb can't read.
     pub world_broken: &'static str,
     /// The frame, flower and picture of an instance.
     pub window_look: &'static str,
+    /// With the number.
     pub percent: fn(u32) -> String,
     /// What comes before the part of a number that's less than 1.
     pub decimal: char,
@@ -163,25 +175,32 @@ pub struct WindowTexts {
     pub cannot_start: &'static str,
     pub no_loader: &'static str,
     pub which_world: &'static str,
+    /// With how many.
     pub delete_files_question: fn(usize) -> String,
     pub delete_file_details: &'static str,
+    /// With the name.
     pub remove_one_question: fn(&str) -> String,
     pub remove_one_details: &'static str,
+    /// With the version.
     pub new_forb: fn(&str) -> String,
     pub forb_updated: &'static str,
+    /// With the name.
     pub replace_kit: fn(&str) -> String,
     pub replace_kit_details: &'static str,
     pub replace: &'static str,
     pub kit_saved: &'static str,
     pub blocked_downloads_hint: &'static str,
     pub playing_now: &'static str,
+    /// With how much is used and how much there is, in GB.
     pub memory_of: fn(&str, &str) -> String,
+    /// With the processor's part in percent, and `memory_of`.
     pub computer_load: fn(&str, &str) -> String,
     pub include: &'static str,
     pub snapshots: &'static str,
     pub betas: &'static str,
     pub alphas: &'static str,
     pub copied: &'static str,
+    /// With the name.
     pub more_for: fn(&str) -> String,
     pub cut: &'static str,
     pub copy: &'static str,
@@ -214,14 +233,19 @@ pub struct HomeTexts {
     pub show_as_list: &'static str,
     pub show_as_cards: &'static str,
     pub open_file: &'static str,
+    /// With the instance.
     pub was_deleted: fn(&str) -> String,
     pub show_all: &'static str,
+    /// With the folder, and how many instances it has.
     pub folder_count: fn(&str, usize) -> String,
     pub jump_back_in: &'static str,
+    /// With the instance.
     pub world_in: fn(&str) -> String,
+    /// With the instance.
     pub server_in: fn(&str) -> String,
     pub nothing_played: &'static str,
     pub show_updates: &'static str,
+    /// With the time.
     pub running_for: fn(&str) -> String,
     /// With the number of updates, and of the instances that have some.
     pub updates_in: fn(usize, usize) -> String,
@@ -278,9 +302,11 @@ pub struct InstanceTexts {
     pub no_preset: &'static str,
     pub preset: &'static str,
     pub preset_hint: &'static str,
+    /// With the name.
     pub play_offline: fn(&str) -> String,
     pub offline_hint: &'static str,
     pub play_demo: &'static str,
+    /// With the port.
     pub play_debugger: fn(u16) -> String,
     pub copied_along: &'static str,
     pub use_options: &'static str,
@@ -293,11 +319,13 @@ pub struct InstanceTexts {
     pub go_back: &'static str,
     pub read_report: &'static str,
     pub options_saved: &'static str,
+    /// With the time.
     pub playing_for: fn(&str) -> String,
     pub last_session: &'static str,
     pub while_you_play: &'static str,
     pub live: &'static str,
     pub swaps: &'static str,
+    /// With what it shows now.
     pub show_something_else: fn(&str) -> String,
     pub move_panel: &'static str,
     pub open_large: &'static str,
@@ -314,6 +342,7 @@ pub struct InstanceTexts {
     pub general: &'static str,
     pub reimport: &'static str,
     pub reimport_hint: &'static str,
+    /// With the instance.
     pub reimport_question: fn(&str) -> String,
     pub reimport_details: &'static str,
     pub reimported: &'static str,
@@ -349,6 +378,7 @@ pub struct FilesTexts {
     pub sort_changed: &'static str,
     pub sort_size: &'static str,
     pub sort_problems: &'static str,
+    /// With how many.
     pub selected: fn(usize) -> String,
     pub switch_on: &'static str,
     pub copy_mod_list: &'static str,
@@ -357,12 +387,17 @@ pub struct FilesTexts {
     pub no_shaders: &'static str,
     pub no_resource_packs: &'static str,
     pub mod_unreadable: &'static str,
+    /// With the loaders that the mod is for.
     pub mod_wrong_loader: fn(&str) -> String,
     pub mod_wrong_minecraft: &'static str,
+    /// With the ID of the mod.
     pub mod_missing: fn(&str) -> String,
     pub mod_needs_loader: &'static str,
+    /// With the mod that it needs.
     pub mod_off: fn(&str) -> String,
+    /// With the mod that it needs.
     pub mod_other_version: fn(&str) -> String,
+    /// With the other mod.
     pub mod_breaks: fn(&str) -> String,
     pub add_loader: &'static str,
     pub mod_twice: &'static str,
@@ -383,14 +418,18 @@ pub struct FilesTexts {
     pub needed_by: &'static str,
     pub needs_these: &'static str,
     pub needed_by_none: &'static str,
+    /// With the modpack.
     pub came_with: fn(&str) -> String,
+    /// With the platform.
     pub came_from: fn(&str) -> String,
     pub came_from_nowhere: &'static str,
+    /// With the mods that need it.
     pub remove_needed: fn(&str) -> String,
     pub remove_question: &'static str,
     pub suggestions: &'static str,
     pub suggestions_hint: &'static str,
     pub no_suggestions: &'static str,
+    /// With the mods.
     pub suggested_by: fn(&str) -> String,
     pub group: &'static str,
     pub new_group: &'static str,
@@ -405,7 +444,9 @@ pub struct FilesTexts {
     pub own_mods: &'static str,
     pub pack_mods: &'static str,
     pub no_mods_like_this: &'static str,
+    /// With the version.
     pub is_out: fn(&str) -> String,
+    /// With how many.
     pub cannot_check: fn(usize) -> String,
 }
 
@@ -435,9 +476,11 @@ pub struct PlacesTexts {
     pub address: &'static str,
     pub takes_packs: &'static str,
     pub no_servers: &'static str,
+    /// With the way to play a world, and when that was.
     pub world_facts: fn(&str, Day) -> String,
     pub newer_world: &'static str,
     pub no_old_worlds: &'static str,
+    /// With how many play, how many can, and how long the answer took, in milliseconds.
     pub players_on: fn(u32, u32, u128) -> String,
     pub world_backed_up: &'static str,
     pub world_restored: &'static str,
@@ -459,20 +502,29 @@ pub struct GamesTexts {
     pub upload_log: &'static str,
     pub upload_log_details: &'static str,
     pub game_ready: &'static str,
+    /// With the time played today.
     pub break_title: fn(&str) -> String,
     pub break_text: &'static str,
+    /// With the mod.
     pub switch_off_one: fn(&str) -> String,
+    /// With the mod.
     pub switch_off_question: fn(&str) -> String,
+    /// With the mods that need it.
     pub switch_off_needing: fn(&str) -> String,
+    /// With how many mods there are, and about how many starts it takes.
     pub find_bad_mod_details: fn(usize, usize) -> String,
     pub start_search: &'static str,
     pub search_started: &'static str,
+    /// With how many mods are on, and how many there are.
     pub search_on: fn(usize, usize) -> String,
+    /// With about how many starts are left.
     pub search_next: fn(usize) -> String,
     pub problem_gone: &'static str,
     pub problem_there: &'static str,
     pub stop_search: &'static str,
+    /// With the mod.
     pub search_found: fn(&str) -> String,
+    /// With the mods.
     pub search_found_together: fn(&str) -> String,
     pub search_no_mod: &'static str,
     pub leave_on: &'static str,
@@ -492,7 +544,9 @@ pub struct ServerTexts {
     pub server_port_wrong: &'static str,
     pub new_world: &'static str,
     pub server_world_hint: &'static str,
+    /// With the address for this computer, and the one for others in the network.
     pub server_where: fn(&str, &str) -> String,
+    /// With the address in the network, and the port.
     pub server_friends: fn(&str, u16) -> String,
     pub eula_agree: &'static str,
     pub eula_read: &'static str,
@@ -507,10 +561,12 @@ pub struct NewInstanceTexts {
     pub new_instance_hint: &'static str,
     pub creating_hint: &'static str,
     pub import_all: &'static str,
+    /// With how many.
     pub import_some: fn(usize) -> String,
     pub import_hint: &'static str,
     pub import_waiting: &'static str,
     pub import_copying: &'static str,
+    /// With the part.
     pub import_own_part: fn(&str) -> String,
     pub import_unreadable: &'static str,
     pub starter_kit: &'static str,
@@ -540,6 +596,7 @@ pub struct BrowserTexts {
     pub link_wiki: &'static str,
     pub link_discord: &'static str,
     pub about: &'static str,
+    /// With the time since then.
     pub updated_ago: fn(Duration) -> String,
     pub open_website: &'static str,
     pub from_website_hint: &'static str,
@@ -570,9 +627,13 @@ pub struct VersionsTexts {
     pub follows_releases: &'static str,
     pub follows_snapshots: &'static str,
     pub looking_at_mods: &'static str,
+    /// With how many are ready, how many there are, and the version of Minecraft.
     pub mods_ready: fn(usize, usize, &str) -> String,
+    /// With the mods.
     pub mods_only_test: fn(&str) -> String,
+    /// With the mods.
     pub mods_waiting: fn(&str) -> String,
+    /// With how many.
     pub mods_unknown: fn(usize) -> String,
 }
 
@@ -587,11 +648,13 @@ pub struct ScreenshotsTexts {
     pub picture_failed: &'static str,
     pub open_outside: &'static str,
     pub picture_size: &'static str,
+    /// With how many.
     pub chosen: fn(usize) -> String,
     pub copy_picture: &'static str,
     pub upload_picture: &'static str,
     pub upload_picture_details: &'static str,
     pub show_in_window: &'static str,
+    /// With the screenshot.
     pub choose_this: fn(&str) -> String,
 }
 
@@ -648,6 +711,7 @@ pub struct NewsTexts {
     pub only_releases: &'static str,
     pub choose_version: &'static str,
     pub playtime_empty: &'static str,
+    /// With how many.
     pub last_days: fn(usize) -> String,
     pub support_hint: &'static str,
     pub support_none: &'static str,
@@ -656,6 +720,7 @@ pub struct NewsTexts {
 /// The settings of Forb and of games.
 #[derive(Debug)]
 pub struct SettingsTexts {
+    /// With the example.
     pub example: fn(&str) -> String,
     pub sandbox: &'static str,
     pub sandbox_on: &'static str,
@@ -702,12 +767,17 @@ pub struct SettingsTexts {
     pub variables: &'static str,
     pub variables_hint: &'static str,
     pub variables_of_instance: &'static str,
+    /// With the line.
     pub bad_variable: fn(&str) -> String,
     pub set_myself: &'static str,
     pub only_this_instance: &'static str,
+    /// With the size, and the number of mods.
     pub memory_for_mods: fn(&str, usize) -> String,
+    /// With the arguments.
     pub arguments_chosen: fn(&str) -> String,
+    /// With the version.
     pub java_mojang: fn(u32) -> String,
+    /// With the version.
     pub java_newer: fn(u32) -> String,
     pub java_downloaded: &'static str,
     pub choose_java: &'static str,
@@ -772,6 +842,7 @@ pub struct SettingsTexts {
     pub storage_lists: &'static str,
     pub storage_again: &'static str,
     pub free_storage: &'static str,
+    /// With what it is, and its size.
     pub free_storage_question: fn(&str, &str) -> String,
     pub instances: &'static str,
     pub open_settings_file: &'static str,
@@ -786,6 +857,7 @@ pub struct SettingsTexts {
     pub play_reminder: &'static str,
     pub play_reminder_hint: &'static str,
     pub never: &'static str,
+    /// With how many.
     pub hours_short: fn(u32) -> String,
     pub malware_check: &'static str,
     pub malware_check_hint: &'static str,
@@ -793,9 +865,13 @@ pub struct SettingsTexts {
     pub discord: &'static str,
     pub discord_hint: &'static str,
     pub save_battery_hint: &'static str,
+    /// With the argument.
     pub argument_no_dash: fn(&str) -> String,
+    /// With how much it wants, and how much there is.
     pub argument_memory: fn(&str, &str) -> String,
+    /// With the version of Java, and what it says.
     pub argument_refused: fn(u32, &str) -> String,
+    /// With the version of Java, and what it says.
     pub argument_ignored: fn(u32, &str) -> String,
     pub curseforge_key: &'static str,
     pub curseforge_key_hint: &'static str,
@@ -836,22 +912,29 @@ pub struct SettingsTexts {
 /// What Forb is working on, in the progress bar.
 #[derive(Debug)]
 pub struct TasksTexts {
+    /// With the progress in percent.
     pub checking: fn(u32) -> String,
     pub part_content: &'static str,
     /// With the version.
     pub preparing_version: fn(&str) -> String,
+    /// With the version.
     pub checking_version: fn(&str) -> String,
+    /// With the version.
     pub downloading_version: fn(&str) -> String,
+    /// With how much longer it takes.
     pub time_left: fn(Duration) -> String,
+    /// With the version.
     pub setting_up: fn(&str) -> String,
     pub part_client: &'static str,
     pub part_libraries: &'static str,
     pub part_assets: &'static str,
     pub part_java: &'static str,
     pub part_loader: &'static str,
+    /// With how many files.
     pub retrying: fn(usize) -> String,
     pub details: &'static str,
     pub waiting_for_server: &'static str,
+    /// With how many.
     pub task_count: fn(usize) -> String,
 }
 
@@ -859,15 +942,22 @@ pub struct TasksTexts {
 #[derive(Debug)]
 pub struct MessagesTexts {
     pub show_forb: &'static str,
+    /// With the instance.
     pub play_this: fn(&str) -> String,
+    /// With the instance.
     pub stop_this: fn(&str) -> String,
+    /// With the places.
     pub added_to: fn(&str) -> String,
     pub now_installed: &'static str,
     pub now_updated: &'static str,
     pub import_done: &'static str,
+    /// With the name.
     pub pack_question: fn(&str) -> String,
+    /// With how many files it downloads, and their size.
     pub pack_files: fn(usize, &str) -> String,
+    /// With the size.
     pub pack_unpacked: fn(&str) -> String,
+    /// With how many.
     pub mods_are_off: fn(usize) -> String,
     pub link_copied: &'static str,
     pub is_newest: &'static str,
@@ -881,12 +971,14 @@ pub struct ErrorsTexts {
     pub killed: &'static str,
     /// With the project.
     pub error_nothing_fits: fn(&str) -> String,
-    /// With the file and the reason.
+    /// With the reason.
     pub error_pack: fn(&str) -> String,
+    /// With the reason.
     pub error_theme: fn(&str) -> String,
     pub sign_in_declined: &'static str,
     pub sign_in_code_expired: &'static str,
     pub sign_in_again: &'static str,
+    /// With the details.
     pub sign_in_app_refused: fn(&str) -> String,
     pub sign_in_no_xbox: &'static str,
     pub sign_in_xbox_unavailable: &'static str,
@@ -898,15 +990,20 @@ pub struct ErrorsTexts {
     pub sign_in_no_name: &'static str,
     pub error_offline: &'static str,
     pub error_not_signed_in: &'static str,
+    /// With the details.
     pub error_keychain: fn(&str) -> String,
     pub error_server_down: &'static str,
     pub error_already_running: &'static str,
     pub error_in_use: &'static str,
+    /// With the name.
     pub error_name: fn(&str) -> String,
     /// With the file, the line and the problem.
     pub error_settings: fn(&str, usize, &str) -> String,
+    /// With the version.
     pub error_unsupported_version: fn(&str) -> String,
+    /// With the version.
     pub error_no_server: fn(&str) -> String,
+    /// With the version.
     pub error_unknown_version: fn(&str) -> String,
     /// With the version of Java.
     pub error_no_java: fn(u32) -> String,
@@ -914,8 +1011,8 @@ pub struct ErrorsTexts {
     pub error_damaged: fn(&str) -> String,
     /// With the loader and the reason.
     pub error_loader: fn(&str, &str) -> String,
-    /// With the reason.
     pub error_no_bubblewrap: &'static str,
+    /// With the reason.
     pub error_sandbox: fn(&str) -> String,
     /// With the path.
     pub error_off_limits: fn(&str) -> String,
@@ -924,62 +1021,102 @@ pub struct ErrorsTexts {
     pub error_own_folder: &'static str,
     pub error_unreadable: &'static str,
     pub error_damaged_download: &'static str,
+    /// With the website, and the status of its answer.
     pub error_refused: fn(&str, u16) -> String,
     pub error_repeated: &'static str,
+    /// With the details in English.
     pub error_other: fn(&str) -> String,
     pub settings_too_new: &'static str,
+    /// With the setting.
     pub settings_missing: fn(&str) -> String,
+    /// With the setting.
     pub settings_unknown: fn(&str) -> String,
+    /// With the setting.
     pub settings_repeated: fn(&str) -> String,
+    /// With the setting.
     pub settings_quotes: fn(&str) -> String,
+    /// With the setting.
     pub settings_wrong: fn(&str) -> String,
     pub settings_second_loader: &'static str,
+    /// With the version of Java that was found, and the one that the game needs.
     pub error_wrong_java: fn(u32, u32) -> String,
+    /// With how much is free.
     pub error_low_memory: fn(&str) -> String,
+    /// With the command, and the reason.
     pub error_command: fn(&str, &str) -> String,
+    /// With the path, and the reason.
     pub error_broken_java: fn(&str, &str) -> String,
+    /// With the file.
     pub error_no_picture: fn(&str) -> String,
+    /// With the link.
     pub error_no_project: fn(&str) -> String,
+    /// With the file.
     pub error_unknown_file: fn(&str) -> String,
+    /// With the files.
     pub error_not_added: fn(&str) -> String,
+    /// With the file.
     pub error_file_damaged: fn(&str) -> String,
+    /// With the file.
     pub error_file_refused: fn(&str) -> String,
     pub error_runs_as_copy: &'static str,
+    /// With the player.
     pub error_session_ended: fn(&str) -> String,
+    /// With the name.
     pub error_name_taken: fn(&str) -> String,
+    /// With the reason.
     pub error_upload: fn(&str) -> String,
+    /// With the address.
     pub error_no_answer: fn(&str) -> String,
     pub error_no_loader: &'static str,
     pub error_no_world: &'static str,
+    /// With the version of Minecraft, and the mod loader in brackets or nothing.
     pub error_pack_version: fn(&str, &str) -> String,
     pub error_no_modpack: &'static str,
     pub error_no_skin: &'static str,
     pub error_no_settings_file: &'static str,
+    /// With the name.
     pub error_no_preset: fn(&str) -> String,
     pub error_busy: &'static str,
+    /// With the folder.
     pub error_no_data: fn(&str) -> String,
+    /// With the end of its log.
     pub error_server_failed: fn(&str) -> String,
+    /// With the reason.
     pub error_forb_update: fn(&str) -> String,
+    /// With the instance.
     pub error_in_trash: fn(&str) -> String,
+    /// With the file, and what the malware is called.
     pub error_malware: fn(&str, &str) -> String,
+    /// With the reason.
     pub error_signature: fn(&str) -> String,
     pub error_no_options: &'static str,
     pub error_empty_kit: &'static str,
+    /// With the projects.
     pub error_kit_doesnt_fit: fn(&str) -> String,
     pub error_no_curseforge_key: &'static str,
     pub error_wrong_curseforge_key: &'static str,
+    /// With the game's own words.
     pub crash_said: fn(&str) -> String,
+    /// With the mod.
     pub crash_mod: fn(&str) -> String,
     pub crash_memory: &'static str,
+    /// With the library.
     pub crash_library: fn(&str) -> String,
+    /// With the mod.
     pub crash_old_java: fn(&str) -> String,
+    /// With the mod, and what it needs.
     pub crash_missing: fn(&str, &str) -> String,
+    /// With the mod, and what it needs.
     pub crash_other_version: fn(&str, &str) -> String,
+    /// With both mods.
     pub crash_clash: fn(&str, &str) -> String,
     pub error_search_running: &'static str,
     pub error_no_mods_on: &'static str,
+    /// With the link.
     pub error_no_collection: fn(&str) -> String,
+    /// With the mod.
     pub crash_other_minecraft: fn(&str) -> String,
     pub error_too_many_changes: &'static str,
+    /// With Minecraft's own words.
     pub error_minecraft_refused: fn(&str) -> String,
 }

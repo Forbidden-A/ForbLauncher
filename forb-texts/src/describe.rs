@@ -8,7 +8,7 @@ use forb_core::{
     TaskKind, TaskPartKind, TaskPhase,
 };
 
-use crate::Texts;
+use crate::{Texts, host_of};
 
 /// The last part of a path.
 fn file_name(path: &str) -> &str {
@@ -217,8 +217,8 @@ impl Texts {
 
     /// "Played 3 h ago".
     pub fn last_played(&self, instance: &Instance) -> String {
-        // The future counts as now.
         match instance.last_played {
+            // The future counts as now.
             Some(time) => (self.common.played_ago)(time.elapsed().unwrap_or_default()),
             None => self.common.not_played.into(),
         }
@@ -227,8 +227,8 @@ impl Texts {
     /// What goes wrong with other versions in the same preset.
     pub fn preset_conflict(&self, preset: &Preset, instances: &[Instance]) -> Option<String> {
         let conflicts = preset.conflicts(instances);
-        let versions = &conflicts.first()?.instances;
-        let versions = versions
+        let instances = &conflicts.first()?.instances;
+        let versions = instances
             .iter()
             .map(|it| format!("{} ({})", it.name, it.version_id));
         let versions: Vec<_> = versions.collect();
@@ -265,7 +265,7 @@ impl Texts {
         }
     }
 
-    /// What a list says about its order.
+    /// The name of an order of mods.
     pub fn mod_sort(&self, sort: ModSort) -> &'static str {
         match sort {
             ModSort::Updates => self.files.sort_updates,
@@ -365,7 +365,7 @@ impl Texts {
                 self.errors.error_server_down.into()
             }
             NetworkError::BadStatus { origin, status } => {
-                (self.errors.error_refused)(&crate::host_of(origin), *status)
+                (self.errors.error_refused)(&host_of(origin), *status)
             }
             error => (self.errors.error_other)(&error.to_string()),
         }
