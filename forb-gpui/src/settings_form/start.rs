@@ -54,16 +54,16 @@ impl SettingsForm {
     pub(super) fn variables(&self, cx: &App) -> impl IntoElement {
         let texts = texts(cx);
         let hint = match self.global {
-            Some(_) => texts.variables_of_instance,
-            None => texts.variables_hint,
+            Some(_) => texts.settings.variables_of_instance,
+            None => texts.settings.variables_hint,
         };
         let problem = self
             .bad_variable
             .as_ref()
-            .map(|line| (texts.bad_variable)(line));
+            .map(|line| (texts.settings.bad_variable)(line));
 
         with_text(
-            widgets::setting(texts.variables, Some(hint.into()), div(), cx),
+            widgets::setting(texts.settings.variables, Some(hint.into()), div(), cx),
             &self.variables,
             problem,
             cx,
@@ -79,16 +79,21 @@ impl SettingsForm {
             .child(input(&self.width))
             .child("×")
             .child(input(&self.height));
-        widgets::setting(texts.window_size, Some(texts.window_hint.into()), size, cx)
+        widgets::setting(
+            texts.settings.window_size,
+            Some(texts.settings.window_hint.into()),
+            size,
+            cx,
+        )
     }
 
     /// Where the game starts.
     pub(super) fn start_in(&self, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let kinds = [
-            (PlaceKind::Menu, texts.main_menu.into()),
-            (PlaceKind::World, texts.one_world.into()),
-            (PlaceKind::Server, texts.one_server.into()),
+            (PlaceKind::Menu, texts.settings.main_menu.into()),
+            (PlaceKind::World, texts.common.one_world.into()),
+            (PlaceKind::Server, texts.settings.one_server.into()),
         ];
         let choose = ui::on_choice(cx, |this: &mut Self, kind, _, cx| {
             this.place_kind = kind;
@@ -97,11 +102,11 @@ impl SettingsForm {
         });
         let hint = match self.place_kind {
             PlaceKind::Menu => None,
-            PlaceKind::World => Some(texts.world_folder_hint.into()),
-            PlaceKind::Server => Some(texts.server_address_hint.into()),
+            PlaceKind::World => Some(texts.settings.world_folder_hint.into()),
+            PlaceKind::Server => Some(texts.settings.server_address_hint.into()),
         };
         let choices = widgets::choices("start-in", kinds, self.place_kind, choose, cx);
-        let line = widgets::setting(texts.starts_in, hint, choices, cx);
+        let line = widgets::setting(texts.settings.starts_in, hint, choices, cx);
         if self.place_kind == PlaceKind::Menu {
             return line;
         }
@@ -116,9 +121,9 @@ impl SettingsForm {
     pub(super) fn commands(&self, cx: &App) -> Div {
         let texts = texts(cx);
         let lines = [
-            (texts.command_before, &self.before),
-            (texts.command_wrapper, &self.wrapper),
-            (texts.command_after, &self.after),
+            (texts.settings.command_before, &self.before),
+            (texts.settings.command_wrapper, &self.wrapper),
+            (texts.settings.command_after, &self.after),
         ]
         .map(|(name, input)| {
             let input = div()
@@ -139,9 +144,9 @@ impl SettingsForm {
                     .child(
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(texts.commands),
+                            .child(texts.settings.commands),
                     )
-                    .child(widgets::hint(texts.commands_hint, cx)),
+                    .child(widgets::hint(texts.settings.commands_hint, cx)),
             )
             .children(lines)
     }

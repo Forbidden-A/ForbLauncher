@@ -13,24 +13,24 @@ pub(crate) fn show(id: &InstanceId, window: &mut Window, cx: &mut App) {
     let texts = texts(cx);
     let store = Store::global(cx).read(cx);
     let name = store.instances.get(id).map(|it| it.name.clone());
-    let name = (texts.copy_of)(&name.unwrap_or_default());
+    let name = (texts.common.copy_of)(&name.unwrap_or_default());
     let name = ui::line(name, "", window, cx);
     let parts = cx.new(|_| CopyParts::default());
     let (shown_name, shown_parts, id) = (name.clone(), parts.clone(), id.clone());
     ui::show_dialog(
-        texts.duplicate,
-        texts.duplicate,
+        texts.common.duplicate,
+        texts.common.duplicate,
         move |_, cx| {
             type Part = (&'static str, fn(&mut CopyParts) -> &mut bool);
             let all: [Part; 8] = [
-                (texts.worlds, |it| &mut it.worlds),
-                (texts.mods, |it| &mut it.mods),
-                (texts.resource_packs, |it| &mut it.resource_packs),
-                (texts.shaders, |it| &mut it.shaders),
-                (texts.options, |it| &mut it.options),
-                (texts.servers, |it| &mut it.servers),
-                (texts.screenshots, |it| &mut it.screenshots),
-                (texts.playtime, |it| &mut it.playtime),
+                (texts.common.worlds, |it| &mut it.worlds),
+                (texts.common.mods, |it| &mut it.mods),
+                (texts.common.resource_packs, |it| &mut it.resource_packs),
+                (texts.common.shaders, |it| &mut it.shaders),
+                (texts.common.options, |it| &mut it.options),
+                (texts.common.servers, |it| &mut it.servers),
+                (texts.common.screenshots, |it| &mut it.screenshots),
+                (texts.common.playtime, |it| &mut it.playtime),
             ];
             let mut current = *shown_parts.read(cx);
             let boxes: Vec<_> = all
@@ -53,8 +53,8 @@ pub(crate) fn show(id: &InstanceId, window: &mut Window, cx: &mut App) {
                 .flex()
                 .flex_col()
                 .gap(px(10.))
-                .child(widgets::field(texts.name, Input::new(&shown_name)))
-                .child(widgets::subtitle(texts.copied_along).pt(px(6.)))
+                .child(widgets::field(texts.common.name, Input::new(&shown_name)))
+                .child(widgets::subtitle(texts.instance.copied_along).pt(px(6.)))
                 .children(boxes)
                 .into_any_element()
         },

@@ -241,13 +241,13 @@ impl ServerPage {
         let texts = texts(cx);
         let agree = Checkbox::new("eula")
             .checked(agreed)
-            .label(texts.eula_agree)
+            .label(texts.server.eula_agree)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.agree(*on, cx);
             }));
         let read = Button::new("read-eula")
             .link()
-            .label(texts.eula_read)
+            .label(texts.server.eula_read)
             .on_click(|_, _, cx| cx.open_url(EULA));
         Some(widgets::row(cx).gap(px(14.)).child(agree).child(read))
     }
@@ -258,9 +258,9 @@ impl ServerPage {
         let setup = self.setup.as_ref()?;
         let is_wrong = self.typed_port(cx).is_none();
         let port = widgets::checked_setting(
-            texts.server_port,
-            texts.server_port_hint,
-            is_wrong.then(|| texts.server_port_wrong.to_owned()),
+            texts.server.server_port,
+            texts.server.server_port_hint,
+            is_wrong.then(|| texts.server.server_port_wrong.to_owned()),
             div()
                 .w(px(110.))
                 .child(Input::new(&self.port).h(widgets::CONTROL_HEIGHT)),
@@ -276,7 +276,7 @@ impl ServerPage {
         });
         let is_own = setup.memory_mb.is_some();
         let kinds = widgets::automatic_or_own("server-memory", is_own, choose, cx);
-        let memory = widgets::setting(texts.memory, Some(texts.gigabytes(shown)), kinds, cx);
+        let memory = widgets::setting(texts.common.memory, Some(texts.gigabytes(shown)), kinds, cx);
         let slider = is_own.then(|| widgets::memory_slider(&self.memory, cx));
         let world = (!setup.has_world).then(|| self.world(setup, cx));
         let settings = div()
@@ -296,8 +296,10 @@ impl ServerPage {
             .worlds
             .iter()
             .find(|it| setup.world.as_ref() == Some(&it.folder));
-        let name = chosen.map_or(texts.new_world.into(), |it| SharedString::from(&it.name));
-        let worlds: Vec<_> = [(None, texts.new_world.into())]
+        let name = chosen.map_or(texts.server.new_world.into(), |it| {
+            SharedString::from(&it.name)
+        });
+        let worlds: Vec<_> = [(None, texts.server.new_world.into())]
             .into_iter()
             .chain(
                 setup
@@ -324,8 +326,8 @@ impl ServerPage {
                     menu.item(item.checked(*folder == current))
                 })
             });
-        let hint = has_worlds.then(|| texts.server_world_hint.to_owned());
-        widgets::setting(texts.one_world, hint, choose, cx)
+        let hint = has_worlds.then(|| texts.server.server_world_hint.to_owned());
+        widgets::setting(texts.common.one_world, hint, choose, cx)
     }
 
     /// The visible lines of the log.
@@ -367,7 +369,7 @@ impl ServerPage {
             });
             let can_start = self.agreed == Some(true) && start.is_some() && can_host(store, &id);
             let button = Button::new("start-server")
-                .label(texts.start_server)
+                .label(texts.server.start_server)
                 .when_some(start, |it, start| {
                     it.on_click(on_store(move |store, cx| {
                         store.run_server(&id, start.clone(), cx);
@@ -380,9 +382,9 @@ impl ServerPage {
             .running_server(&self.id)
             .is_some_and(|it| it.stopping);
         let name = if is_stopping {
-            texts.stopping
+            texts.common.stopping
         } else {
-            texts.stop
+            texts.common.stop
         };
         let stop = Button::new("stop-server")
             .label(name)
@@ -398,16 +400,18 @@ impl ServerPage {
         let end = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
             let id = id.clone();
             ui::confirm(
-                texts.end_server,
-                texts.end_server_hint,
-                texts.end_server,
+                texts.server.end_server,
+                texts.server.end_server_hint,
+                texts.server.end_server,
                 ui::Risk::Dangerous,
                 move |_, cx| Store::global(cx).read(cx).forb.end_server(&id),
                 window,
                 cx,
             );
         };
-        let button = Button::new("end-server").ghost().label(texts.end_server);
+        let button = Button::new("end-server")
+            .ghost()
+            .label(texts.server.end_server);
         (server.started && server.stopping).then(|| button.on_click(end))
     }
 
@@ -416,7 +420,7 @@ impl ServerPage {
         let id = self.id.clone();
         Button::new("server-files")
             .ghost()
-            .label(texts.open_folder)
+            .label(texts.common.open_folder)
             .on_click(on_store(move |store, cx| {
                 let id = id.clone();
                 store.run_command_then(
@@ -453,19 +457,19 @@ impl Render for ServerPage {
         let folder = self.folder_button(texts);
         let end = self.end_button(store, texts);
         let unsupported = (!can_host(store, &self.id)).then(|| {
-            let text = widgets::paragraph(texts.no_quilt_servers, cx);
+            let text = widgets::paragraph(texts.server.no_quilt_servers, cx);
             text.text_color(cx.theme().danger)
         });
         let is_running = store.runs_server(&self.id);
         let where_to = has_started.then(|| {
             let address = self.address.clone().unwrap_or_default();
             let (own, address) = (self.at("localhost", cx), self.at(&address, cx));
-            widgets::quiet((texts.server_where)(&own, &address), cx)
+            widgets::quiet((texts.server.server_where)(&own, &address), cx)
         });
-        let hint = (!is_running).then(|| widgets::quiet(texts.server_hint, cx));
+        let hint = (!is_running).then(|| widgets::quiet(texts.server.server_hint, cx));
         let friends = self.address.as_ref().filter(|_| !is_running).map(|it| {
             let port = self.typed_port(cx).unwrap_or(ServerStart::DEFAULT_PORT);
-            widgets::quiet((texts.server_friends)(&self.at(it, cx), port), cx)
+            widgets::quiet((texts.server.server_friends)(&self.at(it, cx), port), cx)
         });
         let log = (!self.lines.is_empty()).then(|| self.log(cx));
         let command = has_started.then(|| {
@@ -482,7 +486,7 @@ impl Render for ServerPage {
             .gap(px(12.))
             .child(tile)
             .child(widgets::two_lines(name.clone(), version, cx));
-        let header = widgets::header((texts.server_of)(&name), cx)
+        let header = widgets::header((texts.common.server_of)(&name), cx)
             .child(widgets::header_button(folder, cx))
             .children(end.map(|it| widgets::header_button(it, cx)))
             .child(button);

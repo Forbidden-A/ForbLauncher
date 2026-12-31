@@ -39,13 +39,13 @@ impl FilesPage {
     pub(super) fn undo_button(&self, content: &InstanceContent, cx: &App) -> Option<Button> {
         let texts = texts(cx);
         let id = self.id.clone();
-        let hint = (texts.undo_update)(content.last_update?);
+        let hint = (texts.files.undo_update)(content.last_update?);
         let button = Button::new("undo-update")
             .ghost()
             .xsmall()
             .text_color(cx.theme().muted_foreground)
             .icon(Icon::new(IconName::Undo2))
-            .label(texts.undo)
+            .label(texts.common.undo)
             .tooltip(hint.clone())
             .accessibility_label(hint)
             .on_click(on_store(move |store, cx| store.undo_update(&id, cx)));
@@ -69,8 +69,8 @@ impl FilesPage {
             let cancel = Button::new("cancel-updates")
                 .custom(widgets::quiet_accent(cx))
                 .xsmall()
-                .label(percent.map_or(texts.starting.into(), texts.updating))
-                .tooltip(texts.cancel)
+                .label(percent.map_or(texts.common.starting.into(), texts.files.updating))
+                .tooltip(texts.common.cancel)
                 .on_click(on_store(move |store, cx| store.cancel_updates(&id, cx)));
             return buttons.child(cancel);
         }
@@ -79,7 +79,7 @@ impl FilesPage {
 
         let updates = updatable(content, updates);
         if !updates.is_empty() {
-            let label = (texts.update_mods)(updates.len());
+            let label = (texts.files.update_mods)(updates.len());
             let install = Button::new("update-mods")
                 .custom(widgets::quiet_accent(cx))
                 .xsmall()
@@ -94,7 +94,7 @@ impl FilesPage {
         }
         if state.is_some_and(ModUpdates::searching) {
             let searching = Spinner::new().xsmall();
-            let note = widgets::note(texts.searching_updates, cx);
+            let note = widgets::note(texts.files.searching_updates, cx);
             // There isn't enough space for both.
             let note = content.last_update.is_none().then_some(note);
             return buttons.child(searching).children(note);
@@ -106,10 +106,10 @@ impl FilesPage {
             .xsmall()
             .text_color(cx.theme().muted_foreground)
             .map(|it| match found {
-                Some(_) => it.icon(IconName::Check).label(texts.up_to_date),
-                None => it.label(texts.search_updates),
+                Some(_) => it.icon(IconName::Check).label(texts.files.up_to_date),
+                None => it.label(texts.files.search_updates),
             })
-            .tooltip(texts.search_updates)
+            .tooltip(texts.files.search_updates)
             .on_click(on_store(move |store, cx| {
                 store.search_updates(&id, SearchedBy::Player, cx);
             }));
@@ -139,11 +139,11 @@ impl FilesPage {
                 &packs.into_iter().find(|pack| pack.path == it.path)?.name
             };
             let reason = match it.origin.as_ref().map(|it| it.platform) {
-                None => texts.came_from_nowhere.into(),
+                None => texts.files.came_from_nowhere.into(),
                 Some(Platform::CurseForge) if !store.forb.has_curseforge_key() => {
-                    texts.error_no_curseforge_key.into()
+                    texts.errors.error_no_curseforge_key.into()
                 }
-                Some(platform) => (texts.no_answer_from)(&platform.to_string()),
+                Some(platform) => (texts.files.no_answer_from)(&platform.to_string()),
             };
             Some((name.clone(), reason))
         });
@@ -159,7 +159,7 @@ impl FilesPage {
         if unchecked.is_empty() {
             return None;
         }
-        let title = (texts(cx).unknown_files)(unchecked.len());
+        let title = (texts(cx).files.unknown_files)(unchecked.len());
         let names = unchecked.iter().take(NAMES).map(|it| it.0.as_str());
         let mut names = names.collect::<Vec<_>>().join(", ");
         if unchecked.len() > NAMES {
@@ -170,7 +170,7 @@ impl FilesPage {
             .ghost()
             .xsmall()
             .text_color(cx.theme().muted_foreground)
-            .label((texts(cx).cannot_check)(unchecked.len()))
+            .label((texts(cx).files.cannot_check)(unchecked.len()))
             .tooltip(hint.clone())
             .accessibility_label(hint);
         let updates = self.store.read(cx).installing.updates.get(&self.id);
@@ -184,7 +184,7 @@ impl FilesPage {
                 let search = Button::new("search-again")
                     .custom(widgets::quiet_accent(cx))
                     .small()
-                    .label(texts(cx).search_updates)
+                    .label(texts(cx).files.search_updates)
                     .loading(is_searching)
                     .on_click(on_store(move |store, cx| {
                         store.search_updates(&id, SearchedBy::Player, cx);
@@ -231,15 +231,20 @@ impl FilesPage {
             .font_weight(FontWeight::SEMIBOLD);
         if state.is_some_and(ModUpdates::installing) {
             let percent = store.update_fraction(&id).map(|it| (it * 100.) as u32);
-            let label = percent.map_or(texts.starting.into(), texts.updating);
+            let label = percent.map_or(texts.common.starting.into(), texts.files.updating);
             let cancel = on_store(move |store, cx| store.cancel_updates(&id, cx));
-            return Some(button.label(label).tooltip(texts.cancel).on_click(cancel));
+            return Some(
+                button
+                    .label(label)
+                    .tooltip(texts.common.cancel)
+                    .on_click(cancel),
+            );
         }
         let updates = updatable(content, updates);
         if updates.is_empty() {
             return None;
         }
-        let name = (texts.updates)(updates.len());
+        let name = (texts.common.updates)(updates.len());
         let button = button
             .icon(Icon::new(IconName::ArrowUp))
             .accessibility_label(name.clone())
@@ -263,7 +268,7 @@ impl FilesPage {
             let is_same = version
                 .as_ref()
                 .is_some_and(|old| self.short_version(old, cx) == short);
-            (texts(cx).is_out)(if is_same { new } else { &short })
+            (texts(cx).files.is_out)(if is_same { new } else { &short })
         });
         let old = version.map(|it| self.short_version(&it, cx));
         let has_both = old.is_some() && new.is_some();
@@ -300,12 +305,12 @@ impl FilesPage {
     pub(super) fn beta_button(&self, index: usize, name: &str, beta: &Update, cx: &App) -> Popover {
         let updates = self.store.read(cx).installing.updates.get(&self.id);
         let version = self.short_version(&beta.version().name, cx);
-        let question = SharedString::from((texts(cx).beta_there)(name, &version));
+        let question = SharedString::from((texts(cx).files.beta_there)(name, &version));
         let trigger = Button::new(("beta", index))
             .ghost()
             .xsmall()
             .text_color(cx.theme().muted_foreground)
-            .label(texts(cx).beta_label)
+            .label(texts(cx).files.beta_label)
             .disabled(updates.is_some_and(ModUpdates::installing))
             .accessibility_label(question.clone());
         let (id, beta) = (self.id.clone(), beta.clone());
@@ -318,7 +323,7 @@ impl FilesPage {
                 let choose = Button::new("use-beta")
                     .custom(widgets::quiet_accent(cx))
                     .small()
-                    .label(texts.use_beta)
+                    .label(texts.files.use_beta)
                     .on_click(cx.listener(move |popover, _, window, cx| {
                         popover.dismiss(window, cx);
                         let store = Store::global(cx);
@@ -331,7 +336,7 @@ impl FilesPage {
                     .flex_col()
                     .gap(px(6.))
                     .child(question.font_weight(FontWeight::SEMIBOLD))
-                    .child(widgets::hint(texts.beta_hint, cx))
+                    .child(widgets::hint(texts.files.beta_hint, cx))
                     .child(widgets::row(cx).pt(px(4.)).child(choose))
             })
     }
@@ -342,7 +347,7 @@ impl FilesPage {
         let updates = store.installing.updates.get(&self.id);
         let found = store.found_updates(&self.id);
         let others = found.map_or(0, |it| it.with_needs(update).len() - 1);
-        let hint = (texts(cx).update_to)(&update.version().name, others);
+        let hint = (texts(cx).files.update_to)(&update.version().name, others);
         let (id, update) = (self.id.clone(), update.clone());
         Button::new(("update-mod", index))
             .custom(widgets::quiet_accent(cx))

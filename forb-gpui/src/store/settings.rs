@@ -206,7 +206,7 @@ impl Store {
                             forb.export_theme(&name, background, &destination).await
                         },
                         move |_, (), cx| {
-                            ui::say(texts::texts(cx).exported, cx);
+                            ui::say(texts::texts(cx).common.exported, cx);
                             cx.reveal_path(&written);
                         },
                     );

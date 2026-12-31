@@ -29,7 +29,7 @@ use crate::{
 /// Lets the player choose a mod loader for an instance that has none.
 pub(crate) fn add_loader_button(id: InstanceId, cx: &App) -> Div {
     let button = Button::new("add-loader")
-        .label(texts(cx).add_loader)
+        .label(texts(cx).files.add_loader)
         .on_click(move |_, window, cx| version_dialog::show(&id, window, cx));
     widgets::row(cx).pt(px(12.)).child(button)
 }
@@ -42,7 +42,7 @@ impl FilesPage {
             let instance = self.store.read(cx).instances.get(&self.id);
             let has_loader = instance.is_none_or(|it| it.loader.is_some());
             let id = self.id.clone();
-            return nothing(texts.no_mods, cx).child(if has_loader {
+            return nothing(texts.files.no_mods, cx).child(if has_loader {
                 browse_button(cx)
             } else {
                 add_loader_button(id, cx)
@@ -70,9 +70,11 @@ impl FilesPage {
             });
             rows.collect::<Vec<_>>()
         });
-        let none = (count == 0).then(|| nothing(texts.no_mods_like_this, cx));
+        let none = (count == 0).then(|| nothing(texts.files.no_mods_like_this, cx));
         filled()
-            .children(waits_for_start.then(|| widgets::note(texts.mods_next_start, cx).pb(px(6.))))
+            .children(
+                waits_for_start.then(|| widgets::note(texts.common.mods_next_start, cx).pb(px(6.))),
+            )
             .children(none)
             .child(uniform_list("mods", count, rows).flex_1().min_h_0())
     }
@@ -93,27 +95,27 @@ impl FilesPage {
             Button::new("selected-give")
                 .small()
                 .icon(Icon::new(IconName::CopyPlus))
-                .tooltip(texts.give_packs)
-                .accessibility_label(texts.give_packs)
+                .tooltip(texts.files.give_packs)
+                .accessibility_label(texts.files.give_packs)
                 .on_click(cx.listener(move |this, _, window, cx| {
                     give_packs::ask(&this.id, paths(this), window, cx);
                 }))
         });
-        line.child(widgets::note((texts.selected)(self.selected.len()), cx).flex_1())
+        line.child(widgets::note((texts.files.selected)(self.selected.len()), cx).flex_1())
             .children(group)
             .children(give)
-            .child(button("selected-on", texts.switch_on).on_click(
+            .child(button("selected-on", texts.files.switch_on).on_click(
                 cx.listener(move |this, _, _, cx| this.switch_files(paths(this), true, cx)),
             ))
-            .child(button("selected-off", texts.switch_off).on_click(
+            .child(button("selected-off", texts.common.switch_off).on_click(
                 cx.listener(move |this, _, _, cx| this.switch_files(paths(this), false, cx)),
             ))
             .child(
                 Button::new("selected-remove")
                     .small()
                     .icon(Icon::new(IconName::Trash).text_color(look(cx).coral))
-                    .tooltip(texts.move_to_trash)
-                    .accessibility_label(texts.move_to_trash)
+                    .tooltip(texts.common.move_to_trash)
+                    .accessibility_label(texts.common.move_to_trash)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.ask_to_remove(paths(this), window, cx);
                     })),
@@ -123,8 +125,8 @@ impl FilesPage {
                     .ghost()
                     .small()
                     .icon(gpui_kit::component::IconName::Close)
-                    .tooltip(texts.cancel)
-                    .accessibility_label(texts.cancel)
+                    .tooltip(texts.common.cancel)
+                    .accessibility_label(texts.common.cancel)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.selected.clear();
                         cx.notify();
@@ -265,18 +267,18 @@ impl FilesPage {
             .problems
             .iter()
             .map(|problem| match problem {
-                ModProblem::Unreadable => texts.mod_unreadable.to_owned(),
-                ModProblem::NoLoader => texts.mod_needs_loader.to_owned(),
-                ModProblem::Off { name, .. } => (texts.mod_off)(name),
-                ModProblem::OtherVersion(name) => (texts.mod_other_version)(name),
-                ModProblem::Breaks(name) => (texts.mod_breaks)(name),
+                ModProblem::Unreadable => texts.files.mod_unreadable.to_owned(),
+                ModProblem::NoLoader => texts.files.mod_needs_loader.to_owned(),
+                ModProblem::Off { name, .. } => (texts.files.mod_off)(name),
+                ModProblem::OtherVersion(name) => (texts.files.mod_other_version)(name),
+                ModProblem::Breaks(name) => (texts.files.mod_breaks)(name),
                 ModProblem::WrongLoader(loaders) => {
                     let names: Vec<_> = loaders.iter().map(ToString::to_string).collect();
-                    (texts.mod_wrong_loader)(&names.join(", "))
+                    (texts.files.mod_wrong_loader)(&names.join(", "))
                 }
-                ModProblem::WrongMinecraft => texts.mod_wrong_minecraft.to_owned(),
-                ModProblem::Missing(id) => (texts.mod_missing)(id),
-                ModProblem::Twice => texts.mod_twice.to_owned(),
+                ModProblem::WrongMinecraft => texts.files.mod_wrong_minecraft.to_owned(),
+                ModProblem::Missing(id) => (texts.files.mod_missing)(id),
+                ModProblem::Twice => texts.files.mod_twice.to_owned(),
             })
             .collect::<Vec<_>>();
         let first = problems.first().cloned().unwrap_or_default();
@@ -338,7 +340,7 @@ impl FilesPage {
                 let texts = texts(cx);
                 let path = found.path();
                 let (view_of_about, about) = (view.clone(), found.clone());
-                let mut menu = menu.item(ui::item(texts.why_here, move |window, cx| {
+                let mut menu = menu.item(ui::item(texts.files.why_here, move |window, cx| {
                     let content = view_of_about.read_with(cx, |this, _| this.content.clone());
                     if let Ok(Some(content)) = content {
                         mod_about::show(&about, &content, window, cx);
@@ -349,14 +351,16 @@ impl FilesPage {
                     let id = id.clone();
                     let kind = ProjectKind::Mod;
                     menu = menu
-                        .item(ui::item(texts.other_version, move |window, cx| {
+                        .item(ui::item(texts.common.other_version, move |window, cx| {
                             versions::show_for_file(&id, &origin, kind, window, cx);
                         }))
-                        .item(ui::item(texts.website, move |_, cx| cx.open_url(&page)));
+                        .item(ui::item(texts.common.website, move |_, cx| {
+                            cx.open_url(&page)
+                        }));
                 }
                 let (locked, lock_id, lock_path) = (found.locked, id.clone(), path.clone());
                 menu = menu.item(
-                    ui::store_item(texts.lock_mod, move |store, cx| {
+                    ui::store_item(texts.files.lock_mod, move |store, cx| {
                         let (id, path) = (lock_id.clone(), lock_path.clone());
                         store.run_file_command(cx, move |forb| async move {
                             forb.lock_file(&id, &path, !locked).await
@@ -366,27 +370,30 @@ impl FilesPage {
                 );
                 let (grouped, group_path) = (view.clone(), path.clone());
                 let (groups, own) = (groups.clone(), found.group.clone());
-                menu = menu.submenu(texts.group, window, cx, move |menu, _, cx| {
+                menu = menu.submenu(texts.files.group, window, cx, move |menu, _, cx| {
                     let paths = vec![group_path.clone()];
                     group_items(menu, &grouped, paths, &groups, own.as_deref(), cx)
                 });
                 if let Some(mod_id) = found.id.clone() {
                     let id = id.clone();
-                    menu = menu.item(ui::store_item(texts.mod_settings, move |store, cx| {
-                        let (id, mod_id) = (id.clone(), mod_id.clone());
-                        store.run_command_then(
-                            cx,
-                            move |forb| async move {
-                                let files = forb.mod_settings_files(&id, &mod_id).await?;
-                                files.into_iter().next().ok_or(ForbError::NoSettingsFile)
-                            },
-                            |_, file, cx| ui::open_text(file, cx),
-                        );
-                    }));
+                    menu = menu.item(ui::store_item(
+                        texts.files.mod_settings,
+                        move |store, cx| {
+                            let (id, mod_id) = (id.clone(), mod_id.clone());
+                            store.run_command_then(
+                                cx,
+                                move |forb| async move {
+                                    let files = forb.mod_settings_files(&id, &mod_id).await?;
+                                    files.into_iter().next().ok_or(ForbError::NoSettingsFile)
+                                },
+                                |_, file, cx| ui::open_text(file, cx),
+                            );
+                        },
+                    ));
                 }
                 let view = view.clone();
                 menu.separator().item(
-                    ui::item(texts.move_to_trash, move |window, cx| {
+                    ui::item(texts.common.move_to_trash, move |window, cx| {
                         let _ = view.update(cx, |this, cx| {
                             this.ask_to_remove(vec![path.clone()], window, cx);
                         });

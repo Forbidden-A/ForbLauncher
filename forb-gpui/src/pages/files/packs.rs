@@ -23,9 +23,9 @@ impl FilesPage {
     pub(super) fn packs(&self, content: &InstanceContent, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let (packs, empty) = if self.kind == FileKind::Shader {
-            (&content.shaders, texts.no_shaders)
+            (&content.shaders, texts.files.no_shaders)
         } else {
-            (&content.resource_packs, texts.no_resource_packs)
+            (&content.resource_packs, texts.files.no_resource_packs)
         };
         let updates = self.updates(cx);
         if packs.is_empty() {
@@ -41,7 +41,7 @@ impl FilesPage {
             .map(|(index, pack)| self.pack_row(index, pack, updates.get(&pack.path), cx))
             .collect();
         if rows.is_empty() {
-            return nothing(texts.nothing_found, cx);
+            return nothing(texts.common.nothing_found, cx);
         }
         filled().child(
             div()
@@ -82,8 +82,8 @@ impl FilesPage {
             .ghost()
             .xsmall()
             .icon(Icon::new(IconName::Trash))
-            .tooltip(texts.move_to_trash)
-            .accessibility_label(texts.move_to_trash)
+            .tooltip(texts.common.move_to_trash)
+            .accessibility_label(texts.common.move_to_trash)
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
                 this.ask_to_remove(vec![removed_path.clone()], window, cx);
@@ -93,8 +93,8 @@ impl FilesPage {
             .ghost()
             .xsmall()
             .icon(Icon::new(IconName::CopyPlus))
-            .tooltip(texts.give_packs)
-            .accessibility_label(texts.give_packs)
+            .tooltip(texts.files.give_packs)
+            .accessibility_label(texts.files.give_packs)
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
                 give_packs::ask(&this.id, vec![given_path.clone()], window, cx);

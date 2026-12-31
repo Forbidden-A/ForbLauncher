@@ -38,9 +38,9 @@ pub(crate) fn all_updates(store: &Store, cx: &App) -> impl IntoElement {
     let outdated = modded.iter().filter(count).count();
     let empty = modded
         .is_empty()
-        .then(|| widgets::quiet(texts.no_modded, cx));
+        .then(|| widgets::quiet(texts.files.no_modded, cx));
     let search = Button::new("search-everywhere")
-        .label(texts.search_updates)
+        .label(texts.files.search_updates)
         .loading(is_searching)
         .on_click(on_store(|store, cx| {
             let modded: Vec<_> = store
@@ -56,7 +56,7 @@ pub(crate) fn all_updates(store: &Store, cx: &App) -> impl IntoElement {
         }));
     let update = (outdated > 1).then(|| {
         let button = Button::new("update-everywhere")
-            .label(texts.update_everywhere)
+            .label(texts.files.update_everywhere)
             .on_click(on_store(|store, cx| {
                 let instances = store.instances.instances.iter();
                 let found: Vec<_> = instances
@@ -77,7 +77,7 @@ pub(crate) fn all_updates(store: &Store, cx: &App) -> impl IntoElement {
         .enumerate()
         .map(|(index, instance)| row(index, instance, store, cx));
 
-    let header = widgets::header(texts.all_updates, cx)
+    let header = widgets::header(texts.common.all_updates, cx)
         .child(widgets::header_button(search, cx))
         .children(update);
     let body = div().children(empty).children(rows);
@@ -98,19 +98,19 @@ fn row(index: usize, instance: &Instance, store: &Store, cx: &App) -> impl IntoE
     let is_installing = updates.is_some_and(ModUpdates::installing);
     let state = match count {
         _ if is_installing => match store.update_fraction(&instance.id) {
-            Some(fraction) => (texts.installing)((fraction * 100.) as u32),
-            None => texts.starting.into(),
+            Some(fraction) => (texts.common.installing)((fraction * 100.) as u32),
+            None => texts.common.starting.into(),
         },
-        _ if updates.is_some_and(ModUpdates::searching) => texts.searching.into(),
-        None => texts.not_searched.into(),
-        Some(0) => texts.up_to_date.into(),
-        Some(count) => (texts.update_mods)(count),
+        _ if updates.is_some_and(ModUpdates::searching) => texts.common.searching.into(),
+        None => texts.files.not_searched.into(),
+        Some(0) => texts.files.up_to_date.into(),
+        Some(count) => (texts.files.update_mods)(count),
     };
     let id = instance.id.clone();
     let choose = count.filter(|it| *it > 0 && !is_installing).map(|_| {
         Button::new(("choose-updates", index))
             .small()
-            .label(texts.look_at)
+            .label(texts.files.look_at)
             .on_click(move |_, window, cx| {
                 let store = Store::global(cx).read(cx);
                 let found = store.found_updates(&id).map(|it| it.updates.clone());

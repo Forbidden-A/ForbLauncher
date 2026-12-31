@@ -28,21 +28,25 @@ impl PlacesPage {
     pub(super) fn world(&self, index: usize, world: &World, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let mode = match world.mode {
-            _ if world.hardcore => Some(texts.hardcore),
-            Some(GameMode::Survival) => Some(texts.survival),
-            Some(GameMode::Creative) => Some(texts.creative),
-            Some(GameMode::Adventure) => Some(texts.adventure),
-            Some(GameMode::Spectator) => Some(texts.spectator),
+            _ if world.hardcore => Some(texts.places.hardcore),
+            Some(GameMode::Survival) => Some(texts.places.survival),
+            Some(GameMode::Creative) => Some(texts.places.creative),
+            Some(GameMode::Adventure) => Some(texts.places.adventure),
+            Some(GameMode::Spectator) => Some(texts.places.spectator),
             None => None,
         };
         let day = Day::of(world.last_played);
         let about = match mode {
-            Some(mode) => (texts.world_facts)(mode, day),
-            None if world.is_broken => format!("{} · {}", texts.world_broken, (texts.day)(day)),
-            None => (texts.day)(day),
+            Some(mode) => (texts.places.world_facts)(mode, day),
+            None if world.is_broken => format!(
+                "{} · {}",
+                texts.common.world_broken,
+                (texts.common.day)(day)
+            ),
+            None => (texts.common.day)(day),
         };
         let packs = world.data_packs.len();
-        let packs = (packs > 0).then(|| format!("{}: {packs}", texts.data_packs));
+        let packs = (packs > 0).then(|| format!("{}: {packs}", texts.common.data_packs));
         let version = world.version_id.clone();
         let is_newer = self.is_from_newer_version(world, cx);
         let newer = is_newer.then(|| {
@@ -51,7 +55,7 @@ impl PlacesPage {
                 .id(("newer-world", index))
                 .flex_none()
                 .child(icon)
-                .tooltip(move |window, cx| Tooltip::new(texts.newer_world).build(window, cx))
+                .tooltip(move |window, cx| Tooltip::new(texts.places.newer_world).build(window, cx))
         });
         let more = [version, packs].into_iter().flatten();
         // Small panels have no space for more.
@@ -63,9 +67,9 @@ impl PlacesPage {
             ("play-world", index),
             icons::play(),
             if self.starts_in_worlds {
-                texts.play_world
+                texts.places.play_world
             } else {
-                texts.no_old_worlds
+                texts.places.no_old_worlds
             },
             px(30.),
         )
@@ -128,33 +132,33 @@ impl PlacesPage {
             move |mut menu, window, cx| {
                 let texts = texts(cx);
                 if let Some(path) = path.clone() {
-                    menu = menu.item(ui::item(texts.show_folder, move |_, cx| {
+                    menu = menu.item(ui::item(texts.places.show_folder, move |_, cx| {
                         cx.open_with_system(&path);
                     }));
                 }
                 if let Some(seed) = world.seed {
-                    menu = menu.item(ui::item(texts.copy_seed, move |_, cx| {
+                    menu = menu.item(ui::item(texts.places.copy_seed, move |_, cx| {
                         ui::copy_text(seed.to_string(), cx);
                     }));
                 }
                 let saved = files.clone();
-                let back_up = ui::item(texts.back_up, move |_, cx| {
+                let back_up = ui::item(texts.places.back_up, move |_, cx| {
                     let it = saved.clone();
                     let work =
                         |forb: Forb| async move { forb.back_up_world(&it.id, &it.folder).await };
-                    ui::run_command_and_say(texts.world_backed_up, work, cx);
+                    ui::run_command_and_say(texts.places.world_backed_up, work, cx);
                 });
                 menu = menu.separator().item(back_up);
                 if !world.backups.is_empty() {
                     let (files, backups) = (files.clone(), world.backups.clone());
-                    menu = menu.submenu(texts.restore, window, cx, move |menu, _, cx| {
+                    menu = menu.submenu(texts.places.restore, window, cx, move |menu, _, cx| {
                         let newest = backups.iter().take(SHOWN_BACKUPS);
                         newest.fold(menu, |menu, it| menu.item(files.restore_item(it, cx)))
                     });
                 }
                 if !world.data_packs.is_empty() {
                     let (files, packs) = (files.clone(), world.data_packs.clone());
-                    menu = menu.submenu(texts.data_packs, window, cx, move |menu, _, _| {
+                    menu = menu.submenu(texts.common.data_packs, window, cx, move |menu, _, _| {
                         packs.iter().fold(menu, |menu, pack| {
                             let (path, on) = (pack.path.clone(), pack.on);
                             let switch = files.item(pack.name.clone(), move |forb, it| {
@@ -165,8 +169,8 @@ impl PlacesPage {
                         })
                     });
                 }
-                let name = (texts.copy_of)(&world.name);
-                let copy = files.item(texts.duplicate, move |forb, it| {
+                let name = (texts.common.copy_of)(&world.name);
+                let copy = files.item(texts.common.duplicate, move |forb, it| {
                     let name = name.clone();
                     async move { forb.copy_world(&it.id, &it.folder, &name).await }
                 });
@@ -176,7 +180,7 @@ impl PlacesPage {
                     .item(files.rename_item(&world.name, texts))
                     .item(copy);
                 if world.icon.is_some() {
-                    let reset = files.item(texts.reset_icon, |forb, it| async move {
+                    let reset = files.item(texts.places.reset_icon, |forb, it| async move {
                         forb.reset_world_icon(&it.id, &it.folder).await
                     });
                     menu = menu.item(reset);
@@ -222,21 +226,21 @@ impl WorldFiles {
     fn restore_item(&self, backup: &WorldBackup, cx: &App) -> PopupMenuItem {
         let texts = texts(cx);
         let (files, backup) = (self.clone(), backup.clone());
-        let ago = (texts.ago)(widgets::since(backup.made_at));
+        let ago = (texts.common.ago)(widgets::since(backup.made_at));
         let label = format!("{ago} · {}", texts.disk_size(backup.size));
         ui::item(label, move |window, cx| {
             let (files, backup) = (files.clone(), backup.clone());
             ui::confirm(
-                texts.restore_question,
-                texts.restore_details,
-                texts.restore,
+                texts.places.restore_question,
+                texts.places.restore_details,
+                texts.places.restore,
                 ui::Risk::Dangerous,
                 move |_, cx| {
                     let (it, backup) = (files.clone(), backup.clone());
                     let work = |forb: Forb| async move {
                         forb.restore_world(&it.id, &it.folder, &backup).await
                     };
-                    ui::run_command_and_say(texts.world_restored, work, cx);
+                    ui::run_command_and_say(texts.places.world_restored, work, cx);
                 },
                 window,
                 cx,
@@ -247,7 +251,7 @@ impl WorldFiles {
     /// The menu item that adds data packs from files.
     fn add_pack_item(&self, texts: &'static Texts) -> PopupMenuItem {
         let files = self.clone();
-        ui::item(texts.add_data_pack, move |_, cx| {
+        ui::item(texts.places.add_data_pack, move |_, cx| {
             let files = files.clone();
             Store::global(cx).update(cx, |_, cx| {
                 ui::choose(Wanted::Anything, cx, move |store, paths, cx| {
@@ -263,7 +267,7 @@ impl WorldFiles {
                     };
                     store.run_command_then(cx, work, |store, (), cx| {
                         store.files_changed(cx);
-                        ui::say(texts.data_pack_added, cx);
+                        ui::say(texts.places.data_pack_added, cx);
                     });
                 });
             });
@@ -273,13 +277,13 @@ impl WorldFiles {
     /// The menu item that renames the world.
     fn rename_item(&self, name: &str, texts: &'static Texts) -> PopupMenuItem {
         let (files, name) = (self.clone(), name.to_owned());
-        ui::item(texts.rename, move |window, cx| {
+        ui::item(texts.common.rename, move |window, cx| {
             let files = files.clone();
             ui::ask_text(
-                texts.rename,
+                texts.common.rename,
                 None,
                 &name,
-                texts.rename,
+                texts.common.rename,
                 move |name, _, cx| {
                     files.change(cx, |forb, it| async move {
                         forb.rename_world(&it.id, &it.folder, &name).await
@@ -294,12 +298,12 @@ impl WorldFiles {
     /// The menu item that moves the world to the Trash.
     fn delete_item(&self, name: &str, texts: &'static Texts) -> PopupMenuItem {
         let (files, name) = (self.clone(), name.to_owned());
-        ui::item(texts.move_to_trash, move |window, cx| {
+        ui::item(texts.common.move_to_trash, move |window, cx| {
             let files = files.clone();
             ui::confirm(
-                (texts.delete_question)(&name),
-                texts.delete_world_details,
-                texts.move_to_trash,
+                (texts.common.delete_question)(&name),
+                texts.places.delete_world_details,
+                texts.common.move_to_trash,
                 ui::Risk::Dangerous,
                 move |_, cx| {
                     files.change(cx, |forb, it| async move {

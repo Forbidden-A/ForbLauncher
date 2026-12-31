@@ -119,7 +119,7 @@ pub(crate) fn show(id: &InstanceId, window: &mut Window, cx: &mut App) {
         dialog.list(window, cx);
         dialog
     });
-    ui::show_view(texts(cx).change_version, px(460.), view, window, cx);
+    ui::show_view(texts(cx).common.change_version, px(460.), view, window, cx);
 }
 
 impl VersionDialog {
@@ -158,7 +158,7 @@ impl VersionDialog {
         let texts = texts(cx);
         let (_, version) = self.looked_at.as_ref()?;
         let found = match &self.readiness {
-            None => return Some(widgets::note(texts.looking_at_mods, cx)),
+            None => return Some(widgets::note(texts.versions.looking_at_mods, cx)),
             // Changing the version works without it.
             Some(Err(_)) => return None,
             Some(Ok(found)) => found,
@@ -178,7 +178,7 @@ impl VersionDialog {
         };
         let line = |it: String| widgets::paragraph(it, cx).text_size(text_size(12.));
         let quiet = cx.theme().muted_foreground;
-        let ready = (texts.mods_ready)(found.ready, all, version);
+        let ready = (texts.versions.mods_ready)(found.ready, all, version);
         let has = |it: &[String]| !it.is_empty();
         Some(
             div()
@@ -194,14 +194,17 @@ impl VersionDialog {
                         .font_weight(FontWeight::SEMIBOLD),
                 )
                 .children(
-                    has(&found.waiting).then(|| line((texts.mods_waiting)(&names(&found.waiting)))),
+                    has(&found.waiting)
+                        .then(|| line((texts.versions.mods_waiting)(&names(&found.waiting)))),
                 )
                 .children(has(&found.only_test).then(|| {
-                    line((texts.mods_only_test)(&names(&found.only_test))).text_color(quiet)
+                    line((texts.versions.mods_only_test)(&names(&found.only_test)))
+                        .text_color(quiet)
                 }))
                 .children(
-                    (found.unknown > 0)
-                        .then(|| line((texts.mods_unknown)(found.unknown)).text_color(quiet)),
+                    (found.unknown > 0).then(|| {
+                        line((texts.versions.mods_unknown)(found.unknown)).text_color(quiet)
+                    }),
                 ),
         )
     }
@@ -309,12 +312,12 @@ impl VersionDialog {
         });
         let versions = self.loader.map(|kind| {
             if self.lacks_loader(cx) {
-                let text = (texts.loader_unavailable)(&kind.to_string(), &self.version);
+                let text = (texts.common.loader_unavailable)(&kind.to_string(), &self.version);
                 return widgets::note(text, cx).into_any_element();
             }
             Select::new(&self.loader_versions)
-                .placeholder(texts.version)
-                .search_placeholder(texts.search)
+                .placeholder(texts.common.version)
+                .search_placeholder(texts.common.search)
                 .into_any_element()
         });
         let kinds = widgets::loaders("dialog-loader", self.loader, choose, cx);
@@ -322,7 +325,7 @@ impl VersionDialog {
             .flex()
             .flex_col()
             .gap(px(16.))
-            .child(widgets::field(texts.mod_loader, kinds))
+            .child(widgets::field(texts.common.mod_loader, kinds))
             .children(versions)
     }
 
@@ -330,9 +333,15 @@ impl VersionDialog {
     fn follows(&self, cx: &App) -> Div {
         let texts = texts(cx);
         let ways = [
-            (None, texts.follows_nothing.into()),
-            (Some(Follows::Releases), texts.follows_releases.into()),
-            (Some(Follows::Snapshots), texts.follows_snapshots.into()),
+            (None, texts.versions.follows_nothing.into()),
+            (
+                Some(Follows::Releases),
+                texts.versions.follows_releases.into(),
+            ),
+            (
+                Some(Follows::Snapshots),
+                texts.versions.follows_snapshots.into(),
+            ),
         ];
         let instance = Store::global(cx).read(cx).instances.get(&self.id);
         let chosen = instance.and_then(|it| it.follows);
@@ -344,7 +353,7 @@ impl VersionDialog {
             });
         };
         let ways = widgets::choices("follows", ways, chosen, follow, cx);
-        widgets::field(texts.follows, ways)
+        widgets::field(texts.versions.follows, ways)
     }
 }
 
@@ -363,12 +372,12 @@ impl Render for VersionDialog {
             .gap(px(8.))
             .child(
                 Select::new(&self.versions)
-                    .placeholder(texts.version)
-                    .search_placeholder(texts.search),
+                    .placeholder(texts.common.version)
+                    .search_placeholder(texts.common.search),
             )
             .child(included);
         let back_up = Checkbox::new("back-up-first")
-            .label(texts.back_up_first)
+            .label(texts.versions.back_up_first)
             .checked(self.backs_up)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.backs_up = *on;
@@ -376,7 +385,7 @@ impl Render for VersionDialog {
             }));
         let change = Button::new("change-version")
             .primary()
-            .label(texts.change_version)
+            .label(texts.common.change_version)
             .disabled(self.lacks_loader(cx))
             .on_click(cx.listener(|this, _, window, cx| this.change(window, cx)));
 
@@ -385,12 +394,12 @@ impl Render for VersionDialog {
             .flex()
             .flex_col()
             .gap(px(16.))
-            .child(widgets::field(texts.version, versions))
+            .child(widgets::field(texts.common.version, versions))
             .child(self.loaders(cx))
             .children(self.readiness(cx))
             .child(self.follows(cx))
             .child(back_up)
-            .child(widgets::hint(texts.change_version_hint, cx))
+            .child(widgets::hint(texts.versions.change_version_hint, cx))
             .child(widgets::row(cx).justify_end().child(change))
     }
 }

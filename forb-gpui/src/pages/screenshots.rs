@@ -109,7 +109,7 @@ impl ScreenshotsPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let search = ui::line("", texts(cx).search, window, cx);
+        let search = ui::line("", texts(cx).common.search, window, cx);
         let size = store.read(cx).settings.appearance.screenshot_size();
         let sizes = Appearance::SCREENSHOT_SIZES;
         let size = cx.new(|_| {
@@ -422,7 +422,7 @@ impl ScreenshotsPage {
         let is_chosen = self.chosen.contains(&path);
         let choose = Checkbox::new(("choose-screenshot", index))
             .checked(is_chosen)
-            .accessibility_label((texts.choose_this)(&name_of(&path)))
+            .accessibility_label((texts.screenshots.choose_this)(&name_of(&path)))
             .on_change({
                 let path = path.clone();
                 cx.listener(move |this, on: &bool, _, cx| {
@@ -431,7 +431,7 @@ impl ScreenshotsPage {
                 })
             });
         let menu = screenshot_menu(("screenshot-menu", index), id, &path, cx);
-        let ago = (texts.ago)(widgets::since(screenshot.taken_at));
+        let ago = (texts.common.ago)(widgets::since(screenshot.taken_at));
         // The title says it already, and a panel only has one.
         let is_grouped = self.store.read(cx).settings.appearance.groups_screenshots();
         let instance = (self.only.is_none() && !is_grouped).then_some(instance);
@@ -479,7 +479,7 @@ impl ScreenshotsPage {
                 .justify_center()
                 .gap(px(6.))
                 .child(Icon::new(gpui_kit::assets::IconName::ImageOff).with_size(px(22.)))
-                .child(widgets::note(texts(cx).world_broken, cx))
+                .child(widgets::note(texts(cx).common.world_broken, cx))
         });
         let is_chosen = self.chosen.contains(&path);
         div()
@@ -550,7 +550,7 @@ impl ScreenshotsPage {
             .font_weight(FontWeight::SEMIBOLD)
             .icon(Icon::new(assets::IconName::ArrowUpDown).with_size(px(16.)))
             .label(texts.screenshot_sort(sort))
-            .tooltip(texts.sort_by)
+            .tooltip(texts.common.sort_by)
             .dropdown_menu(move |menu, _, _| {
                 let menu = ScreenshotSort::ALL.into_iter().fold(menu, |menu, choice| {
                     let item = ui::store_item(texts.screenshot_sort(choice), move |store, cx| {
@@ -563,19 +563,22 @@ impl ScreenshotsPage {
                 if !can_group {
                     return menu;
                 }
-                let group = ui::store_item(texts.group_by_instance, move |store, cx| {
-                    store.change_settings(cx, |it| {
-                        it.appearance.screenshot_groups = Some(!is_grouped);
+                let group =
+                    ui::store_item(texts.screenshots.group_by_instance, move |store, cx| {
+                        store.change_settings(cx, |it| {
+                            it.appearance.screenshot_groups = Some(!is_grouped);
+                        });
                     });
-                });
                 menu.separator().item(group.checked(is_grouped))
             });
         let size = div()
             .id("screenshot-size")
             .flex_none()
             .w(px(110.))
-            .tooltip(move |window, cx| Tooltip::new(texts.picture_size).build(window, cx))
-            .child(Slider::new(&self.size).accessibility_label(texts.picture_size));
+            .tooltip(move |window, cx| {
+                Tooltip::new(texts.screenshots.picture_size).build(window, cx)
+            })
+            .child(Slider::new(&self.size).accessibility_label(texts.screenshots.picture_size));
         Some(
             widgets::row(cx)
                 .flex_none()
@@ -595,14 +598,14 @@ impl ScreenshotsPage {
         let clear = Button::new("choose-none")
             .ghost()
             .small()
-            .label(texts.cancel)
+            .label(texts.common.cancel)
             .on_click(cx.listener(|this, _, _, cx| {
                 this.chosen.clear();
                 cx.notify();
             }));
         let delete = Button::new("delete-screenshots")
             .small()
-            .label(texts.move_to_trash)
+            .label(texts.common.move_to_trash)
             .on_click(cx.listener(|this, _, window, cx| {
                 let names: Vec<_> = this.chosen.iter().map(|it| name_of(it)).collect();
                 let view = cx.weak_entity();
@@ -621,7 +624,10 @@ impl ScreenshotsPage {
         Some(
             widgets::row(cx)
                 .gap(px(8.))
-                .child(widgets::note((texts.chosen)(self.chosen.len()), cx))
+                .child(widgets::note(
+                    (texts.screenshots.chosen)(self.chosen.len()),
+                    cx,
+                ))
                 .child(clear)
                 .child(delete),
         )
@@ -656,19 +662,20 @@ fn screenshot_menu(
         let own = || path.clone();
         let (copied, renamed, uploaded, shown, deleted) = (own(), own(), own(), own(), own());
         let (of, used) = (of.clone(), own());
-        menu.item(ui::item(texts.show_in_window, move |_, cx| {
+        menu.item(ui::item(texts.screenshots.show_in_window, move |_, cx| {
             show_in_window(&of, &used, cx);
         }))
-        .item(ui::item(texts.copy_picture, move |_, cx| {
-            match fs::read(&copied) {
+        .item(ui::item(
+            texts.screenshots.copy_picture,
+            move |_, cx| match fs::read(&copied) {
                 Ok(bytes) => {
                     let picture = Image::from_bytes(ImageFormat::Png, bytes);
                     ui::copy(ClipboardItem::new_image(&picture), cx);
                 }
                 Err(error) => ui::show_problem(error.into(), cx),
-            }
-        }))
-        .item(ui::item(texts.rename, move |window, cx| {
+            },
+        ))
+        .item(ui::item(texts.common.rename, move |window, cx| {
             let path = renamed.clone();
             let name = path
                 .file_stem()
@@ -676,10 +683,10 @@ fn screenshot_menu(
                 .to_string_lossy()
                 .into_owned();
             ui::ask_text(
-                texts.rename,
+                texts.common.rename,
                 None,
                 &name,
-                texts.save,
+                texts.common.save,
                 move |name, _, cx| {
                     let path = path.clone();
                     Store::global(cx).update(cx, |store, cx| {
@@ -692,31 +699,34 @@ fn screenshot_menu(
                 cx,
             );
         }))
-        .item(ui::item(texts.upload_picture, move |window, cx| {
-            let path = uploaded.clone();
-            ui::confirm(
-                texts.upload_picture,
-                texts.upload_picture_details,
-                texts.upload,
-                ui::Risk::Harmless,
-                move |_, cx| {
-                    let path = path.clone();
-                    Store::global(cx).update(cx, |store, cx| {
-                        store.upload(cx, move |forb| async move {
-                            forb.upload_screenshot(&path).await
+        .item(ui::item(
+            texts.screenshots.upload_picture,
+            move |window, cx| {
+                let path = uploaded.clone();
+                ui::confirm(
+                    texts.screenshots.upload_picture,
+                    texts.screenshots.upload_picture_details,
+                    texts.common.upload,
+                    ui::Risk::Harmless,
+                    move |_, cx| {
+                        let path = path.clone();
+                        Store::global(cx).update(cx, |store, cx| {
+                            store.upload(cx, move |forb| async move {
+                                forb.upload_screenshot(&path).await
+                            });
                         });
-                    });
-                },
-                window,
-                cx,
-            );
-        }))
-        .item(ui::item(texts.show_file, move |_, cx| {
+                    },
+                    window,
+                    cx,
+                );
+            },
+        ))
+        .item(ui::item(texts.common.show_file, move |_, cx| {
             cx.reveal_path(&shown);
         }))
         .separator()
         .item(
-            ui::item(texts.move_to_trash, move |window, cx| {
+            ui::item(texts.common.move_to_trash, move |window, cx| {
                 let name = name_of(&deleted);
                 let deleted = deleted.clone();
                 let work = move |_: &mut Window, cx: &mut App| {
@@ -746,8 +756,8 @@ impl Render for ScreenshotsPage {
         }
         let sizes = self.arrange(window, cx);
         let empty = match self.count() {
-            Some(0) => Some(texts.no_screenshots),
-            Some(_) if self.lines.is_empty() => Some(texts.no_matches),
+            Some(0) => Some(texts.screenshots.no_screenshots),
+            Some(_) if self.lines.is_empty() => Some(texts.common.no_matches),
             _ => None,
         };
         let empty = empty.map(|it| widgets::quiet(it, cx).pt(px(4.)));
@@ -782,7 +792,7 @@ impl Render for ScreenshotsPage {
         if self.only.is_some() {
             return list;
         }
-        let header = widgets::header(texts.screenshots, cx).children(self.tools(cx));
+        let header = widgets::header(texts.common.screenshots, cx).children(self.tools(cx));
         widgets::fixed_page(header).child(
             widgets::card(cx)
                 .flex_1()

@@ -55,21 +55,21 @@ impl SettingsPage {
             .as_ref()
             .map(|it| self.store.read(cx).forb.theme_path(it));
         let edit = path.and_then(Result::ok).map(|path| {
-            button("edit-theme", texts.edit)
+            button("edit-theme", texts.common.edit)
                 .on_click(move |_, _, cx| ui::open_text(path.clone(), cx))
         });
         let export = own.map(|name| {
-            button("export-theme", texts.export).on_click(on_store(move |store, cx| {
+            button("export-theme", texts.common.export).on_click(on_store(move |store, cx| {
                 store.export_theme(name.clone(), cx);
             }))
         });
-        let import = button("import-theme", texts.import).on_click(on_store(|_, cx| {
+        let import = button("import-theme", texts.common.import).on_click(on_store(|_, cx| {
             ui::choose_one(Wanted::File, cx, Store::import_theme);
         }));
         widgets::row(cx)
             .h(px(28.))
             .gap(px(8.))
-            .child(widgets::subtitle(texts.theme))
+            .child(widgets::subtitle(texts.settings.theme))
             .children(edit)
             .children(export)
             .child(import)
@@ -131,7 +131,7 @@ impl SettingsPage {
             .child(tiles(others, cx).child(new_theme))
             .children(system)
             .children(groups);
-        self.sections.mark(texts.theme, content)
+        self.sections.mark(texts.settings.theme, content)
     }
 
     /// The light or dark themes, where a click on the title hides or shows them.
@@ -143,9 +143,9 @@ impl SettingsPage {
     ) -> Div {
         let texts = texts(cx);
         let (id, name) = if is_dark {
-            ("dark-themes", texts.theme_dark)
+            ("dark-themes", texts.settings.theme_dark)
         } else {
-            ("light-themes", texts.theme_light)
+            ("light-themes", texts.settings.theme_light)
         };
         let is_closed = self.closed_themes.contains(&is_dark);
         let title = widgets::row(cx)
@@ -196,9 +196,9 @@ impl SettingsPage {
     fn system_theme(&self, is_dark: bool, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let (id, title) = if is_dark {
-            ("dark-theme", texts.dark_theme)
+            ("dark-theme", texts.settings.dark_theme)
         } else {
-            ("light-theme", texts.light_theme)
+            ("light-theme", texts.settings.light_theme)
         };
         let appearance = &self.store.read(cx).settings.appearance;
         let chosen = appearance.system_theme(is_dark).clone();
@@ -320,8 +320,8 @@ impl SettingsPage {
         let chosen = self.store.read(cx).settings.appearance.background.clone();
         let chosen = chosen.unwrap_or_default();
         let name = match &chosen {
-            Background::Newest => texts.newest_screenshot.to_owned(),
-            Background::Gradient => texts.gradient.to_owned(),
+            Background::Newest => texts.common.newest_screenshot.to_owned(),
+            Background::Gradient => texts.settings.gradient.to_owned(),
             Background::Picture(path) => {
                 let name = path.file_name().unwrap_or_default();
                 name.to_string_lossy().into_owned()
@@ -339,18 +339,18 @@ impl SettingsPage {
                 let is_chosen = chosen == background;
                 ui::item(name, set(background)).checked(is_chosen)
             };
-            let own = ui::item(texts.own_picture, |_, cx| choose_background(cx));
-            menu.item(item(texts.gradient, Background::Gradient))
-                .item(item(texts.newest_screenshot, Background::Newest))
+            let own = ui::item(texts.common.own_picture, |_, cx| choose_background(cx));
+            menu.item(item(texts.settings.gradient, Background::Gradient))
+                .item(item(texts.common.newest_screenshot, Background::Newest))
                 .item(own.checked(matches!(chosen, Background::Picture(_))))
         });
-        widgets::setting(texts.background, None, menu, cx)
+        widgets::setting(texts.settings.background, None, menu, cx)
     }
 
     /// The menu with the languages.
     fn languages(&self, cx: &App) -> Div {
         let chosen = self.store.read(cx).settings.appearance.language;
-        let default_name = texts(cx).as_the_system;
+        let default_name = texts(cx).settings.as_the_system;
         let name = move |it: Option<Language>| it.map_or(default_name, texts::name_of);
         let menu = widgets::dropdown("language", name(chosen), MENU, cx);
         let menu = menu.dropdown_menu(move |menu, _, _| {
@@ -362,13 +362,13 @@ impl SettingsPage {
                 menu.item(ui::item(name(language), choose).checked(language == chosen))
             })
         });
-        widgets::setting(texts(cx).language, None, menu, cx)
+        widgets::setting(texts(cx).settings.language, None, menu, cx)
     }
 
     /// The menu with the fonts.
     fn fonts(&self, cx: &App) -> Div {
         let chosen = self.store.read(cx).settings.appearance.font.clone();
-        let default_name = texts(cx).as_the_system;
+        let default_name = texts(cx).settings.as_the_system;
         let name = chosen.clone().unwrap_or_else(|| default_name.into());
         let menu = widgets::dropdown("font", name, MENU, cx).dropdown_menu(move |menu, _, cx| {
             let set = |font: Option<String>| {
@@ -390,7 +390,7 @@ impl SettingsPage {
                 },
             )
         });
-        widgets::setting(texts(cx).font, None, menu, cx)
+        widgets::setting(texts(cx).settings.font, None, menu, cx)
     }
 
     /// The background and motion of the window.
@@ -400,7 +400,7 @@ impl SettingsPage {
         let system = theme::system_wants_less_motion();
         let less_motion = Switch::new("less-motion")
             .checked(less_motion.unwrap_or(system))
-            .accessibility_label(texts.less_motion)
+            .accessibility_label(texts.settings.less_motion)
             .on_change(move |on: &bool, _, cx| {
                 let choice = (*on != system).then_some(*on);
                 change_settings(cx, |it| it.appearance.less_motion = choice);
@@ -408,28 +408,28 @@ impl SettingsPage {
         let load = &self.store.read(cx).settings.appearance;
         let load = Switch::new("computer-load")
             .checked(load.shows_computer_load())
-            .accessibility_label(texts.show_load)
+            .accessibility_label(texts.settings.show_load)
             .on_change(|on: &bool, _, cx| {
                 let shown = (!on).then_some(false);
                 change_settings(cx, |it| it.appearance.computer_load = shown);
             });
         let rows = [
             self.background(cx),
-            widgets::setting(texts.less_motion, None, less_motion, cx),
-            widgets::setting(texts.show_load, None, load, cx),
+            widgets::setting(texts.settings.less_motion, None, less_motion, cx),
+            widgets::setting(texts.settings.show_load, None, load, cx),
         ];
-        self.sections.section(texts.window, rows)
+        self.sections.section(texts.common.window, rows)
     }
 
     /// The language, font and size of texts.
     pub(super) fn text_section(&self, cx: &App) -> Div {
-        let size = percent(texts(cx).text_size, &self.text_size, cx);
+        let size = percent(texts(cx).settings.text_size, &self.text_size, cx);
         let rows = [
             self.languages(cx),
             self.fonts(cx),
-            widgets::setting(texts(cx).text_size, None, size, cx),
+            widgets::setting(texts(cx).settings.text_size, None, size, cx),
         ];
-        self.sections.section(texts(cx).text_part, rows)
+        self.sections.section(texts(cx).settings.text_part, rows)
     }
 
     /// What Home shows.
@@ -445,20 +445,22 @@ impl SettingsPage {
                     change_settings(cx, |it| change(&mut it.appearance, shown));
                 })
         };
-        let flowers = switch(texts.flowers, appearance.shows_flowers(), |it, shown| {
-            it.flowers = shown
-        });
+        let flowers = switch(
+            texts.settings.flowers,
+            appearance.shows_flowers(),
+            |it, shown| it.flowers = shown,
+        );
         let playtime = switch(
-            texts.show_playtime,
+            texts.settings.show_playtime,
             appearance.shows_playtime(),
             |it, shown| it.playtime = shown,
         );
-        let hint = Some(texts.flowers_hint.into());
+        let hint = Some(texts.settings.flowers_hint.into());
         let rows = [
-            widgets::setting(texts.flowers, hint, flowers, cx),
-            widgets::setting(texts.show_playtime, None, playtime, cx),
+            widgets::setting(texts.settings.flowers, hint, flowers, cx),
+            widgets::setting(texts.settings.show_playtime, None, playtime, cx),
         ];
-        self.sections.section(texts.home, rows)
+        self.sections.section(texts.common.home, rows)
     }
 }
 
@@ -475,14 +477,14 @@ fn new_theme_button(index: usize, cx: &mut Context<SettingsPage>) -> Stateful<Di
         .rounded(CORNER)
         .bg(look.card)
         .child(plus);
-    theme_button(index, texts.new_theme.into(), plus, false, cx).on_click(cx.listener(
+    theme_button(index, texts.settings.new_theme.into(), plus, false, cx).on_click(cx.listener(
         |_, _, window, cx| {
             let view = cx.weak_entity();
             ui::ask_text(
-                texts.new_theme,
-                Some(texts.new_theme_hint.into()),
+                texts.settings.new_theme,
+                Some(texts.settings.new_theme_hint.into()),
                 "",
-                texts.create,
+                texts.common.create,
                 move |name, _, cx| {
                     let _ =
                         view.update(cx, |this: &mut SettingsPage, cx| this.make_theme(name, cx));
@@ -523,27 +525,27 @@ const FRAME: Frame = Frame::Mint;
 fn name_of(theme: &Theme, cx: &App) -> SharedString {
     let texts = texts(cx);
     match theme {
-        Theme::Light => texts.theme_light.into(),
-        Theme::Dark => texts.theme_dark.into(),
-        Theme::System => texts.as_the_system.into(),
-        Theme::Ocean => texts.theme_ocean.into(),
-        Theme::Lavender => texts.theme_lavender.into(),
-        Theme::Cherry => texts.theme_cherry.into(),
-        Theme::Honey => texts.theme_honey.into(),
-        Theme::Alucard => texts.theme_alucard.into(),
-        Theme::CatppuccinLatte => texts.theme_catppuccin_latte.into(),
-        Theme::CatppuccinFrappe => texts.theme_catppuccin_frappe.into(),
-        Theme::CatppuccinMacchiato => texts.theme_catppuccin_macchiato.into(),
-        Theme::CatppuccinMocha => texts.theme_catppuccin_mocha.into(),
-        Theme::Dracula => texts.theme_dracula.into(),
-        Theme::EverforestDark => texts.theme_everforest_dark.into(),
-        Theme::EverforestLight => texts.theme_everforest_light.into(),
-        Theme::GruvboxDark => texts.theme_gruvbox_dark.into(),
-        Theme::GruvboxLight => texts.theme_gruvbox_light.into(),
-        Theme::Nord => texts.theme_nord.into(),
-        Theme::RosePine => texts.theme_rose_pine.into(),
-        Theme::RosePineDawn => texts.theme_rose_pine_dawn.into(),
-        Theme::TokyoNight => texts.theme_tokyo_night.into(),
+        Theme::Light => texts.settings.theme_light.into(),
+        Theme::Dark => texts.settings.theme_dark.into(),
+        Theme::System => texts.settings.as_the_system.into(),
+        Theme::Ocean => texts.settings.theme_ocean.into(),
+        Theme::Lavender => texts.settings.theme_lavender.into(),
+        Theme::Cherry => texts.settings.theme_cherry.into(),
+        Theme::Honey => texts.settings.theme_honey.into(),
+        Theme::Alucard => texts.settings.theme_alucard.into(),
+        Theme::CatppuccinLatte => texts.settings.theme_catppuccin_latte.into(),
+        Theme::CatppuccinFrappe => texts.settings.theme_catppuccin_frappe.into(),
+        Theme::CatppuccinMacchiato => texts.settings.theme_catppuccin_macchiato.into(),
+        Theme::CatppuccinMocha => texts.settings.theme_catppuccin_mocha.into(),
+        Theme::Dracula => texts.settings.theme_dracula.into(),
+        Theme::EverforestDark => texts.settings.theme_everforest_dark.into(),
+        Theme::EverforestLight => texts.settings.theme_everforest_light.into(),
+        Theme::GruvboxDark => texts.settings.theme_gruvbox_dark.into(),
+        Theme::GruvboxLight => texts.settings.theme_gruvbox_light.into(),
+        Theme::Nord => texts.settings.theme_nord.into(),
+        Theme::RosePine => texts.settings.theme_rose_pine.into(),
+        Theme::RosePineDawn => texts.settings.theme_rose_pine_dawn.into(),
+        Theme::TokyoNight => texts.settings.theme_tokyo_night.into(),
         Theme::Own(name) => SharedString::from(name),
     }
 }

@@ -361,47 +361,51 @@ fn window_place(last: &LastWindow, cx: &App) -> (WindowBounds, Option<DisplayId>
 pub(crate) fn set_menus(cx: &mut App) {
     let texts = texts(cx);
     let mut forb_menu = vec![
-        MenuItem::action(texts.about_forb, About),
+        MenuItem::action(texts.common.about_forb, About),
         MenuItem::separator(),
-        MenuItem::action(texts.settings, OpenSettings),
+        MenuItem::action(texts.common.settings, OpenSettings),
         MenuItem::separator(),
     ];
     if cfg!(target_os = "macos") {
         forb_menu.extend([
-            MenuItem::action(texts.hide_forb, Hide),
-            MenuItem::action(texts.hide_others, HideOthers),
-            MenuItem::action(texts.show_others, ShowOthers),
+            MenuItem::action(texts.window.hide_forb, Hide),
+            MenuItem::action(texts.window.hide_others, HideOthers),
+            MenuItem::action(texts.window.show_others, ShowOthers),
             MenuItem::separator(),
         ]);
     }
-    forb_menu.push(MenuItem::action(texts.quit, Quit));
+    forb_menu.push(MenuItem::action(texts.common.quit, Quit));
     cx.set_menus([
         Menu::new("Forb").items(forb_menu),
-        Menu::new(texts.home).items([
-            MenuItem::action(texts.new_instance, NewInstance),
-            MenuItem::action(texts.close_tab, CloseTab),
+        Menu::new(texts.common.home).items([
+            MenuItem::action(texts.common.new_instance, NewInstance),
+            MenuItem::action(texts.window.close_tab, CloseTab),
         ]),
-        Menu::new(texts.edit).items([
-            MenuItem::os_action(texts.undo, input::Undo, OsAction::Undo),
-            MenuItem::os_action(texts.redo, input::Redo, OsAction::Redo),
+        Menu::new(texts.common.edit).items([
+            MenuItem::os_action(texts.common.undo, input::Undo, OsAction::Undo),
+            MenuItem::os_action(texts.window.redo, input::Redo, OsAction::Redo),
             MenuItem::separator(),
-            MenuItem::os_action(texts.cut, input::Cut, OsAction::Cut),
-            MenuItem::os_action(texts.copy, input::Copy, OsAction::Copy),
-            MenuItem::os_action(texts.paste, input::Paste, OsAction::Paste),
+            MenuItem::os_action(texts.window.cut, input::Cut, OsAction::Cut),
+            MenuItem::os_action(texts.window.copy, input::Copy, OsAction::Copy),
+            MenuItem::os_action(texts.window.paste, input::Paste, OsAction::Paste),
             MenuItem::separator(),
-            MenuItem::os_action(texts.select_all, input::SelectAll, OsAction::SelectAll),
+            MenuItem::os_action(
+                texts.window.select_all,
+                input::SelectAll,
+                OsAction::SelectAll,
+            ),
             MenuItem::separator(),
-            MenuItem::action(texts.search, Find),
+            MenuItem::action(texts.common.search, Find),
         ]),
-        Menu::new(texts.window).items([
-            MenuItem::action(texts.minimize, Minimize),
-            MenuItem::action(texts.zoom, Zoom),
+        Menu::new(texts.common.window).items([
+            MenuItem::action(texts.window.minimize, Minimize),
+            MenuItem::action(texts.window.zoom, Zoom),
             MenuItem::separator(),
-            MenuItem::action(texts.make_small, PageBefore),
-            MenuItem::action(texts.next_tab, NextTab),
-            MenuItem::action(texts.previous_tab, PreviousTab),
+            MenuItem::action(texts.common.make_small, PageBefore),
+            MenuItem::action(texts.window.next_tab, NextTab),
+            MenuItem::action(texts.window.previous_tab, PreviousTab),
         ]),
-        Menu::new(texts.help).items([MenuItem::action(texts.website, OpenWebsite)]),
+        Menu::new(texts.window.help).items([MenuItem::action(texts.common.website, OpenWebsite)]),
     ]);
 }
 

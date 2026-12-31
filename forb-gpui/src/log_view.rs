@@ -101,7 +101,7 @@ impl LogView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder(texts(cx).filter));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(texts(cx).games.filter));
         let subscriptions = [
             cx.observe(store, |this, _, cx| {
                 this.read(cx);
@@ -212,10 +212,10 @@ impl LogView {
     fn choose_log(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let texts = texts(cx);
         let name = |file: &LogFile| {
-            let ago = (texts.ago)(widgets::since(file.written_at));
+            let ago = (texts.common.ago)(widgets::since(file.written_at));
             let what = match file.kind {
                 LogKind::Game => file.name.clone(),
-                LogKind::Crash => format!("{}: {}", texts.crash_report, file.name),
+                LogKind::Crash => format!("{}: {}", texts.games.crash_report, file.name),
             };
             format!("{what} · {ago}")
         };
@@ -223,7 +223,7 @@ impl LogView {
         let current = self.file.clone();
         let label = match &current {
             Some(file) => file.name.clone(),
-            None => texts.last_game.into(),
+            None => texts.games.last_game.into(),
         };
         let view = cx.weak_entity();
         Button::new("choose-log")
@@ -238,7 +238,7 @@ impl LogView {
                         let _ = view.update(cx, |this, cx| this.show(file, cx));
                     }
                 };
-                let last = ui::item(texts.last_game, show(None)).checked(current.is_none());
+                let last = ui::item(texts.games.last_game, show(None)).checked(current.is_none());
                 let menu = menu.max_h(px(360.)).scrollable(true).item(last).separator();
                 files.iter().fold(menu, |menu, (name, file)| {
                     let is_shown = current.as_ref() == Some(file);
@@ -253,9 +253,9 @@ impl LogView {
         let texts = texts(cx);
         let text = self.text();
         ui::confirm(
-            texts.upload_log,
-            texts.upload_log_details,
-            texts.upload,
+            texts.games.upload_log,
+            texts.games.upload_log_details,
+            texts.common.upload,
             ui::Risk::Harmless,
             move |_, cx| {
                 let text = text.clone();
@@ -505,7 +505,7 @@ impl LogView {
                 Switch::new("only-problems")
                     .small()
                     .checked(self.filter.only_problems)
-                    .label(texts.only_problems)
+                    .label(texts.games.only_problems)
                     .on_change(cx.listener(|this, only: &bool, _, cx| {
                         this.filter.only_problems = *only;
                         this.apply_filter(cx);
@@ -515,7 +515,7 @@ impl LogView {
                 Switch::new("wrap-lines")
                     .small()
                     .checked(wraps)
-                    .label(texts.wrap_lines)
+                    .label(texts.games.wrap_lines)
                     .on_change(cx.listener(|this, wraps: &bool, _, cx| this.wrap(*wraps, cx))),
             )
             .child(div().flex_1())
@@ -524,7 +524,7 @@ impl LogView {
                 Button::new("upload-log")
                     .ghost()
                     .small()
-                    .label(texts.upload)
+                    .label(texts.common.upload)
                     .on_click(cx.listener(|this, _, window, cx| this.upload(window, cx))),
             )
             .child(
@@ -532,7 +532,7 @@ impl LogView {
                     .ghost()
                     .small()
                     .icon(IconName::Copy)
-                    .label(texts.copy_log)
+                    .label(texts.games.copy_log)
                     .on_click(cx.listener(|this, _, _, cx| {
                         ui::copy_text(this.text(), cx);
                     })),
@@ -547,8 +547,8 @@ impl Render for LogView {
         let page = div().size_full().flex().flex_col().gap(px(10.));
         if self.lines.is_empty() {
             let text = match self.store.read(cx).play_state(&self.instance) {
-                PlayState::Ready => texts.log_empty,
-                _ => texts.starting,
+                PlayState::Ready => texts.games.log_empty,
+                _ => texts.common.starting,
             };
             let is_large = self.space == Space::Large;
             let files = (is_large && !self.files.is_empty())
@@ -561,7 +561,7 @@ impl Render for LogView {
         let wraps = self.store.read(cx).settings.appearance.wraps_log();
         let count = self.shown_count();
         let lines = if count == 0 {
-            widgets::note(texts.no_matches, cx).into_any_element()
+            widgets::note(texts.common.no_matches, cx).into_any_element()
         } else if wraps {
             let line = cx.processor(|this, row: usize, _, cx| {
                 let line = this.rows(row..row + 1, true, cx).pop();

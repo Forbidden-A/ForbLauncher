@@ -74,7 +74,7 @@ impl InstancePage {
         settings.update(cx, |form, cx| form.load_opinions(&self.id, &version_id, cx));
         let notes = cx.new(|cx| {
             TextareaState::new(window, cx)
-                .placeholder(texts(cx).notes_hint)
+                .placeholder(texts(cx).instance.notes_hint)
                 .default_value(notes)
         });
         let noted = cx.subscribe(&notes, |this, notes, event, cx| {
@@ -123,15 +123,15 @@ impl InstancePage {
         let sandboxed = form.settings.read(cx).is_sandboxed();
         let name = div().w(px(240.)).child(Input::new(&form.name));
         let notes = div().child(Textarea::new(&form.notes).h(px(120.)));
-        let notes = self.sections.section(texts.notes, [notes]);
-        let name = widgets::setting(texts.name, None, name, cx);
+        let notes = self.sections.section(texts.instance.notes, [notes]);
+        let name = widgets::setting(texts.common.name, None, name, cx);
         let general = [name, self.organisation(cx)];
-        let general = self.sections.section(texts.general, general);
+        let general = self.sections.section(texts.instance.general, general);
         let settings = div()
             .child(form.settings.clone())
             .children(sandboxed.then(|| self.dismissed(cx)).flatten());
         let links = widgets::is_wide_for_text(window).then(|| {
-            let names = [texts.general, texts.notes].into_iter();
+            let names = [texts.instance.general, texts.instance.notes].into_iter();
             let names = names.chain(form.settings.read(cx).section_names(cx));
             let links = self.sections.links(names.map(Into::into).collect(), cx);
             links.w(px(180.)).flex_none().pt(px(14.))
@@ -178,13 +178,18 @@ impl InstancePage {
         let names = accounts
             .iter()
             .map(|it| (Some(it.id.clone()), (&it.name).into()));
-        let names = iter::once((None, texts.default_account.into())).chain(names);
+        let names = iter::once((None, texts.instance.default_account.into())).chain(names);
         let choose = self.change(|forb, id, account: Option<AccountId>| async move {
             forb.set_account(&id, account.as_ref()).await
         });
         let chosen = instance.account.clone();
         let choices = widgets::choices("account", names, chosen, choose, cx);
-        Some(widgets::setting(texts.plays_with, None, choices, cx))
+        Some(widgets::setting(
+            texts.instance.plays_with,
+            None,
+            choices,
+            cx,
+        ))
     }
 
     /// The switch for counting the time played.
@@ -194,9 +199,9 @@ impl InstancePage {
             self.change(|forb, id, on| async move { forb.set_counts_playtime(&id, on).await });
         let counts = Switch::new("counts-playtime")
             .checked(instance.counts_playtime)
-            .accessibility_label(texts.counts_playtime)
+            .accessibility_label(texts.instance.counts_playtime)
             .on_change(move |on: &bool, window, cx| change(*on, window, cx));
-        widgets::setting(texts.counts_playtime, None, counts, cx)
+        widgets::setting(texts.instance.counts_playtime, None, counts, cx)
     }
 
     /// Which versions of mods count as updates.
@@ -204,17 +209,22 @@ impl InstancePage {
         let texts = texts(cx);
         let channels = Channel::ALL.map(|channel| {
             let name = match channel {
-                Channel::Same => texts.channel_same,
-                Channel::Release => texts.channel_release,
-                Channel::Beta => texts.channel_beta,
-                Channel::Alpha => texts.channel_alpha,
+                Channel::Same => texts.instance.channel_same,
+                Channel::Release => texts.instance.channel_release,
+                Channel::Beta => texts.instance.channel_beta,
+                Channel::Alpha => texts.instance.channel_alpha,
             };
             (channel, name.into())
         });
         let choose =
             self.change(|forb, id, channel| async move { forb.set_channel(&id, channel).await });
         let channels = widgets::choices("channel", channels, instance.channel, choose, cx);
-        widgets::setting(texts.channel, Some(texts.channel_hint.into()), channels, cx)
+        widgets::setting(
+            texts.instance.channel,
+            Some(texts.instance.channel_hint.into()),
+            channels,
+            cx,
+        )
     }
 
     /// What the instance shares with others, if the player made a preset.
@@ -227,7 +237,7 @@ impl InstancePage {
             .presets
             .iter()
             .map(|it| (Some(it.name.clone()), (&it.name).into()));
-        let names = iter::once((None, texts.no_preset.into())).chain(names);
+        let names = iter::once((None, texts.instance.no_preset.into())).chain(names);
         let choose = self.change(|forb, id, preset: Option<String>| async move {
             forb.set_preset(&id, preset.as_deref()).await
         });
@@ -238,8 +248,13 @@ impl InstancePage {
             .find(|it| Some(&it.name) == chosen.as_ref());
         let instances = &self.store.read(cx).instances.instances;
         let conflict = preset.and_then(|it| texts.preset_conflict(it, instances));
-        let hint = conflict.unwrap_or(texts.preset_hint.into());
+        let hint = conflict.unwrap_or(texts.instance.preset_hint.into());
         let choices = widgets::choices("preset", names, chosen, choose, cx);
-        Some(widgets::setting(texts.preset, Some(hint), choices, cx))
+        Some(widgets::setting(
+            texts.instance.preset,
+            Some(hint),
+            choices,
+            cx,
+        ))
     }
 }

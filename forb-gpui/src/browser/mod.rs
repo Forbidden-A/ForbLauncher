@@ -67,7 +67,7 @@ impl Browser {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let search = texts(cx).search;
+        let search = texts(cx).common.search;
         let text = cx.new(|cx| InputState::new(window, cx).placeholder(search));
         ui::focus(&text, window, cx);
         let subscriptions = [

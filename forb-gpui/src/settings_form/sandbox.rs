@@ -38,7 +38,7 @@ impl SettingsForm {
             let shown = path.as_ref().map(|it| forb_texts::short_path(it));
             let choose = Button::new(name)
                 .small()
-                .label(texts.choose)
+                .label(texts.settings.choose)
                 .on_click(cx.listener(move |_, _, _, cx| {
                     ui::choose_one(Wanted::File, cx, move |this, path, cx| {
                         *field(&mut this.settings.libraries) = Some(path);
@@ -50,15 +50,15 @@ impl SettingsForm {
                     .ghost()
                     .small()
                     .icon(IconName::Close)
-                    .tooltip(texts.remove)
-                    .accessibility_label(texts.remove)
+                    .tooltip(texts.common.remove)
+                    .accessibility_label(texts.common.remove)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         *field(&mut this.settings.libraries) = None;
                         this.changed(cx);
                     }))
             });
             let control = widgets::row(cx).gap(px(4.)).child(choose).children(remove);
-            let hint = shown.unwrap_or_else(|| texts.library_from_game.into());
+            let hint = shown.unwrap_or_else(|| texts.settings.library_from_game.into());
             widgets::setting(name, Some(hint), control, cx)
         });
         div().children(rows)
@@ -70,13 +70,13 @@ impl SettingsForm {
         let own = &self.settings.sandbox;
         let is_on = self.is_sandboxed();
         let hint = if is_on {
-            texts.sandbox_on
+            texts.settings.sandbox_on
         } else {
-            texts.sandbox_off
+            texts.settings.sandbox_off
         };
         let switch = Switch::new("sandbox")
             .checked(is_on)
-            .accessibility_label(texts.sandbox)
+            .accessibility_label(texts.settings.sandbox)
             .on_change(cx.listener(|this, on: &bool, window, cx| {
                 if *on {
                     this.switch_sandbox(true, cx);
@@ -84,7 +84,7 @@ impl SettingsForm {
                     ask_to_switch_off(window, cx);
                 }
             }));
-        let setting = widgets::setting(texts.sandbox, Some(hint.into()), switch, cx);
+        let setting = widgets::setting(texts.settings.sandbox, Some(hint.into()), switch, cx);
         if !is_on {
             return setting;
         }
@@ -100,13 +100,13 @@ impl SettingsForm {
         let add = Button::new("add-folder")
             .small()
             .icon(IconName::Plus)
-            .label(texts.add_folder)
+            .label(texts.settings.add_folder)
             .on_click(cx.listener(|_, _, window, cx| add_folder(window, cx)));
         div()
             .border_t_1()
             .border_color(look(cx).hairline)
             .child(setting.border_t_0())
-            .child(widgets::hint(texts.sandbox_limits, cx).pb(px(10.)))
+            .child(widgets::hint(texts.settings.sandbox_limits, cx).pb(px(10.)))
             .children(rows)
             .child(widgets::row(cx).pt(px(4.)).pb(px(16.)).child(add))
     }
@@ -125,7 +125,7 @@ impl SettingsForm {
             Switch::new(("folder-write", index))
                 .small()
                 .checked(write)
-                .label(texts.folder_write)
+                .label(texts.settings.folder_write)
                 .on_change(cx.listener(move |this, write: &bool, _, cx| {
                     this.settings.sandbox.forget(&changed);
                     this.settings.sandbox.allow(&changed, *write);
@@ -137,8 +137,8 @@ impl SettingsForm {
             .ghost()
             .small()
             .icon(IconName::Close)
-            .tooltip(texts.remove)
-            .accessibility_label(texts.remove)
+            .tooltip(texts.common.remove)
+            .accessibility_label(texts.common.remove)
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.settings.sandbox.forget(&removed);
                 this.changed(cx);
@@ -206,9 +206,9 @@ fn ask_to_insist(
     let texts = texts(cx);
     let shown: Vec<_> = paths.iter().map(|it| forb_texts::short_path(it)).collect();
     ui::confirm(
-        (texts.private_folder_question)(&shown.join(", ")),
-        texts.private_folder_risks,
-        texts.allow_anyway,
+        (texts.settings.private_folder_question)(&shown.join(", ")),
+        texts.settings.private_folder_risks,
+        texts.settings.allow_anyway,
         ui::Risk::Dangerous,
         move |_, cx| {
             let _ = form.update(cx, |form, cx| {
@@ -228,9 +228,9 @@ fn ask_to_switch_off(window: &mut Window, cx: &mut Context<SettingsForm>) {
     let texts = texts(cx);
     let form = cx.weak_entity();
     ui::confirm(
-        texts.sandbox_question,
-        texts.sandbox_risks,
-        texts.switch_off,
+        texts.settings.sandbox_question,
+        texts.settings.sandbox_risks,
+        texts.common.switch_off,
         ui::Risk::Dangerous,
         move |_, cx| {
             let _ = form.update(cx, |form, cx| form.switch_sandbox(false, cx));

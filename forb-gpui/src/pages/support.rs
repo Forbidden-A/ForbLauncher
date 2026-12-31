@@ -57,19 +57,19 @@ impl Render for SupportPage {
                 let again = cx.listener(|this, _: &ClickEvent, _, cx| this.load(cx));
                 widgets::failed(texts.error(error), again, cx).into_any_element()
             }
-            Some(Ok(found)) if found.is_empty() => quiet(texts.support_none.into()),
+            Some(Ok(found)) if found.is_empty() => quiet(texts.news.support_none.into()),
             Some(Ok(found)) => {
                 let rows = found
                     .iter()
                     .enumerate()
                     .map(|(index, it)| row(index, it, cx));
                 div()
-                    .child(quiet(texts.support_hint.into()))
+                    .child(quiet(texts.news.support_hint.into()))
                     .child(div().pt(px(16.)).children(rows))
                     .into_any_element()
             }
         };
-        let header = widgets::header(texts.support_creators, cx);
+        let header = widgets::header(texts.common.support_creators, cx);
         widgets::page("support", header, widgets::narrow(px(760.), body, cx), cx)
     }
 }
@@ -82,7 +82,7 @@ fn row(index: usize, found: &SupportLinks, cx: &App) -> Div {
         .label(found.project.name.clone())
         .on_click(move |_, _, cx| cx.open_url(&page));
     let played = (!found.played.is_zero())
-        .then(|| widgets::note((texts(cx).duration)(found.played), cx).flex_none());
+        .then(|| widgets::note((texts(cx).common.duration)(found.played), cx).flex_none());
     let links = found.links.iter().enumerate().map(|(number, address)| {
         let (host, address) = (forb_texts::host_of(address), address.clone());
         Button::new(SharedString::from(format!("support-{index}-{number}")))

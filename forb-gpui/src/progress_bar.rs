@@ -152,9 +152,9 @@ impl ProgressBar {
             .border_0()
             .font_weight(FontWeight::SEMIBOLD)
             .label(if count > 1 {
-                (texts.task_count)(count).into()
+                (texts.tasks.task_count)(count).into()
             } else {
-                SharedString::from(texts.details)
+                SharedString::from(texts.tasks.details)
             })
             .child(Icon::new(icon).with_size(px(14.)))
             .on_click(cx.listener(|this, _, _, cx| {
@@ -249,7 +249,9 @@ impl Render for ProgressBar {
                 .w(px(width))
                 .h(px(FLOWERS_HEIGHT))
         });
-        let label = percent.clone().unwrap_or_else(|| texts.starting.into());
+        let label = percent
+            .clone()
+            .unwrap_or_else(|| texts.common.starting.into());
 
         let bar = widgets::stepped(look(cx).panel, px(4.))
             .h(HEIGHT)
@@ -318,7 +320,7 @@ fn current_facts(task: Option<&Task>, texts: &Texts) -> Vec<String> {
                 speed
             }
         }
-        None => vec![texts.done.to_owned()],
+        None => vec![texts.common.done.to_owned()],
     }
 }
 
@@ -347,17 +349,17 @@ fn task_part(index: usize, task: &Task, store: &Store, cx: &App) -> Div {
     let texts = texts(cx);
     let count = store.forb.downloads().struggling.len();
     let is_downloading = task.phase == TaskPhase::Downloading;
-    let retrying = (count > 0 && is_downloading).then(|| (texts.retrying)(count));
+    let retrying = (count > 0 && is_downloading).then(|| (texts.tasks.retrying)(count));
     let percent = task.fraction().map(|it| texts.share(it));
     let parts = task.parts.iter().filter(|part| part.files_total > 0);
     let speed = texts.speed(task);
-    let state = speed.is_empty().then(|| texts.starting.to_owned());
+    let state = speed.is_empty().then(|| texts.common.starting.to_owned());
     let state = state.filter(|_| task.phase == TaskPhase::Starting);
     let stop = store.stopper(task).map(|stopper| {
         widgets::icon_button(
             ("stop-task", index),
             gpui_kit::component::IconName::Close,
-            texts.cancel,
+            texts.common.cancel,
             px(30.),
         )
         .on_click(on_store(move |store, cx| store.stop_task(&stopper, cx)))

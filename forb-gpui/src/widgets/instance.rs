@@ -223,10 +223,10 @@ pub(crate) fn state_color(store: &Store, id: &InstanceId, cx: &App) -> Option<Hs
 pub(crate) fn play_action(state: PlayState, cx: &App) -> (Option<Icon>, String) {
     let texts = texts(cx);
     match state {
-        PlayState::Ready => (Some(icons::play()), texts.play.into()),
+        PlayState::Ready => (Some(icons::play()), texts.common.play.into()),
         PlayState::Preparing(phase, fraction) => (None, texts.progress(phase, fraction)),
-        PlayState::Running => (Some(icons::stop()), texts.stop.into()),
-        PlayState::Quitting => (None, texts.stopping.into()),
+        PlayState::Running => (Some(icons::stop()), texts.common.stop.into()),
+        PlayState::Quitting => (None, texts.common.stopping.into()),
     }
 }
 
@@ -264,16 +264,16 @@ pub(crate) fn played(
     let appearance = &Store::global(cx).read(cx).settings.appearance;
     let total = worth_time(total).filter(|_| appearance.shows_playtime());
     let last_text = match (state, instance.last_played) {
-        (PlayState::Running, _) => texts.playing_now.into(),
-        (PlayState::Quitting, _) => texts.stopping.into(),
+        (PlayState::Running, _) => texts.window.playing_now.into(),
+        (PlayState::Quitting, _) => texts.common.stopping.into(),
         (PlayState::Preparing(phase, fraction), _) => texts.progress(phase, fraction),
         (PlayState::Ready, Some(time)) => match Day::of(time) {
-            Day::Today => (texts.played_on)(Day::Today),
-            day => (texts.day)(day),
+            Day::Today => (texts.common.played_on)(Day::Today),
+            day => (texts.common.day)(day),
         },
-        (PlayState::Ready, None) => texts.not_played.into(),
+        (PlayState::Ready, None) => texts.common.not_played.into(),
     };
-    let total = total.map(texts.duration);
+    let total = total.map(texts.common.duration);
     total.into_iter().chain([last_text]).collect()
 }
 

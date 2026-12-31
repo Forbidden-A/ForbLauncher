@@ -39,8 +39,8 @@ impl FilesPage {
         Button::new("selected-group")
             .small()
             .icon(Icon::new(IconName::Folder))
-            .tooltip(texts.group)
-            .accessibility_label(texts.group)
+            .tooltip(texts.files.group)
+            .accessibility_label(texts.files.group)
             .dropdown_menu(move |menu, _, cx| {
                 group_items(menu, &view, paths.clone(), &groups, None, cx)
             })
@@ -55,7 +55,9 @@ impl FilesPage {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let is_closed = self.view.closed.contains(name);
-        let shown = name.clone().unwrap_or_else(|| texts(cx).other_mods.into());
+        let shown = name
+            .clone()
+            .unwrap_or_else(|| texts(cx).files.other_mods.into());
         let clicked = name.clone();
         let menu = name.clone().map(|it| self.group_menu(index, it, cx));
         widgets::list_row(cx)
@@ -118,14 +120,14 @@ impl FilesPage {
                 let (renamed, removed) = (view.clone(), view.clone());
                 let (to_rename, to_remove) = (paths.clone(), paths.clone());
                 let old = name.clone();
-                menu.item(ui::item(texts.switch_all_on, switch(true)))
-                    .item(ui::item(texts.switch_all_off, switch(false)))
+                menu.item(ui::item(texts.files.switch_all_on, switch(true)))
+                    .item(ui::item(texts.files.switch_all_off, switch(false)))
                     .separator()
-                    .item(ui::item(texts.rename_group, move |window, cx| {
-                        let title = texts.rename_group;
+                    .item(ui::item(texts.files.rename_group, move |window, cx| {
+                        let title = texts.files.rename_group;
                         ask_for_group(title, &old, &renamed, to_rename.clone(), window, cx);
                     }))
-                    .item(ui::item(texts.remove_group, move |_, cx| {
+                    .item(ui::item(texts.files.remove_group, move |_, cx| {
                         let _ = removed.update(cx, |this, cx| {
                             this.group_files(to_remove.clone(), None, cx);
                         });
@@ -148,7 +150,7 @@ pub(super) fn group_items(
     let choices = groups
         .iter()
         .map(|it| (it.as_str(), Some(it.clone())))
-        .chain([(texts.no_group, None)]);
+        .chain([(texts.files.no_group, None)]);
     let menu = choices.fold(menu, |menu, (label, group)| {
         let (view, paths, chosen) = (view.clone(), paths.clone(), group.clone());
         let item = ui::item(label.to_owned(), move |_, cx| {
@@ -160,8 +162,8 @@ pub(super) fn group_items(
     });
     let view = view.clone();
     menu.separator()
-        .item(ui::item(texts.new_group, move |window, cx| {
-            let title = texts.new_group;
+        .item(ui::item(texts.files.new_group, move |window, cx| {
+            let title = texts.files.new_group;
             ask_for_group(title, "", &view, paths.clone(), window, cx);
         }))
 }
@@ -179,9 +181,9 @@ fn ask_for_group(
     let texts = texts(cx);
     ui::ask_text(
         title,
-        Some(texts.new_group_hint.into()),
+        Some(texts.files.new_group_hint.into()),
         old,
-        texts.save,
+        texts.common.save,
         move |name, _, cx| {
             let _ = view.update(cx, |this, cx| {
                 this.group_files(paths.clone(), Some(name), cx);

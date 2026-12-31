@@ -33,7 +33,7 @@ pub(crate) fn remedies(
         let id = id.clone();
         let get = Button::new("crash-missing")
             .small()
-            .label(texts.get_missing)
+            .label(texts.common.get_missing)
             .on_click(move |_, window, cx| missing::show(&id, window, cx));
         buttons.push(get);
     }
@@ -45,7 +45,7 @@ pub(crate) fn remedies(
         let id = id.clone();
         let search = Button::new("crash-search")
             .small()
-            .label(texts.find_bad_mod)
+            .label(texts.common.find_bad_mod)
             .on_click(move |_, window, cx| ask_to_search(&id, window, cx));
         buttons.push(search);
     }
@@ -57,7 +57,7 @@ fn switch_off_button(index: usize, id: &InstanceId, found: &NamedMod, texts: &Te
     let (id, found) = (id.clone(), found.clone());
     Button::new(("switch-off", index))
         .small()
-        .label((texts.switch_off_one)(&found.name))
+        .label((texts.games.switch_off_one)(&found.name))
         .on_click(move |_, window, cx| switch_off(&id, &found, window, cx))
 }
 
@@ -85,9 +85,9 @@ fn switch_off(id: &InstanceId, found: &NamedMod, window: &mut Window, cx: &mut A
         }
         let texts = texts(cx);
         ui::confirm(
-            (texts.switch_off_question)(&found.name),
-            (texts.switch_off_needing)(&names.join(", ")),
-            texts.switch_off,
+            (texts.games.switch_off_question)(&found.name),
+            (texts.games.switch_off_needing)(&names.join(", ")),
+            texts.common.switch_off,
             ui::Risk::Harmless,
             move |_, cx| work(cx),
             window,
@@ -104,15 +104,15 @@ pub(crate) fn ask_to_search(id: &InstanceId, window: &mut Window, cx: &mut App) 
         let count = mods.filter(|it| it.on).count();
         let texts = texts(cx);
         ui::confirm(
-            texts.find_bad_mod,
-            (texts.find_bad_mod_details)(count, ProblemSearch::starts_for(count)),
-            texts.start_search,
+            texts.common.find_bad_mod,
+            (texts.games.find_bad_mod_details)(count, ProblemSearch::starts_for(count)),
+            texts.games.start_search,
             ui::Risk::Harmless,
             move |_, cx| {
                 let id = searched.clone();
                 Store::global(cx).update(cx, |store, _| store.forget_end(&id));
                 ui::run_command_and_say(
-                    texts.search_started,
+                    texts.games.search_started,
                     |forb| async move { forb.start_problem_search(&id).await },
                     cx,
                 );
@@ -141,35 +141,44 @@ pub(crate) fn search_notice(instance: &Instance, cx: &App) -> Option<impl IntoEl
         } => {
             let mut buttons = Vec::new();
             if *started {
-                hint = Some(texts.search_answer.to_owned());
-                buttons.push(answer_button("problem-gone", id, texts.problem_gone, false));
+                hint = Some(texts.games.search_answer.to_owned());
+                buttons.push(answer_button(
+                    "problem-gone",
+                    id,
+                    texts.games.problem_gone,
+                    false,
+                ));
                 buttons.push(answer_button(
                     "problem-there",
                     id,
-                    texts.problem_there,
+                    texts.games.problem_there,
                     true,
                 ));
             } else {
-                hint = Some((texts.search_next)(*starts_left));
+                hint = Some((texts.games.search_next)(*starts_left));
             }
-            buttons.push(end(texts.stop_search));
-            ((texts.search_on)(*on, *of), buttons)
+            buttons.push(end(texts.games.stop_search));
+            ((texts.games.search_on)(*on, *of), buttons)
         }
-        ProblemSearch::NoMod => (texts.search_no_mod.into(), vec![end(texts.done)]),
+        ProblemSearch::NoMod => (
+            texts.games.search_no_mod.into(),
+            vec![end(texts.common.done)],
+        ),
         ProblemSearch::Found(bad) => {
             let names: Vec<_> = bad.iter().map(|it| it.found.name.as_str()).collect();
             let title = match names.as_slice() {
-                [name] => (texts.search_found)(name),
-                names => (texts.search_found_together)(&names.join(", ")),
+                [name] => (texts.games.search_found)(name),
+                names => (texts.games.search_found_together)(&names.join(", ")),
             };
             let needing: Vec<_> = bad
                 .iter()
                 .flat_map(|it| &it.needed_by)
                 .map(String::as_str)
                 .collect();
-            hint = (!needing.is_empty()).then(|| (texts.switch_off_needing)(&needing.join(", ")));
+            hint = (!needing.is_empty())
+                .then(|| (texts.games.switch_off_needing)(&needing.join(", ")));
             let off = |(index, bad): (usize, &BadMod)| {
-                let name = (texts.switch_off_one)(&bad.found.name);
+                let name = (texts.games.switch_off_one)(&bad.found.name);
                 end_button(
                     ("end-without", index),
                     id,
@@ -178,7 +187,7 @@ pub(crate) fn search_notice(instance: &Instance, cx: &App) -> Option<impl IntoEl
                 )
             };
             let buttons = bad.iter().enumerate().map(off);
-            (title, buttons.chain([end(texts.leave_on)]).collect())
+            (title, buttons.chain([end(texts.games.leave_on)]).collect())
         }
     };
     let hint = hint.map(|it| widgets::hint(it, cx));

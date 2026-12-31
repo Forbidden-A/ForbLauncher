@@ -32,11 +32,15 @@ impl FilesPage {
             let texts = texts(cx);
             let mut menu = menu;
             if has_missing {
-                menu = menu.item(ui::asking_item(texts.get_missing, &id, missing::show));
+                menu = menu.item(ui::asking_item(
+                    texts.common.get_missing,
+                    &id,
+                    missing::show,
+                ));
             }
-            let bad_mod = ui::asking_item(texts.find_bad_mod, &id, bad_mod::ask_to_search);
+            let bad_mod = ui::asking_item(texts.common.find_bad_mod, &id, bad_mod::ask_to_search);
             let listed = id.clone();
-            let list = ui::store_item(texts.copy_mod_list, move |store, cx| {
+            let list = ui::store_item(texts.files.copy_mod_list, move |store, cx| {
                 let id = listed.clone();
                 store.run_command_then(
                     cx,
@@ -45,9 +49,17 @@ impl FilesPage {
                 );
             });
             menu = menu
-                .item(ui::asking_item(texts.suggestions, &id, suggestions::show))
-                .item(ui::asking_item(texts.add_collection, &id, collection::ask))
-                .item(ui::asking_item(texts.add_pack, &id, added_packs::ask))
+                .item(ui::asking_item(
+                    texts.files.suggestions,
+                    &id,
+                    suggestions::show,
+                ))
+                .item(ui::asking_item(
+                    texts.common.add_collection,
+                    &id,
+                    collection::ask,
+                ))
+                .item(ui::asking_item(texts.files.add_pack, &id, added_packs::ask))
                 .item(bad_mod.disabled(is_searching))
                 .item(list);
             for pack in packs.iter().cloned() {
@@ -56,7 +68,7 @@ impl FilesPage {
                     pack_menu(menu, &id, &pack, texts)
                 });
             }
-            let menu = menu.separator().label(texts.sort_by);
+            let menu = menu.separator().label(texts.common.sort_by);
             ModSort::ALL.into_iter().fold(menu, |menu, way| {
                 let view = view.clone();
                 let item = ui::item(texts.mod_sort(way), move |_, cx| {
@@ -79,13 +91,13 @@ fn pack_menu(menu: PopupMenu, id: &InstanceId, pack: &AddedPack, texts: &Texts) 
         (id.clone(), pack.name.clone()),
         (id.clone(), pack.name.clone()),
     );
-    let switch = ui::store_item(texts.pack_on, move |store, cx| {
+    let switch = ui::store_item(texts.files.pack_on, move |store, cx| {
         let (id, name) = switched.clone();
         store.run_file_command(cx, move |forb| async move {
             forb.switch_added_pack(&id, &name, !on).await
         });
     });
-    let remove = ui::item(texts.remove, move |window, cx| {
+    let remove = ui::item(texts.common.remove, move |window, cx| {
         let (id, name) = removed.clone();
         let asked = name.clone();
         let work = move |_: &mut Window, cx: &mut App| {

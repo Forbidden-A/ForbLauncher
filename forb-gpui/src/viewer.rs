@@ -43,7 +43,7 @@ pub(crate) fn show(pictures: Vec<Shown>, current: usize, window: &mut Window, cx
     let focus = view.read(cx).focus.clone();
     window.open_dialog(cx, move |dialog, window, cx| {
         let width = widgets::content_size(window).width - px(80.);
-        ui::framed(dialog, texts(cx).picture, width, cx).child(view.clone())
+        ui::framed(dialog, texts(cx).screenshots.picture, width, cx).child(view.clone())
     });
     // The dialog takes the focus when it opens.
     window.defer(cx, move |window, cx| window.focus(&focus, cx));
@@ -75,7 +75,7 @@ impl Render for Viewer {
             Source::Website(address) => img(address.clone()),
             Source::File(path) => img(path.clone()),
         };
-        let failed = texts.picture_failed;
+        let failed = texts.screenshots.picture_failed;
         let picture = picture
             .size_full()
             .object_fit(ObjectFit::Contain)
@@ -101,14 +101,14 @@ impl Render for Viewer {
                 .child(step(
                     "back",
                     back,
-                    texts.previous_picture,
+                    texts.screenshots.previous_picture,
                     false,
                     self.current > 0,
                 ))
                 .child(step(
                     "on",
                     on,
-                    texts.next_picture,
+                    texts.screenshots.next_picture,
                     true,
                     self.current < last,
                 ))
@@ -116,7 +116,7 @@ impl Render for Viewer {
         let count = (last > 0).then(|| format!("{} / {}", self.current + 1, last + 1));
         let outside = Button::new("open-outside")
             .ghost()
-            .label(texts.open_outside)
+            .label(texts.screenshots.open_outside)
             .on_click(move |_, _, cx| match &shown.source {
                 Source::Website(address) => cx.open_url(address),
                 Source::File(path) => cx.open_with_system(path),

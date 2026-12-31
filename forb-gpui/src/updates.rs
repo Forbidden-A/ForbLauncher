@@ -33,7 +33,7 @@ struct Updates {
 
 /// Shows the dialog with `updates`, all of them chosen.
 pub(crate) fn show(id: &InstanceId, updates: Vec<Update>, window: &mut Window, cx: &mut App) {
-    let title = (texts(cx).update_mods)(updates.len());
+    let title = (texts(cx).files.update_mods)(updates.len());
     let view = cx.new(|_| Updates {
         id: id.clone(),
         chosen: updates.iter().map(|it| it.path.clone()).collect(),
@@ -87,10 +87,12 @@ impl Updates {
         let changes = Button::new(("update-changes", index))
             .ghost()
             .xsmall()
-            .label(texts.whats_new)
+            .label(texts.common.whats_new)
             .on_click(cx.listener(move |this, _, _, cx| this.toggle_changes(index, cx)));
         let version = update.version();
-        let ago = version.released.map(|it| (texts.ago)(widgets::since(it)));
+        let ago = version
+            .released
+            .map(|it| (texts.common.ago)(widgets::since(it)));
         let line = widgets::row(cx)
             .py(px(8.))
             .gap(px(12.))
@@ -139,10 +141,10 @@ impl Render for Updates {
             .collect();
         let settings = &Store::global(cx).read(cx).settings.launcher;
         let backs_up = settings.is_on(LauncherSwitch::WorldBackups);
-        let hint = backs_up.then(|| widgets::note(texts.worlds_backed_up, cx));
+        let hint = backs_up.then(|| widgets::note(texts.files.worlds_backed_up, cx));
         let install = Button::new("install-updates")
             .primary()
-            .label((texts.update_mods)(self.chosen.len()))
+            .label((texts.files.update_mods)(self.chosen.len()))
             .disabled(self.chosen.is_empty())
             .on_click(cx.listener(|this, _, window, cx| {
                 let chosen: Vec<_> = this

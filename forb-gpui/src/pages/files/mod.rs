@@ -69,7 +69,7 @@ impl FilesPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder(texts(cx).search));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(texts(cx).common.search));
         let subscriptions = [
             cx.subscribe(&search, |this, search, event, cx| {
                 if matches!(event, InputEvent::Change) {
@@ -279,7 +279,7 @@ impl EventEmitter<WantsToBrowse> for FilesPage {}
 /// What a player without any files can do.
 fn browse_button(cx: &mut Context<FilesPage>) -> Div {
     let button = Button::new("browse-first")
-        .label(texts(cx).browse_online)
+        .label(texts(cx).common.browse_online)
         .on_click(cx.listener(|_, _, _, cx| cx.emit(WantsToBrowse)));
     widgets::row(cx).pt(px(12.)).child(button)
 }

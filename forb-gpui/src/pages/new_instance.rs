@@ -348,14 +348,26 @@ impl NewInstancePage {
         };
         let chosen = self.store.read(cx).navigation.new_from;
         let starts = [
-            (NewFrom::Nothing, assets::IconName::Sprout, texts.blank),
-            (NewFrom::Modpacks, assets::IconName::Package, texts.modpacks),
+            (
+                NewFrom::Nothing,
+                assets::IconName::Sprout,
+                texts.new_instance.blank,
+            ),
+            (
+                NewFrom::Modpacks,
+                assets::IconName::Package,
+                texts.common.modpacks,
+            ),
             (
                 NewFrom::File,
                 assets::IconName::FileArchive,
-                texts.modpack_file,
+                texts.new_instance.modpack_file,
             ),
-            (NewFrom::Launchers, assets::IconName::Import, texts.import),
+            (
+                NewFrom::Launchers,
+                assets::IconName::Import,
+                texts.common.import,
+            ),
         ];
         let starts = starts.map(|(from, icon, name)| {
             tile(("start", from as usize), icon, name, from == chosen).on_click(cx.listener(
@@ -375,19 +387,19 @@ impl NewInstancePage {
         let choose = Button::new("choose-file")
             .h(CONTROL_HEIGHT)
             .icon(assets::IconName::FileArchive)
-            .label(texts.choose_file)
+            .label(texts.new_instance.choose_file)
             .on_click(on_store(Store::choose_file_to_import));
         let choose = div()
             .flex()
             .flex_col()
             .gap(px(8.))
             .child(widgets::row(cx).child(choose))
-            .child(widgets::hint(texts.modpack_file_hint, cx));
+            .child(widgets::hint(texts.new_instance.modpack_file_hint, cx));
         let has_link = ui::typed(&self.link, cx).is_some();
         let link = self.link.clone();
         let install = Button::new("install-link")
             .icon(IconName::Plus)
-            .label(texts.install)
+            .label(texts.common.install)
             .h(CONTROL_HEIGHT)
             .disabled(!has_link)
             .on_click(move |_, _, cx: &mut App| {
@@ -407,8 +419,8 @@ impl NewInstancePage {
             .child(install);
         let buttons = widgets::row(cx).pt(px(18.)).justify_end().child(cancel(cx));
         div()
-            .child(line(texts.modpack_file, choose, cx))
-            .child(line(texts.or_a_link, link, cx))
+            .child(line(texts.new_instance.modpack_file, choose, cx))
+            .child(line(texts.new_instance.or_a_link, link, cx))
             .child(buttons.border_t_1().border_color(look(cx).hairline))
     }
 
@@ -426,8 +438,8 @@ impl NewInstancePage {
                 div().w(at_least(px(160.))).child(
                     Select::new(&self.versions)
                         .h(CONTROL_HEIGHT)
-                        .placeholder(texts.loading)
-                        .search_placeholder(texts.search),
+                        .placeholder(texts.common.loading)
+                        .search_placeholder(texts.common.search),
                 ),
             )
             .child(widgets::included_versions(self.included, include, cx));
@@ -440,13 +452,13 @@ impl NewInstancePage {
         let is_waiting = self.loader.is_some() && self.loader_version.is_none();
         // Why it can't be created yet.
         let reason = if is_waiting {
-            texts.loader_versions_missing
+            texts.new_instance.loader_versions_missing
         } else {
-            texts.new_instance_hint
+            texts.new_instance.new_instance_hint
         };
         let create = Button::new("create")
             .icon(IconName::Plus)
-            .label(texts.create)
+            .label(texts.common.create)
             .on_click(cx.listener(|this, _, _, cx| this.create(cx)));
         let end = widgets::row(cx)
             .pt(px(18.))
@@ -458,12 +470,12 @@ impl NewInstancePage {
             .child(widgets::main_button_if(!is_waiting, create, cx));
         div()
             .child(line(
-                texts.name,
+                texts.common.name,
                 Input::new(&self.name).h(CONTROL_HEIGHT),
                 cx,
             ))
-            .child(line(texts.minecraft, version, cx))
-            .child(line(texts.mod_loader, loader, cx))
+            .child(line(texts.new_instance.minecraft, version, cx))
+            .child(line(texts.common.mod_loader, loader, cx))
             .children(has_kits.then(|| self.kits(cx)))
             .child(self.memory(cx))
             .child(end)
@@ -480,10 +492,11 @@ impl NewInstancePage {
         let everywhere = self.store.read(cx).settings.game.memory_mb;
         let hint = match (self.memory_mb, everywhere) {
             (Some(megabytes), _) => texts.gigabytes(megabytes),
-            (None, Some(megabytes)) => (texts.as_everywhere)(&texts.gigabytes(megabytes)),
-            (None, None) => texts.memory_automatic.into(),
+            (None, Some(megabytes)) => (texts.common.as_everywhere)(&texts.gigabytes(megabytes)),
+            (None, None) => texts.common.memory_automatic.into(),
         };
-        let slider = is_own.then(|| Slider::new(&self.memory).accessibility_label(texts.memory));
+        let slider =
+            is_own.then(|| Slider::new(&self.memory).accessibility_label(texts.common.memory));
         let memory = div()
             .flex()
             .flex_col()
@@ -496,7 +509,7 @@ impl NewInstancePage {
                     .child(widgets::hint(hint, cx)),
             )
             .children(slider);
-        line(texts.memory, memory, cx)
+        line(texts.common.memory, memory, cx)
     }
 
     /// The mod loaders to choose from.
@@ -513,7 +526,7 @@ impl NewInstancePage {
         let texts = texts(cx);
         let names = self.kits.iter().map(|it| it.name.clone());
         let choices = names.map(|it| (Some(it.clone()), it.into()));
-        let choices = iter::once((None, texts.no_kit.into())).chain(choices);
+        let choices = iter::once((None, texts.new_instance.no_kit.into())).chain(choices);
         let choose = ui::on_choice(cx, |this: &mut Self, kit, _, _| {
             this.kit = kit;
         });
@@ -523,8 +536,8 @@ impl NewInstancePage {
             .flex_col()
             .gap(px(8.))
             .child(choices)
-            .child(widgets::hint(texts.no_kits, cx));
-        line(texts.starter_kit, kits, cx)
+            .child(widgets::hint(texts.new_instance.no_kits, cx));
+        line(texts.new_instance.starter_kit, kits, cx)
     }
 
     /// The versions of the mod loader, or that there are none.
@@ -536,7 +549,7 @@ impl NewInstancePage {
         if let Some(Some(versions)) = known
             && versions.is_empty()
         {
-            let text = (texts.loader_unavailable)(&kind.to_string(), version);
+            let text = (texts.common.loader_unavailable)(&kind.to_string(), version);
             return div()
                 .text_color(look(cx).coral)
                 .child(widgets::paragraph(text, cx));
@@ -545,7 +558,7 @@ impl NewInstancePage {
         // The store only forgets them if they couldn't be loaded.
         if known.is_none() && self.version.is_some() {
             let again = Button::new("load-again")
-                .label(texts.try_again)
+                .label(texts.common.try_again)
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.load_loader_versions(window, cx);
                     cx.notify();
@@ -556,9 +569,9 @@ impl NewInstancePage {
         div().w(at_least(px(160.))).child(
             Select::new(&self.loader_versions)
                 .h(CONTROL_HEIGHT)
-                .placeholder(texts.loading)
+                .placeholder(texts.common.loading)
                 .disabled(self.listed_loader.as_ref() != Some(&key))
-                .search_placeholder(texts.search),
+                .search_placeholder(texts.common.search),
         )
     }
 
@@ -623,7 +636,7 @@ impl NewInstancePage {
             .gap(px(8.))
             .child(text)
             .child(icon.text_color(frame.text));
-        let name = texts(cx).window_look;
+        let name = texts(cx).common.window_look;
         div()
             .id("show-look")
             .flex_none()
@@ -722,17 +735,22 @@ impl NewInstancePage {
                     .gap(px(10.))
                     .child(widgets::heading(26., name).flex_1().min_w_0().truncate())
                     .child(
-                        widgets::icon_button("hide-look", IconName::Close, texts.close, px(34.))
-                            .bg(look(cx).panel)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.shows_look = false;
-                                cx.notify();
-                            })),
+                        widgets::icon_button(
+                            "hide-look",
+                            IconName::Close,
+                            texts.common.close,
+                            px(34.),
+                        )
+                        .bg(look(cx).panel)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.shows_look = false;
+                            cx.notify();
+                        })),
                     ),
             )
             .when(self.store.read(cx).making.creating.is_none(), |it| {
-                it.child(choices(texts.frame, frames.collect()))
-                    .child(choices(texts.flower, flower_buttons.collect()))
+                it.child(choices(texts.common.frame, frames.collect()))
+                    .child(choices(texts.common.flower, flower_buttons.collect()))
             })
     }
 
@@ -790,11 +808,11 @@ impl NewInstancePage {
                     .loading(fraction.is_none())
                     .value(fraction.unwrap_or(0.) as f32 * 100.),
             )
-            .child(widgets::quiet(texts.creating_hint, cx))
+            .child(widgets::quiet(texts.new_instance.creating_hint, cx))
             .child(
                 widgets::row(cx).child(
                     Button::new("cancel")
-                        .label(texts.cancel)
+                        .label(texts.common.cancel)
                         .on_click(on_store(Store::cancel_creating)),
                 ),
             )
@@ -821,7 +839,7 @@ fn line(name: &'static str, control: impl IntoElement, cx: &App) -> Div {
 /// The button that closes the page.
 fn cancel(cx: &App) -> Div {
     let button = Button::new("close-form")
-        .label(texts(cx).cancel)
+        .label(texts(cx).common.cancel)
         .on_click(on_store(|store, cx| store.close(&Page::NewInstance, cx)));
     widgets::other_button(button, cx)
 }
@@ -858,11 +876,11 @@ impl Render for NewInstancePage {
         }
         let store = self.store.read(cx);
         let (from, is_creating) = (store.navigation.new_from, store.making.creating.is_some());
-        let header = widgets::header(texts.new_instance, cx);
+        let header = widgets::header(texts.common.new_instance, cx);
         let card = widgets::card(cx).px(px(22.)).pt(px(17.));
         let starts = div()
             .flex_none()
-            .child(widgets::subtitle(texts.start_from))
+            .child(widgets::subtitle(texts.new_instance.start_from))
             .child(self.starts(cx).pt(px(10.)).pb(px(19.)));
         if from == NewFrom::Modpacks && !is_creating {
             let store = &self.store;

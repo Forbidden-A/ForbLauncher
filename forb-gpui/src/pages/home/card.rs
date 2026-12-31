@@ -187,7 +187,7 @@ pub(super) fn row(
 /// The day behind a short "Monday" or "22 Nov".
 fn last_played(instance: &Instance, cx: &App) -> Option<SharedString> {
     let day = Day::full_date(instance.last_played?);
-    Some((texts(cx).last_played)(day).into())
+    Some((texts(cx).home.last_played)(day).into())
 }
 
 /// `time` without its minutes, if it's at least an hour.

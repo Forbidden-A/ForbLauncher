@@ -356,8 +356,8 @@ pub(crate) fn more_menu(
     cx: &App,
     build: impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static,
 ) -> Div {
-    let more = texts(cx).more;
-    let name = subject.map_or(more.into(), texts(cx).more_for);
+    let more = texts(cx).common.more;
+    let name = subject.map_or(more.into(), texts(cx).window.more_for);
     let button = Button::new(id)
         .ghost()
         .xsmall()
@@ -429,7 +429,7 @@ pub(crate) fn say(text: impl Into<SharedString>, cx: &mut App) {
 /// Copies something to the clipboard and says so.
 pub(crate) fn copy(what: ClipboardItem, cx: &mut App) {
     cx.write_to_clipboard(what);
-    say(texts(cx).copied, cx);
+    say(texts(cx).window.copied, cx);
 }
 
 /// Like `copy`, for text.
@@ -471,14 +471,16 @@ pub(crate) fn save_kit<T: Send + 'static, F>(
         let _ = handle.update(cx, |_, window, cx| match result {
             Ok(_) => {
                 Store::global(cx).update(cx, Store::files_changed);
-                say(texts(cx).kit_saved, cx);
+                say(texts(cx).window.kit_saved, cx);
             }
             Err(ForbError::NameTaken(_)) => confirm(
-                (texts(cx).replace_kit)(&name),
-                texts(cx).replace_kit_details,
-                texts(cx).replace,
+                (texts(cx).window.replace_kit)(&name),
+                texts(cx).window.replace_kit_details,
+                texts(cx).window.replace,
                 Risk::Dangerous,
-                move |_, cx| run_command_and_say(texts(cx).kit_saved, |forb| work(forb, true), cx),
+                move |_, cx| {
+                    run_command_and_say(texts(cx).window.kit_saved, |forb| work(forb, true), cx)
+                },
                 window,
                 cx,
             ),
@@ -505,13 +507,18 @@ pub(crate) fn may_close(cx: &mut App) -> bool {
 /// Quits, after asking if that would throw somebody out of a server.
 pub(crate) fn quit(cx: &mut App) {
     let texts = texts(cx);
-    leave(texts.quit_server, texts.stop_and_quit, |cx| cx.quit(), cx);
+    leave(
+        texts.window.quit_server,
+        texts.window.stop_and_quit,
+        |cx| cx.quit(),
+        cx,
+    );
 }
 
 /// Starts Forb again, after asking if that would throw somebody out of a server.
 pub(crate) fn restart(cx: &mut App) {
     let texts = texts(cx);
-    let (title, ok_label) = (texts.restart_server, texts.stop_and_restart);
+    let (title, ok_label) = (texts.window.restart_server, texts.window.stop_and_restart);
     leave(title, ok_label, |cx| cx.restart(), cx);
 }
 
@@ -528,7 +535,7 @@ fn leave(title: &'static str, ok_label: &'static str, then: fn(&mut App), cx: &m
         let _ = window.update(cx, |_, window, cx| {
             confirm(
                 title,
-                texts(cx).quit_server_details,
+                texts(cx).window.quit_server_details,
                 ok_label,
                 Risk::Dangerous,
                 move |_, cx| {
@@ -619,7 +626,7 @@ pub(crate) fn confirm(
                 Risk::Dangerous => ButtonVariant::Danger,
                 Risk::Harmless => ButtonVariant::Primary,
             })
-            .cancel_text(texts(cx).cancel)
+            .cancel_text(texts(cx).common.cancel)
             .on_ok(move |_, window, cx| {
                 work(window, cx);
                 true
@@ -636,14 +643,14 @@ pub(crate) fn ask_to_trash(
 ) {
     let texts = texts(cx);
     let question = match names {
-        [name] => (texts.delete_question)(name),
-        _ => (texts.delete_files_question)(names.len()),
+        [name] => (texts.common.delete_question)(name),
+        _ => (texts.window.delete_files_question)(names.len()),
     };
-    let details = texts.delete_file_details;
+    let details = texts.window.delete_file_details;
     confirm(
         question,
         details,
-        texts.move_to_trash,
+        texts.common.move_to_trash,
         Risk::Dangerous,
         work,
         window,
@@ -659,12 +666,12 @@ pub(crate) fn ask_to_remove(
     cx: &mut App,
 ) {
     let texts = texts(cx);
-    let question = (texts.remove_one_question)(name);
-    let details = texts.remove_one_details;
+    let question = (texts.window.remove_one_question)(name);
+    let details = texts.window.remove_one_details;
     confirm(
         question,
         details,
-        texts.remove,
+        texts.common.remove,
         Risk::Dangerous,
         work,
         window,
@@ -750,7 +757,7 @@ pub(crate) fn show_dialog_if(
         let work = work.clone();
         let body = body(window, cx);
         let cancel = Button::new("cancel-dialog")
-            .label(texts(cx).cancel)
+            .label(texts(cx).common.cancel)
             .on_click(|_, window, cx| window.close_dialog(cx));
         let work_on_click = work.clone();
         let ok_button = Button::new("confirm-dialog")
@@ -787,7 +794,7 @@ pub(crate) fn choose_world(
     cx: &mut App,
 ) {
     let work = Rc::new(work);
-    let title = texts(cx).which_world;
+    let title = texts(cx).window.which_world;
     window.open_dialog(cx, move |dialog, _, cx| {
         let rows = worlds.iter().enumerate().map(|(index, world)| {
             let (work, folder) = (work.clone(), world.folder.clone());
@@ -806,7 +813,7 @@ pub(crate) fn choose_world(
         });
         let empty = worlds
             .is_empty()
-            .then(|| widgets::note(texts(cx).no_worlds, cx));
+            .then(|| widgets::note(texts(cx).common.no_worlds, cx));
         framed(dialog, title, px(460.), cx).child(
             div()
                 .py(px(8.))

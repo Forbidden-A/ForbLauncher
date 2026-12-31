@@ -60,9 +60,17 @@ impl InstancePage {
             buttons.push(button);
         };
         if has_settings {
-            show("notice-settings", texts.instance_options, Large::Settings);
+            show(
+                "notice-settings",
+                texts.instance.instance_options,
+                Large::Settings,
+            );
         }
-        show("notice-log", texts.show_log, Large::Panel(Panel::Log));
+        show(
+            "notice-log",
+            texts.instance.show_log,
+            Large::Panel(Panel::Log),
+        );
         Some(
             bad_mod::notice(look(cx).coral.opacity(0.14))
                 .child(widgets::paragraph(text, cx))
@@ -94,7 +102,7 @@ impl InstancePage {
         let since = since.and_then(|it| it.started_at);
         let about = match (state, since) {
             (PlayState::Running, Some(since)) => {
-                (texts.playing_for)(&(texts.duration)(widgets::since(since)))
+                (texts.instance.playing_for)(&(texts.common.duration)(widgets::since(since)))
             }
             _ => widgets::play_action(state, cx).1,
         };
@@ -103,14 +111,18 @@ impl InstancePage {
         let folder = folder.filter(|_| since.is_some()).map(|folder| {
             Button::new(("beside-folder", index))
                 .small()
-                .label(texts.open_folder)
+                .label(texts.common.open_folder)
                 .on_click(move |_, _, cx| cx.open_with_system(&folder))
         });
         let (id, stopped) = (self.id.clone(), account.clone());
         let is_running = state == PlayState::Running;
         let stop = Button::new(("beside-stop", index))
             .small()
-            .label(if is_running { texts.stop } else { texts.cancel })
+            .label(if is_running {
+                texts.common.stop
+            } else {
+                texts.common.cancel
+            })
             .disabled(state == PlayState::Quitting)
             .on_click(on_store(move |store, cx| {
                 store.stop_beside(&id, &stopped, cx);
@@ -148,28 +160,29 @@ impl InstancePage {
         };
         let error = ended.as_ref().err();
         let sign_in = error.is_some_and(needs_sign_in).then(|| {
-            button("beside-sign-in", texts.sign_in).on_click(on_store(Store::go_to_sign_in))
+            button("beside-sign-in", texts.common.sign_in).on_click(on_store(Store::go_to_sign_in))
         });
         let again = error
             .is_some_and(ForbError::is_worth_a_retry)
-            .then(|| button("beside-again", texts.try_again).on_click(start(false)));
+            .then(|| button("beside-again", texts.common.try_again).on_click(start(false)));
         let anyway = error
             .is_some_and(ForbError::can_be_ignored)
-            .then(|| button("beside-anyway", texts.start_anyway).on_click(start(true)));
+            .then(|| button("beside-anyway", texts.instance.start_anyway).on_click(start(true)));
         let folder = store.instances.get(&self.id);
         let folder = folder.map(|it| it.folder_beside(account));
         let log = folder.map(|folder| folder.join("logs/latest.log"));
         let log = log.filter(|log| error.is_none() && log.is_file());
         let log = log.map(|log| {
-            button("beside-log", texts.show_log)
+            button("beside-log", texts.instance.show_log)
                 .on_click(move |_, _, cx| ui::open_text(log.clone(), cx))
         });
         let (id, forgotten) = (self.id.clone(), account.clone());
-        let dismiss =
-            button("beside-dismiss", texts.dismiss).on_click(on_store(move |store, cx| {
+        let dismiss = button("beside-dismiss", texts.instance.dismiss).on_click(on_store(
+            move |store, cx| {
                 store.forget_beside(&id, &forgotten);
                 cx.notify();
-            }));
+            },
+        ));
         let buttons = [sign_in, again, anyway, log, Some(dismiss)];
         bad_mod::notice(look(cx).coral.opacity(0.14))
             .child(widgets::subtitle(store.name_of(account).to_owned()))
@@ -191,7 +204,7 @@ impl InstancePage {
         let id = self.id.clone();
         let anyway = Button::new("start-anyway")
             .small()
-            .label(texts.start_anyway)
+            .label(texts.instance.start_anyway)
             .on_click(on_store(move |store, cx| {
                 let options = PlayOptions {
                     anyway: true,
@@ -203,13 +216,13 @@ impl InstancePage {
         let again = error.is_worth_a_retry().then(|| {
             Button::new("start-again")
                 .small()
-                .label(texts.try_again)
+                .label(texts.common.try_again)
                 .on_click(on_store(move |store, cx| store.play(&id, cx)))
         });
         let sign_in = needs_sign_in(error).then(|| {
             Button::new("notice-sign-in")
                 .small()
-                .label(texts.sign_in)
+                .label(texts.common.sign_in)
                 .on_click(on_store(Store::go_to_sign_in))
         });
         let malware = match error {
@@ -220,11 +233,11 @@ impl InstancePage {
             let id = self.id.clone();
             let read = Button::new("read-report")
                 .small()
-                .label(texts.read_report)
+                .label(texts.instance.read_report)
                 .on_click(move |_, _, cx| cx.open_url(&report));
             let remove = Button::new("remove-malware")
                 .small()
-                .label(texts.move_to_trash)
+                .label(texts.common.move_to_trash)
                 .on_click(move |_, window, cx| {
                     let (id, path) = (id.clone(), format!("mods/{file}"));
                     let work = move |_: &mut Window, cx: &mut App| {
@@ -262,11 +275,11 @@ impl InstancePage {
         let blocked = self.blocked.iter().find(|it| !it.dismissed)?;
         let running = self.store.read(cx).play_state(&self.id) == PlayState::Running;
         let hint = running && !blocked.off_limits;
-        let undo = (!blocked.off_limits).then_some(texts.allow_hint);
+        let undo = (!blocked.off_limits).then_some(texts.instance.allow_hint);
         let path = blocked.path.clone();
         let dismiss = Button::new("dismiss-blocked")
             .small()
-            .label(texts.dismiss)
+            .label(texts.instance.dismiss)
             .on_click(cx.listener(move |this, _, _, cx| {
                 let (id, path) = (this.id.clone(), path.clone());
                 this.store
@@ -280,7 +293,7 @@ impl InstancePage {
                 .child(
                     self.blocked_text(blocked, cx)
                         .children(undo.map(|it| widgets::hint(it, cx)))
-                        .children(hint.then(|| widgets::note(texts.mods_next_start, cx))),
+                        .children(hint.then(|| widgets::note(texts.common.mods_next_start, cx))),
                 )
                 .children((!blocked.off_limits).then(|| self.allow_button("allow", blocked, cx)))
                 .child(dismiss),
@@ -290,8 +303,8 @@ impl InstancePage {
     /// The path, and who wanted what there.
     fn blocked_text(&self, blocked: &Blocked, cx: &App) -> Div {
         let texts = texts(cx);
-        let what = (texts.blocked)(blocked.suspect.as_deref(), blocked.write);
-        let forever = blocked.off_limits.then_some(texts.blocked_forever);
+        let what = (texts.instance.blocked)(blocked.suspect.as_deref(), blocked.write);
+        let forever = blocked.off_limits.then_some(texts.instance.blocked_forever);
         let path = forb_texts::short_path(&blocked.path);
         div()
             .flex_1()
@@ -316,7 +329,7 @@ impl InstancePage {
         let path = blocked.path.clone();
         Button::new(id)
             .small()
-            .label(texts(cx).allow)
+            .label(texts(cx).instance.allow)
             .on_click(cx.listener(move |this, _, _, cx| {
                 let (id, path) = (this.id.clone(), path.clone());
                 this.store
@@ -344,7 +357,7 @@ impl InstancePage {
                     .children(allow)
             })
             .collect();
-        let title = widgets::subtitle(texts(cx).blocked_before).pt(px(20.));
+        let title = widgets::subtitle(texts(cx).instance.blocked_before).pt(px(20.));
         Some(div().child(title).children(rows))
     }
 }

@@ -32,7 +32,7 @@ struct FromWebsite {
 
 /// Offers files for an instance once a browser downloaded them.
 pub(crate) fn show(id: InstanceId, window: &mut Window, cx: &mut App) {
-    show_with(texts(cx).from_website, id, window, cx);
+    show_with(texts(cx).common.from_website, id, window, cx);
 }
 
 /// Opens a search on CurseForge's website, and offers what's downloaded there if it's for an
@@ -49,7 +49,7 @@ pub(crate) fn open_curseforge(
     let version_id = instance.map(|it| it.version_id.as_str());
     cx.open_url(&curseforge_search(kind, text, version_id));
     if let Some(id) = id {
-        show_with(texts(cx).blocked_downloads, id, window, cx);
+        show_with(texts(cx).common.blocked_downloads, id, window, cx);
     }
 }
 
@@ -106,18 +106,22 @@ impl FromWebsite {
         let texts = texts(cx);
         let name = found.path.file_name().unwrap_or_default();
         let kind = match found.kind {
-            FileKind::Mod => texts.mods,
-            FileKind::Modpack => texts.modpacks,
-            FileKind::ResourcePack => texts.resource_packs,
-            FileKind::Shader => texts.shaders,
-            FileKind::DataPack => texts.data_packs,
-            FileKind::World => texts.worlds,
+            FileKind::Mod => texts.common.mods,
+            FileKind::Modpack => texts.common.modpacks,
+            FileKind::ResourcePack => texts.common.resource_packs,
+            FileKind::Shader => texts.common.shaders,
+            FileKind::DataPack => texts.common.data_packs,
+            FileKind::World => texts.common.worlds,
         };
         let is_added = self.added.contains(&found.path);
         let path = found.path.clone();
         let add = Button::new(("add-download", index))
             .small()
-            .label(if is_added { texts.added } else { texts.add })
+            .label(if is_added {
+                texts.browser.added
+            } else {
+                texts.common.add
+            })
             .loading(self.adding.contains(&found.path))
             .disabled(is_added)
             .on_click(cx.listener(move |this, _, _, cx| {
@@ -169,15 +173,15 @@ impl Render for FromWebsite {
         let found = match &self.found {
             Ok(found) => found.clone(),
             Err(_) => {
-                return page.child(widgets::paragraph(texts.no_downloads_folder, cx));
+                return page.child(widgets::paragraph(texts.browser.no_downloads_folder, cx));
             }
         };
-        let page = page.child(widgets::paragraph(texts.from_website_hint, cx));
+        let page = page.child(widgets::paragraph(texts.browser.from_website_hint, cx));
         if found.is_empty() {
             let waiting = widgets::row(cx)
                 .gap(px(8.))
                 .child(Spinner::new().small())
-                .child(widgets::note(texts.from_website_waiting, cx));
+                .child(widgets::note(texts.browser.from_website_waiting, cx));
             return page.child(waiting);
         }
 
@@ -186,7 +190,7 @@ impl Render for FromWebsite {
             .enumerate()
             .map(|(index, it)| self.row(index, it, cx))
             .collect();
-        let trust = widgets::hint(texts.from_website_trust, cx);
+        let trust = widgets::hint(texts.browser.from_website_trust, cx);
         let rows = div()
             .id("downloads")
             .max_h(px(260.))

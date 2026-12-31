@@ -87,7 +87,7 @@ pub(crate) fn failed(
     cx: &App,
 ) -> Div {
     let retry = Button::new("load-again")
-        .label(texts(cx).try_again)
+        .label(texts(cx).common.try_again)
         .on_click(retry);
     div()
         .flex()
@@ -257,5 +257,5 @@ pub(crate) fn memory_slider(slider: &Entity<SliderState>, cx: &App) -> Div {
     div()
         .pt(px(4.))
         .pb(px(18.))
-        .child(Slider::new(slider).accessibility_label(texts(cx).memory))
+        .child(Slider::new(slider).accessibility_label(texts(cx).common.memory))
 }

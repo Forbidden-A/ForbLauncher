@@ -31,9 +31,9 @@ pub(super) fn import(store: &Store, cx: &App) -> Div {
         .gap(px(16.))
         .child(widgets::quiet(
             if store.importing.importable.is_empty() {
-                texts.nothing_to_import
+                texts.common.nothing_to_import
             } else {
-                texts.import_hint
+                texts.new_instance.import_hint
             },
             cx,
         ))
@@ -56,9 +56,9 @@ fn group(index: usize, launcher: OtherLauncher, store: &Store, cx: &App) -> Opti
     let ready = instances.iter().filter(|(_, it)| store.can_import(it));
     let ready = ready.count();
     let name = if ready == instances.len() {
-        texts(cx).import_all.into()
+        texts(cx).new_instance.import_all.into()
     } else {
-        (texts(cx).import_some)(ready)
+        (texts(cx).new_instance.import_some)(ready)
     };
     let all = Button::new(("import-all", index))
         .primary()
@@ -83,9 +83,9 @@ fn row(index: usize, instance: &ImportableInstance, store: &Store, cx: &App) -> 
     let key = import_key(instance);
     let state = store.importing.imports.get(&key);
     let problem = match (&instance.problem, state) {
-        (Some(ImportProblem::Loader(loader)), _) => Some((texts.import_no_loader)(loader)),
-        (Some(ImportProblem::OwnPart(part)), _) => Some((texts.import_own_part)(part)),
-        (Some(ImportProblem::Unreadable), _) => Some(texts.import_unreadable.into()),
+        (Some(ImportProblem::Loader(loader)), _) => Some((texts.common.import_no_loader)(loader)),
+        (Some(ImportProblem::OwnPart(part)), _) => Some((texts.new_instance.import_own_part)(part)),
+        (Some(ImportProblem::Unreadable), _) => Some(texts.new_instance.import_unreadable.into()),
         (None, Some(Import::Failed(error))) => Some(texts.error(error)),
         (None, _) => None,
     };
@@ -99,13 +99,15 @@ fn row(index: usize, instance: &ImportableInstance, store: &Store, cx: &App) -> 
             let page = Page::Instance(id.clone());
             let open = Button::new(("open-import", index))
                 .ghost()
-                .label(texts.open)
+                .label(texts.common.open)
                 .on_click(ui::open(page));
             Some(open.into_any_element())
         }
-        None | Some(Import::Done(_)) => Some(button.label(texts.import).into_any_element()),
-        Some(Import::Failed(_)) => Some(button.label(texts.try_again).into_any_element()),
-        Some(Import::Waiting) => Some(widgets::note(texts.import_waiting, cx).into_any_element()),
+        None | Some(Import::Done(_)) => Some(button.label(texts.common.import).into_any_element()),
+        Some(Import::Failed(_)) => Some(button.label(texts.common.try_again).into_any_element()),
+        Some(Import::Waiting) => {
+            Some(widgets::note(texts.new_instance.import_waiting, cx).into_any_element())
+        }
         Some(Import::Running(_)) => {
             let fraction = store
                 .tasks
@@ -113,7 +115,7 @@ fn row(index: usize, instance: &ImportableInstance, store: &Store, cx: &App) -> 
                 .and_then(|task| task.fraction());
             let text = match fraction {
                 Some(fraction) if fraction < 1. => texts.share(fraction),
-                _ => texts.import_copying.into(),
+                _ => texts.new_instance.import_copying.into(),
             };
             let running = widgets::row(cx)
                 .gap(px(8.))

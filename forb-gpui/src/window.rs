@@ -256,7 +256,7 @@ impl MainWindow {
             Button::new("retry-problem")
                 .primary()
                 .small()
-                .label(texts(cx).try_again)
+                .label(texts(cx).common.try_again)
                 .on_click(on_store(move |store, cx| {
                     store.problem = None;
                     retry(store, cx);
@@ -274,12 +274,12 @@ impl MainWindow {
                 )
                 .children(retry)
                 .child(
-                    widgets::close_button("close-problem", texts(cx).close).on_click(on_store(
-                        |store, cx| {
+                    widgets::close_button("close-problem", texts(cx).common.close).on_click(
+                        on_store(|store, cx| {
                             store.problem = None;
                             cx.notify();
-                        },
-                    )),
+                        }),
+                    ),
                 ),
         )
     }
@@ -298,8 +298,8 @@ impl MainWindow {
             let open = file.page.clone().filter(|_| !file.done).map(|page| {
                 Button::new(("open-blocked", index))
                     .small()
-                    .label(texts.open)
-                    .accessibility_label(format!("{}: {}", texts.open, file.name))
+                    .label(texts.common.open)
+                    .accessibility_label(format!("{}: {}", texts.common.open, file.name))
                     .on_click(move |_, _, cx| cx.open_url(&page))
             });
             let name = full_text(file.name.clone());
@@ -319,7 +319,7 @@ impl MainWindow {
         let cancel = Button::new("cancel-blocked")
             .ghost()
             .small()
-            .label(texts.cancel)
+            .label(texts.common.cancel)
             .on_click(on_store(|store, _| store.forb.stop_waiting_for_downloads()));
         let title = div()
             .flex_1()
@@ -327,9 +327,9 @@ impl MainWindow {
             .child(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(widgets::paragraph(texts.blocked_downloads, cx)),
+                    .child(widgets::paragraph(texts.common.blocked_downloads, cx)),
             )
-            .child(widgets::hint(texts.blocked_downloads_hint, cx));
+            .child(widgets::hint(texts.window.blocked_downloads_hint, cx));
         let title = widgets::row(cx).gap(px(10.)).child(title).child(cancel);
         Some(
             widgets::strip(look(cx).panel, cx)
@@ -346,13 +346,13 @@ impl MainWindow {
         if !self.store.read(cx).own_update.says_that_its_a_copy {
             return None;
         }
-        let close = widgets::close_button("close-copy-hint", texts(cx).close).on_click(on_store(
-            |store, cx| {
+        let close = widgets::close_button("close-copy-hint", texts(cx).common.close).on_click(
+            on_store(|store, cx| {
                 store.own_update.says_that_its_a_copy = false;
                 cx.notify();
-            },
-        ));
-        let text = widgets::paragraph(texts(cx).error_runs_as_copy, cx);
+            }),
+        );
+        let text = widgets::paragraph(texts(cx).errors.error_runs_as_copy, cx);
         Some(
             widgets::strip(look(cx).panel, cx)
                 .text_size(text_size(13.))
@@ -372,38 +372,38 @@ impl MainWindow {
                 let restart = Button::new("restart-forb")
                     .primary()
                     .small()
-                    .label(texts.restart)
+                    .label(texts.common.restart)
                     .on_click(|_, _, cx| ui::restart(cx));
-                (texts.forb_updated.to_owned(), restart)
+                (texts.window.forb_updated.to_owned(), restart)
             }
             state => {
                 let page = update.page.clone();
                 let button = Button::new("update-forb").primary().small();
                 let button = if update.can_install() {
                     button
-                        .label(texts.update)
+                        .label(texts.common.update)
                         .loading(state == ForbUpdateState::Installing)
                         .on_click(on_store(Store::install_forb_update))
                 } else {
                     button
-                        .label(texts.open)
+                        .label(texts.common.open)
                         .on_click(move |_, _, cx| cx.open_url(&page))
                 };
-                ((texts.new_forb)(&update.version), button)
+                ((texts.window.new_forb)(&update.version), button)
             }
         };
         let page = update.page.clone();
         let notes = Button::new("forb-notes")
             .ghost()
             .small()
-            .label(texts.whats_new)
+            .label(texts.common.whats_new)
             .on_click(move |_, _, cx| cx.open_url(&page));
-        let close = widgets::close_button("hide-forb-update", texts.close).on_click(on_store(
-            |store, cx| {
+        let close = widgets::close_button("hide-forb-update", texts.common.close).on_click(
+            on_store(|store, cx| {
                 store.own_update.state = ForbUpdateState::Hidden;
                 cx.notify();
-            },
-        ));
+            }),
+        );
         Some(
             widgets::strip(look(cx).panel, cx)
                 .child(div().flex_1().min_w_0().truncate().child(full_text(text)))
@@ -614,17 +614,17 @@ impl FailedWindow {
         let texts = texts(cx);
         let retry = Button::new("try-again")
             .primary()
-            .label(texts.try_again_now)
+            .label(texts.window.try_again_now)
             .on_click(|_, _, cx| cx.restart());
         let choose = Button::new("choose-folder")
-            .label(texts.choose_other_folder)
+            .label(texts.window.choose_other_folder)
             .on_click(cx.listener(|_, _, _, cx| {
                 ui::choose_one(ui::Wanted::Folder, cx, |this, folder, cx| {
                     this.use_folder(Some(&folder), cx);
                 });
             }));
         let start_fresh = Button::new("start-fresh")
-            .label(texts.start_fresh)
+            .label(texts.window.start_fresh)
             .on_click(cx.listener(|this, _, _, cx| this.use_folder(None, cx)));
         let buttons = widgets::row(cx)
             .gap(px(10.))
@@ -637,7 +637,7 @@ impl FailedWindow {
                 .flex_col()
                 .gap(px(12.))
                 .child(buttons)
-                .child(widgets::hint(texts.start_fresh_hint, cx)),
+                .child(widgets::hint(texts.window.start_fresh_hint, cx)),
         )
     }
 
@@ -671,7 +671,7 @@ impl Render for FailedWindow {
                     .gap(px(12.))
                     .px(px(40.))
                     .pt(px(80.))
-                    .child(widgets::title(texts.cannot_start, cx))
+                    .child(widgets::title(texts.window.cannot_start, cx))
                     .child(widgets::paragraph(texts.error(&self.error), cx))
                     .children(self.ways_out(cx)),
             )

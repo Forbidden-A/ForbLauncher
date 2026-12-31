@@ -159,7 +159,7 @@ impl Browser {
 
     /// Chooses the version of Minecraft that modpacks should be for.
     fn version_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let any = texts(cx).any_version;
+        let any = texts(cx).browser.any_version;
         let versions = self.store.read(cx).making.versions.as_ref();
         let ids = versions.map(|it| {
             let releases = it.to_choose(IncludedVersions::default(), None);
@@ -192,7 +192,7 @@ impl Browser {
 
     /// Chooses the mod loader that modpacks should be for.
     fn loader_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let any = texts(cx).any_loader;
+        let any = texts(cx).browser.any_loader;
         let name = move |it: Option<LoaderKind>| match it {
             Some(kind) => kind.to_string(),
             None => any.into(),
@@ -223,8 +223,8 @@ impl Browser {
         let texts = texts(cx);
         let (all, chosen) = (self.categories.clone(), self.chosen_categories.clone());
         let label = match chosen.len() {
-            0 => texts.categories.to_owned(),
-            count => format!("{} · {count}", texts.categories),
+            0 => texts.browser.categories.to_owned(),
+            count => format!("{} · {count}", texts.browser.categories),
         };
         let page = cx.weak_entity();
         Button::new("categories")
@@ -262,10 +262,10 @@ impl Browser {
         let texts = texts(cx);
         let (chosen, page) = (self.sort, cx.weak_entity());
         let name = move |sort| match sort {
-            ProjectSort::Best => texts.sort_best,
-            ProjectSort::Downloads => texts.sort_downloads,
-            ProjectSort::Updated => texts.sort_updated,
-            ProjectSort::Newest => texts.sort_newest,
+            ProjectSort::Best => texts.browser.sort_best,
+            ProjectSort::Downloads => texts.browser.sort_downloads,
+            ProjectSort::Updated => texts.browser.sort_updated,
+            ProjectSort::Newest => texts.common.sort_newest,
         };
         Button::new("sort-projects")
             .ghost()
@@ -305,7 +305,7 @@ impl Browser {
         if let Some(id) = self.without_loader(cx) {
             let button = add_loader_button(id, cx);
             return div()
-                .child(quiet(texts.error_no_loader.into(), cx))
+                .child(quiet(texts.errors.error_no_loader.into(), cx))
                 .child(button)
                 .into_any_element();
         }
@@ -321,13 +321,13 @@ impl Browser {
         let skip = self.next.filter(|_| !searching && self.problem.is_none());
         let more = skip.map(|skip| {
             let more = Button::new("more")
-                .label(texts.show_more)
+                .label(texts.browser.show_more)
                 .on_click(cx.listener(move |this, _, _, cx| this.search(skip, Duration::ZERO, cx)));
             widgets::row(cx).pt(px(16.)).child(more)
         });
         let problem = self.problem.as_ref().map(|problem| {
             let again = Button::new("again")
-                .label(texts.try_again)
+                .label(texts.common.try_again)
                 .on_click(cx.listener(|this, _, _, cx| {
                     let skip = this.next.unwrap_or(0);
                     this.search(skip, Duration::ZERO, cx);
@@ -338,12 +338,12 @@ impl Browser {
             );
             let settings = needs_key.then(|| {
                 Button::new("open-settings")
-                    .label(texts.settings)
+                    .label(texts.common.settings)
                     .on_click(on_store(|store, cx| store.open(Page::Settings, cx)))
             });
             let website = needs_key.then(|| {
                 Button::new("open-website")
-                    .label(texts.open_website)
+                    .label(texts.browser.open_website)
                     .on_click(cx.listener(|this, _, window, cx| {
                         let text = ui::text_of(&this.text, cx);
                         let id = this.instance.clone();
@@ -373,7 +373,7 @@ impl Browser {
                 it.child(widgets::row(cx).pt(px(16.)).child(Spinner::new()))
             })
             .when(empty && !searching, |it| {
-                it.child(quiet(texts.nothing_found.into(), cx))
+                it.child(quiet(texts.common.nothing_found.into(), cx))
             })
             .into_any_element()
     }
@@ -390,7 +390,7 @@ impl Browser {
                 .object_fit(ObjectFit::Cover)
         });
         let is_open = self.is_open(project);
-        let downloads = (texts.downloads)(&texts.short_number(project.downloads));
+        let downloads = (texts.browser.downloads)(&texts.short_number(project.downloads));
         let facts = [project.author.clone(), downloads]
             .into_iter()
             .filter(|it| !it.is_empty());

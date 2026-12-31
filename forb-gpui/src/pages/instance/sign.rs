@@ -148,16 +148,16 @@ impl InstancePage {
             .border_0()
             .font_weight(FontWeight::SEMIBOLD)
             .icon(Icon::new(IconName::SlidersHorizontal).with_size(px(16.)))
-            .label(texts.instance_options)
+            .label(texts.instance.instance_options)
             .on_click(cx.listener(|this, _, window, cx| {
                 this.open_large(Some(Large::Settings), window, cx);
             }));
-        let folder = button("folder", IconName::Folder, texts.open_folder).on_click(cx.listener(
-            |this, _, _, cx| {
+        let folder = button("folder", IconName::Folder, texts.common.open_folder).on_click(
+            cx.listener(|this, _, _, cx| {
                 this.store
                     .update(cx, |store, cx| store.show_folder(&this.id, cx));
-            },
-        ));
+            }),
+        );
         let buttons = widgets::row(cx)
             .gap(px(8.))
             .child(play(instance, state, store, cx))
@@ -209,14 +209,14 @@ fn facts(instance: &Instance, state: PlayState, store: &Store, cx: &App) -> Vec<
     let since = store.games.get(&instance.id).and_then(|it| it.started_at);
     let last = match (state, since, instance.last_played) {
         (PlayState::Running, Some(since), _) => {
-            (texts.playing_for)(&(texts.duration)(widgets::since(since)))
+            (texts.instance.playing_for)(&(texts.common.duration)(widgets::since(since)))
         }
-        (_, _, Some(time)) => (texts.played_on)(Day::of(time)),
-        (_, _, None) => texts.not_played.into(),
+        (_, _, Some(time)) => (texts.common.played_on)(Day::of(time)),
+        (_, _, None) => texts.common.not_played.into(),
     };
     let total = widgets::worth_time(instance.time_played);
     let total = total.filter(|_| store.settings.appearance.shows_playtime());
-    let total = total.map(texts.time_played);
+    let total = total.map(texts.common.time_played);
     version.into_iter().chain([last]).chain(total).collect()
 }
 
@@ -246,7 +246,7 @@ fn play(
         .when(is_ready || is_running, |it| it.rounded_e(px(0.), cx))
         .disabled(state == PlayState::Quitting)
         .accessibility_label(name)
-        .when(cancels, |it| it.tooltip(texts(cx).cancel))
+        .when(cancels, |it| it.tooltip(texts(cx).common.cancel))
         .child(
             widgets::row(cx)
                 .gap(px(11.))
@@ -282,10 +282,10 @@ fn running_menu(
     cx: &App,
 ) -> impl IntoElement + use<> {
     let id = id.clone();
-    let name = texts(cx).more_ways_to_play;
+    let name = texts(cx).instance.more_ways_to_play;
     widgets::menu_beside("running-menu", name, chunk, height, cx).dropdown_menu(
         move |menu, window, cx| {
-            let restart = ui::asking_item(texts(cx).restart, &id, ask_to_restart);
+            let restart = ui::asking_item(texts(cx).common.restart, &id, ask_to_restart);
             beside_menu(menu.item(restart), &id, window, cx)
         },
     )
@@ -295,9 +295,9 @@ fn running_menu(
 fn ask_to_restart(id: &InstanceId, window: &mut Window, cx: &mut App) {
     let (texts, id) = (texts(cx), id.clone());
     ui::confirm(
-        texts.restart_question,
-        texts.restart_details,
-        texts.restart,
+        texts.instance.restart_question,
+        texts.instance.restart_details,
+        texts.common.restart,
         ui::Risk::Harmless,
         move |_, cx| Store::global(cx).update(cx, |store, cx| store.restart(&id, cx)),
         window,

@@ -55,7 +55,7 @@ pub(crate) struct HomePage {
 impl HomePage {
     /// Creates the page.
     pub(crate) fn new(store: &Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder(texts(cx).search));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(texts(cx).common.search));
         let subscriptions = [
             cx.observe(store, |this, _, cx| {
                 this.read_changed_places(cx);
@@ -117,7 +117,9 @@ impl HomePage {
         let texts = texts(cx);
         let chips = self.chips(cx);
         let store = self.store.read(cx);
-        let title = widgets::title(texts.home, cx).flex_none().ps(px(6.), cx);
+        let title = widgets::title(texts.common.home, cx)
+            .flex_none()
+            .ps(px(6.), cx);
         let search = widgets::search_field(&self.search, look(cx).panel, cx)
             .h(BUTTON)
             .w(px(200.))
@@ -126,14 +128,14 @@ impl HomePage {
         let updates = widgets::icon_button(
             "home-updates",
             assets::IconName::Download,
-            texts.all_updates,
+            texts.common.all_updates,
             BUTTON,
         )
         .bg(look(cx).panel)
         .on_click(ui::open(Page::Updates));
         let new = Button::new("new-instance")
             .icon(IconName::Plus)
-            .label(texts.new_instance)
+            .label(texts.common.new_instance)
             .on_click(ui::open(Page::NewInstance));
         let tools = widgets::row(cx)
             .gap(px(10.))
@@ -195,7 +197,9 @@ impl HomePage {
     ) -> AnyElement {
         let look = look(cx);
         let is_current = self.folder == folder;
-        let name = folder.clone().unwrap_or_else(|| texts(cx).show_all.into());
+        let name = folder
+            .clone()
+            .unwrap_or_else(|| texts(cx).home.show_all.into());
         let shown = folder.clone();
         let chip = Button::new(("folder", index))
             .h(px(34.))
@@ -204,7 +208,7 @@ impl HomePage {
             .border_0()
             .bg(if is_current { look.current } else { look.panel })
             .font_weight(FontWeight::SEMIBOLD)
-            .accessibility_label((texts(cx).folder_count)(&name, count))
+            .accessibility_label((texts(cx).home.folder_count)(&name, count))
             .child(name)
             .child(
                 div()
@@ -225,7 +229,7 @@ impl HomePage {
             .child(chip)
             .context_menu(move |menu, _, cx| {
                 let (view, folder) = (view.clone(), folder.clone());
-                menu.item(ui::item(texts(cx).rename, move |window, cx| {
+                menu.item(ui::item(texts(cx).common.rename, move |window, cx| {
                     rename_folder(&view, &folder, window, cx);
                 }))
             })
@@ -238,10 +242,10 @@ fn rename_folder(view: &WeakEntity<HomePage>, old: &str, window: &mut Window, cx
     let texts = texts(cx);
     let (view, from) = (view.clone(), old.to_owned());
     ui::ask_text(
-        texts.rename,
+        texts.common.rename,
         None,
         old,
-        texts.save,
+        texts.common.save,
         move |name, _, cx| {
             let _ = view.update(cx, |this, _| {
                 if this.folder.as_ref() == Some(&from) {
@@ -270,7 +274,7 @@ fn sort_button(store: &Store, cx: &App) -> impl IntoElement + use<> {
         .font_weight(FontWeight::SEMIBOLD)
         .icon(Icon::new(assets::IconName::ArrowUpDown).with_size(px(16.)))
         .label(texts(cx).library_sort(sort))
-        .tooltip(texts(cx).sort_by)
+        .tooltip(texts(cx).common.sort_by)
         .dropdown_menu(move |menu, _, cx| {
             LibrarySort::ALL.into_iter().fold(menu, |menu, choice| {
                 let name = texts(cx).library_sort(choice);
@@ -286,9 +290,9 @@ fn sort_button(store: &Store, cx: &App) -> impl IntoElement + use<> {
 fn list_button(store: &Store, cx: &App) -> Button {
     let is_list = store.settings.appearance.shows_list();
     let (icon, name) = if is_list {
-        (assets::IconName::LayoutGrid, texts(cx).show_as_cards)
+        (assets::IconName::LayoutGrid, texts(cx).home.show_as_cards)
     } else {
-        (assets::IconName::List, texts(cx).show_as_list)
+        (assets::IconName::List, texts(cx).home.show_as_list)
     };
     widgets::icon_button("home-list", icon, name, BUTTON)
         .bg(look(cx).panel)
@@ -305,17 +309,17 @@ fn deleted(store: &Store, cx: &App) -> Option<Div> {
     }
     let undo = Button::new("undo-delete")
         .small()
-        .label(texts(cx).undo)
+        .label(texts(cx).common.undo)
         .on_click(on_store(|store, cx| {
             store.run_command(cx, |forb| async move { forb.undo_delete().await });
         }));
-    let close = widgets::close_button("hide-deleted", texts(cx).close)
+    let close = widgets::close_button("hide-deleted", texts(cx).common.close)
         .on_click(on_store(Store::hide_deleted));
     let text = div()
         .flex_1()
         .min_w_0()
         .truncate()
-        .child(full_text((texts(cx).was_deleted)(name)));
+        .child(full_text((texts(cx).home.was_deleted)(name)));
     Some(
         widgets::strip(look(cx).panel, cx)
             .child(text)
@@ -329,17 +333,17 @@ fn broken(index: usize, broken: &BrokenInstance, cx: &App) -> Div {
     let (file, shown) = (broken.file.clone(), broken.file.clone());
     let open = Button::new(("open-broken", index))
         .small()
-        .label(texts(cx).open_file)
+        .label(texts(cx).home.open_file)
         .on_click(move |_, _, cx| ui::open_text(file.clone(), cx));
     let show = Button::new(("show-broken", index))
         .small()
-        .label(texts(cx).show_file)
+        .label(texts(cx).common.show_file)
         .on_click(move |_, _, cx| cx.reveal_path(&shown));
     let is_copy = matches!(broken.error, ForbError::RepeatedInstance(_));
     let copied = broken.clone();
     let split = Button::new(("split-broken", index))
         .small()
-        .label(texts(cx).own_instance)
+        .label(texts(cx).home.own_instance)
         .on_click(on_store(move |store, cx| {
             let broken = copied.clone();
             store.run_command(cx, |forb| async move { forb.give_new_id(&broken).await });
@@ -366,12 +370,12 @@ fn empty(store: &Store, cx: &App) -> impl IntoElement + use<> {
     let texts = texts(cx);
     let new = Button::new("first-instance")
         .icon(IconName::Plus)
-        .label(texts.new_instance)
+        .label(texts.common.new_instance)
         .on_click(ui::open(Page::NewInstance));
     let import = Button::new("first-import")
         .h(BUTTON)
         .px(px(16.))
-        .label(texts.import)
+        .label(texts.common.import)
         .on_click(on_store(|store, cx| {
             store.make_instance(NewFrom::Launchers, cx);
         }));
@@ -383,8 +387,8 @@ fn empty(store: &Store, cx: &App) -> impl IntoElement + use<> {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(widgets::heading(21., texts.library_empty))
-            .child(widgets::quiet(texts.library_empty_hint, cx))
+            .child(widgets::heading(21., texts.home.library_empty))
+            .child(widgets::quiet(texts.home.library_empty_hint, cx))
             .child(
                 widgets::row(cx)
                     .pt(px(12.))
@@ -409,7 +413,7 @@ impl HomePage {
         let last = store.instances.last_played().map(|it| &it.id);
         let nothing = shown
             .is_empty()
-            .then(|| widgets::strip(look(cx).panel, cx).child(texts(cx).no_matches));
+            .then(|| widgets::strip(look(cx).panel, cx).child(texts(cx).common.no_matches));
         let is_list = store.settings.appearance.shows_list();
         let part = if is_list { row } else { card };
         let parts: Vec<_> = shown

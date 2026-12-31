@@ -86,20 +86,25 @@ impl SettingsPage {
         let backups = LauncherSwitch::WorldBackups;
         let rows = [
             self.switch(
-                texts.back_up_worlds,
-                Some(texts.back_up_worlds_hint),
+                texts.settings.back_up_worlds,
+                Some(texts.settings.back_up_worlds_hint),
                 backups,
                 cx,
             ),
             self.switch(
-                texts.malware_check,
-                Some(texts.malware_check_hint),
+                texts.settings.malware_check,
+                Some(texts.settings.malware_check_hint),
                 LauncherSwitch::MalwareCheck,
                 cx,
             ),
-            self.switch(texts.look_for_forb, None, LauncherSwitch::ForbUpdates, cx),
+            self.switch(
+                texts.settings.look_for_forb,
+                None,
+                LauncherSwitch::ForbUpdates,
+                cx,
+            ),
         ];
-        self.sections.section(texts.safety, rows)
+        self.sections.section(texts.settings.safety, rows)
     }
 
     /// What Forb tells the player about.
@@ -107,19 +112,19 @@ impl SettingsPage {
         let texts = texts(cx);
         let rows = [
             self.switch(
-                texts.crash_notifications,
-                Some(texts.notifications_hint),
+                texts.settings.crash_notifications,
+                Some(texts.settings.notifications_hint),
                 LauncherSwitch::Notifications,
                 cx,
             ),
             self.switch(
-                texts.ready_notification,
-                Some(texts.ready_notification_hint),
+                texts.settings.ready_notification,
+                Some(texts.settings.ready_notification_hint),
                 LauncherSwitch::ReadyNotification,
                 cx,
             ),
         ];
-        self.sections.section(texts.notifications, rows)
+        self.sections.section(texts.settings.notifications, rows)
     }
 
     /// What Forb does while a game runs.
@@ -127,17 +132,17 @@ impl SettingsPage {
         let texts = texts(cx);
         let launcher = &self.store.read(cx).settings.launcher;
         let menu_bar = if cfg!(target_os = "macos") {
-            texts.menu_bar
+            texts.settings.menu_bar
         } else {
-            texts.tray_icon
+            texts.settings.tray_icon
         };
-        let menu_bar_hint = Some(texts.menu_bar_hint);
+        let menu_bar_hint = Some(texts.settings.menu_bar_hint);
         let rows = [
             while_playing(launcher, cx),
             self.switch(menu_bar, menu_bar_hint, LauncherSwitch::MenuBar, cx),
             play_reminder(launcher, cx),
         ];
-        self.sections.section(texts.while_playing, rows)
+        self.sections.section(texts.settings.while_playing, rows)
     }
 
     /// How Forb gets things from the internet.
@@ -146,40 +151,40 @@ impl SettingsPage {
         let restart = self.needs_restart.then(|| {
             let restart = Button::new("restart-now")
                 .small()
-                .label(texts.restart)
+                .label(texts.common.restart)
                 .on_click(|_, _, cx| ui::restart(cx));
-            widgets::setting(texts.after_restart, None, restart, cx)
+            widgets::setting(texts.settings.after_restart, None, restart, cx)
         });
         let wrong = self.wrong_network;
         let rows = [
             widgets::checked_setting(
-                texts.proxy,
-                texts.proxy_hint,
-                wrong.proxy.then(|| texts.proxy_wrong.into()),
+                texts.settings.proxy,
+                texts.settings.proxy_hint,
+                wrong.proxy.then(|| texts.settings.proxy_wrong.into()),
                 field(Input::new(&self.proxy)),
                 cx,
             ),
             widgets::checked_setting(
-                texts.downloads_at_once,
-                texts.downloads_hint,
+                texts.settings.downloads_at_once,
+                texts.settings.downloads_hint,
                 wrong
                     .downloads
-                    .then(|| (texts.downloads_wrong)(NetworkSettings::MOST_DOWNLOADS)),
+                    .then(|| (texts.settings.downloads_wrong)(NetworkSettings::MOST_DOWNLOADS)),
                 field(Input::new(&self.downloads)),
                 cx,
             ),
             widgets::checked_setting(
-                texts.curseforge_key,
-                texts.curseforge_key_hint,
+                texts.settings.curseforge_key,
+                texts.settings.curseforge_key_hint,
                 wrong
                     .curseforge_key
-                    .then(|| texts.curseforge_key_wrong.into()),
+                    .then(|| texts.settings.curseforge_key_wrong.into()),
                 field(Input::new(&self.curseforge_key).mask_toggle()),
                 cx,
             ),
         ];
         self.sections
-            .section(texts.internet, rows.into_iter().chain(restart))
+            .section(texts.settings.internet, rows.into_iter().chain(restart))
     }
 
     /// What Forb tells others about itself.
@@ -193,25 +198,25 @@ impl SettingsPage {
         };
         let rows = [
             row(
-                texts.user_agent,
-                texts.user_agent_hint,
-                wrong.user_agent.then_some(texts.user_agent_wrong),
+                texts.settings.user_agent,
+                texts.settings.user_agent_hint,
+                wrong.user_agent.then_some(texts.settings.user_agent_wrong),
                 &self.user_agent,
             ),
             row(
-                texts.microsoft_app,
-                texts.microsoft_app_hint,
-                wrong.microsoft_app.then_some(texts.app_wrong),
+                texts.settings.microsoft_app,
+                texts.settings.microsoft_app_hint,
+                wrong.microsoft_app.then_some(texts.settings.app_wrong),
                 &self.microsoft_app,
             ),
             row(
-                texts.discord_app,
-                texts.discord_app_hint,
-                wrong.discord_app.then_some(texts.app_wrong),
+                texts.settings.discord_app,
+                texts.settings.discord_app_hint,
+                wrong.discord_app.then_some(texts.settings.app_wrong),
                 &self.discord_app,
             ),
         ];
-        self.sections.section(texts.advanced, rows)
+        self.sections.section(texts.settings.advanced, rows)
     }
 }
 
@@ -222,17 +227,17 @@ const ID: Pixels = px(330.);
 fn while_playing(launcher: &LauncherSettings, cx: &App) -> Div {
     let texts = texts(cx);
     let name = |it: WhilePlaying| match it {
-        WhilePlaying::Stay => texts.forb_stays,
-        WhilePlaying::Hide => texts.forb_hides,
-        WhilePlaying::MenuBar if cfg!(target_os = "macos") => texts.forb_in_menu_bar,
-        WhilePlaying::MenuBar => texts.forb_in_tray,
-        WhilePlaying::Quit => texts.forb_quits,
+        WhilePlaying::Stay => texts.settings.forb_stays,
+        WhilePlaying::Hide => texts.settings.forb_hides,
+        WhilePlaying::MenuBar if cfg!(target_os = "macos") => texts.settings.forb_in_menu_bar,
+        WhilePlaying::MenuBar => texts.settings.forb_in_tray,
+        WhilePlaying::Quit => texts.settings.forb_quits,
     };
     let chosen = launcher.while_playing.unwrap_or_default();
     let hint = match chosen {
         WhilePlaying::Stay | WhilePlaying::Hide => None,
-        WhilePlaying::MenuBar => Some(texts.forb_in_menu_bar_hint.into()),
-        WhilePlaying::Quit => Some(texts.forb_quits_hint.into()),
+        WhilePlaying::MenuBar => Some(texts.settings.forb_in_menu_bar_hint.into()),
+        WhilePlaying::Quit => Some(texts.settings.forb_quits_hint.into()),
     };
     let menu = widgets::dropdown("while-playing", name(chosen), px(190.), cx);
     let menu = menu.dropdown_menu(move |menu, _, _| {
@@ -243,7 +248,7 @@ fn while_playing(launcher: &LauncherSettings, cx: &App) -> Div {
             menu.item(ui::item(name(it), choose).checked(it == chosen))
         })
     });
-    widgets::setting(texts.forbs_window, hint, menu, cx)
+    widgets::setting(texts.settings.forbs_window, hint, menu, cx)
 }
 
 /// After how long Forb suggests a break.
@@ -251,8 +256,8 @@ fn play_reminder(launcher: &LauncherSettings, cx: &App) -> Div {
     let texts = texts(cx);
     let chosen = launcher.play_reminder;
     let name = move |minutes: Option<u32>| match minutes {
-        Some(minutes) => (texts.hours_short)(minutes / 60),
-        None => texts.never.to_owned(),
+        Some(minutes) => (texts.settings.hours_short)(minutes / 60),
+        None => texts.settings.never.to_owned(),
     };
     let menu = widgets::dropdown("play-reminder", name(chosen), px(120.), cx);
     let menu = menu.dropdown_menu(move |menu, _, _| {
@@ -264,8 +269,8 @@ fn play_reminder(launcher: &LauncherSettings, cx: &App) -> Div {
             menu.item(ui::item(name(minutes), choose).checked(minutes == chosen))
         })
     });
-    let hint = Some(texts.play_reminder_hint.into());
-    widgets::setting(texts.play_reminder, hint, menu, cx)
+    let hint = Some(texts.settings.play_reminder_hint.into());
+    widgets::setting(texts.settings.play_reminder, hint, menu, cx)
 }
 
 /// A field at the end of a setting's line.
@@ -279,7 +284,7 @@ pub(super) fn folders(launcher: &LauncherSettings, cx: &App) -> Div {
     let texts = texts(cx);
     let add = Button::new("add-folder")
         .small()
-        .label(texts.add_folder)
+        .label(texts.settings.add_folder)
         .on_click(|_, _, cx| {
             Store::global(cx).update(cx, |_, cx| {
                 ui::choose(Wanted::Folders, cx, |store, paths, cx| {
@@ -307,7 +312,7 @@ pub(super) fn folders(launcher: &LauncherSettings, cx: &App) -> Div {
                         .truncate(),
                 )
                 .child(
-                    widgets::close_button(("remove-folder", index), texts.remove).on_click(
+                    widgets::close_button(("remove-folder", index), texts.common.remove).on_click(
                         on_store(move |store, cx| {
                             store.change_folders(cx, |folders| {
                                 folders.remove(index);
@@ -316,8 +321,8 @@ pub(super) fn folders(launcher: &LauncherSettings, cx: &App) -> Div {
                     ),
                 )
         });
-    let hint = Some(texts.folders_hint.into());
+    let hint = Some(texts.settings.folders_hint.into());
     div()
-        .child(widgets::setting(texts.folders, hint, add, cx))
+        .child(widgets::setting(texts.settings.folders, hint, add, cx))
         .children(folders)
 }

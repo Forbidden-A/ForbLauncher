@@ -74,25 +74,25 @@ impl SettingsForm {
             .argument_problems
             .iter()
             .map(|it| match it {
-                ArgumentProblem::NoDash(text) => (texts.argument_no_dash)(text),
+                ArgumentProblem::NoDash(text) => (texts.settings.argument_no_dash)(text),
                 ArgumentProblem::TooMuchMemory {
                     wanted_mb,
                     total_mb,
                 } => {
                     let size =
                         |megabytes: u64| texts.gigabytes(megabytes.try_into().unwrap_or(u32::MAX));
-                    (texts.argument_memory)(&size(*wanted_mb), &size(*total_mb))
+                    (texts.settings.argument_memory)(&size(*wanted_mb), &size(*total_mb))
                 }
                 ArgumentProblem::FromJava {
                     major_version,
                     message,
                     stops: true,
-                } => (texts.argument_refused)(*major_version, message),
+                } => (texts.settings.argument_refused)(*major_version, message),
                 ArgumentProblem::FromJava {
                     major_version,
                     message,
                     stops: false,
-                } => (texts.argument_ignored)(*major_version, message),
+                } => (texts.settings.argument_ignored)(*major_version, message),
             })
             .collect();
         (!problems.is_empty()).then(|| problems.join("\n"))
@@ -146,10 +146,12 @@ impl SettingsForm {
         let inherited = self.global.as_ref().and_then(|it| it.memory_mb);
         let hint = match (own, inherited, &self.global) {
             (Some(megabytes), ..) => texts.gigabytes(megabytes),
-            (None, Some(megabytes), _) => (texts.as_everywhere)(&texts.gigabytes(megabytes)),
+            (None, Some(megabytes), _) => (texts.common.as_everywhere)(&texts.gigabytes(megabytes)),
             (None, None, _) => match &self.opinions {
-                Some(it) => (texts.memory_for_mods)(&texts.gigabytes(it.memory_mb), it.mods),
-                None => texts.memory_automatic.into(),
+                Some(it) => {
+                    (texts.settings.memory_for_mods)(&texts.gigabytes(it.memory_mb), it.mods)
+                }
+                None => texts.common.memory_automatic.into(),
             },
         };
 
@@ -159,7 +161,7 @@ impl SettingsForm {
             this.changed(cx);
         });
         let choices = widgets::automatic_or_own("own-memory", own.is_some(), choose, cx);
-        let line = widgets::setting(texts.memory, Some(hint), choices, cx);
+        let line = widgets::setting(texts.common.memory, Some(hint), choices, cx);
         if own.is_none() {
             return line;
         }
@@ -179,11 +181,11 @@ impl SettingsForm {
             .as_ref()
             .and_then(|it| it.java_arguments.as_ref());
         let hint = match inherited {
-            _ if own => texts.arguments_own.into(),
-            Some(arguments) => (texts.as_everywhere)(&arguments.join(" ")),
+            _ if own => texts.settings.arguments_own.into(),
+            Some(arguments) => (texts.common.as_everywhere)(&arguments.join(" ")),
             None => match &self.opinions {
-                Some(it) => (texts.arguments_chosen)(&it.java_arguments.join(" ")),
-                None => texts.arguments_automatic.into(),
+                Some(it) => (texts.settings.arguments_chosen)(&it.java_arguments.join(" ")),
+                None => texts.settings.arguments_automatic.into(),
             },
         };
 
@@ -196,10 +198,10 @@ impl SettingsForm {
                 this.changed(cx);
             }));
         if !own {
-            return widgets::setting(texts.java_arguments, Some(hint), choose, cx);
+            return widgets::setting(texts.settings.java_arguments, Some(hint), choose, cx);
         }
         with_text(
-            widgets::setting(texts.java_arguments, Some(hint), choose, cx),
+            widgets::setting(texts.settings.java_arguments, Some(hint), choose, cx),
             &self.arguments,
             self.argument_problem(cx),
             cx,
@@ -222,9 +224,9 @@ impl SettingsForm {
             };
             (JavaKind::From(vendor), name.into())
         });
-        let kinds = iter::once((JavaKind::Forbs, texts.automatic.into()))
+        let kinds = iter::once((JavaKind::Forbs, texts.common.automatic.into()))
             .chain(vendors)
-            .chain([(JavaKind::Own, texts.own_java.into())]);
+            .chain([(JavaKind::Own, texts.common.own_java.into())]);
         let choose = ui::on_choice(cx, |this: &mut Self, kind, _, cx| {
             this.find_javas(cx);
             this.settings.java = match kind {
@@ -242,27 +244,27 @@ impl SettingsForm {
         });
         let hint = match (own, &self.opinions) {
             (JavaKind::Forbs, Some(it)) => Some(match it.java_reason {
-                JavaReason::Mojang => (texts.java_mojang)(it.java),
-                JavaReason::Newer => (texts.java_newer)(it.java),
+                JavaReason::Mojang => (texts.settings.java_mojang)(it.java),
+                JavaReason::Newer => (texts.settings.java_newer)(it.java),
             }),
-            (JavaKind::From(_), _) => Some(texts.java_downloaded.into()),
+            (JavaKind::From(_), _) => Some(texts.settings.java_downloaded.into()),
             _ => None,
         };
         let choices = widgets::choices("java", kinds, own, choose, cx);
-        let line = widgets::setting(texts.version, hint, choices, cx);
+        let line = widgets::setting(texts.common.version, hint, choices, cx);
         let Some(JavaChoice::Own(path)) = &self.settings.java else {
             return line;
         };
 
         let shown = if path.as_os_str().is_empty() {
-            texts.choose_java.to_owned()
+            texts.settings.choose_java.to_owned()
         } else {
             forb_texts::short_path(path)
         };
         let (view, javas) = (cx.weak_entity(), self.javas.clone().unwrap_or_default());
         let list = Button::new("own-java")
             .small()
-            .label(texts.choose)
+            .label(texts.settings.choose)
             .dropdown_caret(true)
             .on_click(cx.listener(|this, _, _, cx| this.find_javas(cx)))
             .dropdown_menu(move |menu, _, _| {
@@ -272,7 +274,7 @@ impl SettingsForm {
                         .fold(menu.max_h(px(360.)).scrollable(true), |menu, java| {
                             let (view, path) = (view.clone(), java.path.clone());
                             let slow = if java.native { "" } else { " · Rosetta" };
-                            let (name, vendor) = (texts.java, &java.vendor);
+                            let (name, vendor) = (texts.common.java, &java.vendor);
                             let label = format!("{name} {} · {vendor}{slow}", java.version);
                             menu.item(ui::item(label, move |_, cx| {
                                 let _ = view.update(cx, |this, cx| this.use_java(path.clone(), cx));
@@ -280,7 +282,7 @@ impl SettingsForm {
                         });
                 let view = view.clone();
                 menu.separator()
-                    .item(ui::item(texts.other_file, move |_, cx| {
+                    .item(ui::item(texts.settings.other_file, move |_, cx| {
                         let _ = view.update(cx, |this, cx| this.choose_java(cx));
                     }))
             });

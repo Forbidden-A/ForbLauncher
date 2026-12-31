@@ -55,11 +55,11 @@ impl PlacesPage {
         let texts = texts(cx);
         let status = self.statuses.get(&server.address);
         let (about, color) = match status {
-            None | Some(None) => (texts.searching.to_owned(), None),
-            Some(Some(Err(_))) => (texts.server_offline.to_owned(), Some(look(cx).coral)),
+            None | Some(None) => (texts.common.searching.to_owned(), None),
+            Some(Some(Err(_))) => (texts.places.server_offline.to_owned(), Some(look(cx).coral)),
             Some(Some(Ok(status))) => {
                 let ping = status.ping.as_millis();
-                let players = (texts.players_on)(status.players, status.most_players, ping);
+                let players = (texts.places.players_on)(status.players, status.most_players, ping);
                 (players, None)
             }
         };
@@ -71,11 +71,16 @@ impl PlacesPage {
         let names = names.filter(|it| !it.is_empty());
         let (id, address) = (self.id.clone(), server.address.clone());
         let is_ready = self.store.read(cx).play_state(&id) == PlayState::Ready;
-        let join = widgets::icon_button(("join-server", index), icons::play(), texts.join, px(30.))
-            .disabled(!is_ready)
-            .on_click(on_store(move |store, cx| {
-                store.play_in(&id, StartIn::Server(address.clone()), cx);
-            }));
+        let join = widgets::icon_button(
+            ("join-server", index),
+            icons::play(),
+            texts.places.join,
+            px(30.),
+        )
+        .disabled(!is_ready)
+        .on_click(on_store(move |store, cx| {
+            store.play_in(&id, StartIn::Server(address.clone()), cx);
+        }));
         let facts = widgets::facts(line.into_iter().chain([about]), cx);
         widgets::list_row(cx)
             .child(self.icon(&server.address, &server.name, cx))
@@ -119,17 +124,17 @@ impl PlacesPage {
                     (view.clone(), view.clone(), view.clone(), view.clone());
                 let (again, server) = (address.clone(), server.clone());
                 let (moved, gone) = (server.clone(), server.clone());
-                menu.item(ui::item(texts.ask_again, move |_, cx| {
+                menu.item(ui::item(texts.places.ask_again, move |_, cx| {
                     let _ = asked.update(cx, |this, cx| this.ask(again.clone(), cx));
                 }))
-                .item(ui::item(texts.copy_address, move |_, cx| {
+                .item(ui::item(texts.places.copy_address, move |_, cx| {
                     ui::copy_text(address.clone(), cx);
                 }))
-                .item(ui::item(texts.edit, move |window, cx| {
+                .item(ui::item(texts.common.edit, move |window, cx| {
                     edit_server(edited.clone(), Some((index, server.clone())), window, cx);
                 }))
                 .item(
-                    ui::item(texts.move_up, move |_, cx| {
+                    ui::item(texts.places.move_up, move |_, cx| {
                         let _ = up.update(cx, |this, cx| {
                             let place = place_of(&this.servers, index, &moved);
                             if let Some(place) = place.filter(|it| *it > 0) {
@@ -142,7 +147,7 @@ impl PlacesPage {
                     .disabled(index == 0),
                 )
                 .item(
-                    ui::item(texts.remove, move |window, cx| {
+                    ui::item(texts.common.remove, move |window, cx| {
                         let (removed, name) = (removed.clone(), gone.name.clone());
                         let gone = gone.clone();
                         let work = move |_: &mut Window, cx: &mut App| {
@@ -205,24 +210,27 @@ pub(super) fn edit_server(
     ui::focus(&name, window, cx);
     let (shown_name, shown_address, shown_takes) = (name.clone(), address.clone(), takes.clone());
     let title = if server.is_some() {
-        texts.edit
+        texts.common.edit
     } else {
-        texts.add_server
+        texts.common.add_server
     };
     ui::show_dialog(
         title,
-        texts.save,
+        texts.common.save,
         move |_, cx| {
             let takes = shown_takes.clone();
             div()
                 .flex()
                 .flex_col()
                 .gap(px(14.))
-                .child(widgets::field(texts.name, Input::new(&shown_name)))
-                .child(widgets::field(texts.address, Input::new(&shown_address)))
+                .child(widgets::field(texts.common.name, Input::new(&shown_name)))
+                .child(widgets::field(
+                    texts.places.address,
+                    Input::new(&shown_address),
+                ))
                 .child(
                     Checkbox::new("takes-packs")
-                        .label(texts.takes_packs)
+                        .label(texts.places.takes_packs)
                         .checked(*shown_takes.read(cx))
                         .on_change(move |on: &bool, _, cx| {
                             takes.update(cx, |it, cx| {

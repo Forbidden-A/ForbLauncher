@@ -125,16 +125,18 @@ fn window_buttons(
     let supported = window.window_controls();
     let buttons = buttons.into_iter().flatten().filter_map(|kind| {
         let (id, icon, name) = match kind {
-            WindowButton::Minimize if supported.minimize => {
-                ("minimize", ControlIcon::WindowMinimize, texts.minimize)
-            }
+            WindowButton::Minimize if supported.minimize => (
+                "minimize",
+                ControlIcon::WindowMinimize,
+                texts.window.minimize,
+            ),
             WindowButton::Maximize if supported.maximize && window.is_maximized() => {
-                ("zoom", ControlIcon::WindowRestore, texts.zoom)
+                ("zoom", ControlIcon::WindowRestore, texts.window.zoom)
             }
             WindowButton::Maximize if supported.maximize => {
-                ("zoom", ControlIcon::WindowMaximize, texts.zoom)
+                ("zoom", ControlIcon::WindowMaximize, texts.window.zoom)
             }
-            WindowButton::Close => ("close", ControlIcon::WindowClose, texts.close),
+            WindowButton::Close => ("close", ControlIcon::WindowClose, texts.common.close),
             _ => return None,
         };
         let button = widgets::icon_button(id, icon, name, BUTTON_SIZE - GROUP_PADDING * 2.)
@@ -304,19 +306,19 @@ fn name_and_icon(page: &Page, store: &Store, cx: &App) -> (SharedString, AnyElem
     let icon = |icon| Icon::new(icon).with_size(px(16.)).into_any_element();
     let missing_instance = || (SharedString::default(), div().into_any_element());
     match page {
-        Page::Home => (texts.home.into(), icon(IconName::House)),
-        Page::NewInstance => (texts.new_instance.into(), icon(IconName::Sprout)),
-        Page::Settings => (texts.settings.into(), icon(IconName::Settings)),
-        Page::Accounts => (texts.accounts.into(), icon(IconName::User)),
-        Page::Skins => (texts.skins.into(), icon(IconName::Shirt)),
-        Page::Screenshots => (texts.screenshots.into(), icon(IconName::Image)),
-        Page::News => (texts.news.into(), icon(IconName::Newspaper)),
-        Page::Playtime => (texts.playtime.into(), icon(IconName::Clock)),
-        Page::Updates => (texts.all_updates.into(), icon(IconName::Download)),
-        Page::Support => (texts.support_creators.into(), icon(IconName::Heart)),
+        Page::Home => (texts.common.home.into(), icon(IconName::House)),
+        Page::NewInstance => (texts.common.new_instance.into(), icon(IconName::Sprout)),
+        Page::Settings => (texts.common.settings.into(), icon(IconName::Settings)),
+        Page::Accounts => (texts.common.accounts.into(), icon(IconName::User)),
+        Page::Skins => (texts.common.skins.into(), icon(IconName::Shirt)),
+        Page::Screenshots => (texts.common.screenshots.into(), icon(IconName::Image)),
+        Page::News => (texts.common.news.into(), icon(IconName::Newspaper)),
+        Page::Playtime => (texts.common.playtime.into(), icon(IconName::Clock)),
+        Page::Updates => (texts.common.all_updates.into(), icon(IconName::Download)),
+        Page::Support => (texts.common.support_creators.into(), icon(IconName::Heart)),
         Page::Server(id) => match store.instances.get(id) {
             Some(instance) => (
-                (texts.server_of)(&instance.name).into(),
+                (texts.common.server_of)(&instance.name).into(),
                 icon(IconName::Server),
             ),
             None => missing_instance(),
@@ -339,8 +341,8 @@ fn close_button(index: usize, page: Page, is_visible: bool, group: SharedString,
         .xsmall()
         .border_0()
         .icon(gpui_kit::component::IconName::Close)
-        .tooltip(texts.close_tab)
-        .accessibility_label(texts.close_tab)
+        .tooltip(texts.window.close_tab)
+        .accessibility_label(texts.window.close_tab)
         .on_click(move |_, _, cx| close_tab(&page, cx));
     div()
         .absolute()
@@ -365,11 +367,11 @@ fn pages(store: &Store, cx: &App) -> impl IntoElement + use<> {
     let texts = texts(cx);
     let buttons = PAGE_BUTTONS.into_iter().map(|(page, icon)| {
         let name = match page {
-            Page::Skins => texts.skins,
-            Page::Screenshots => texts.screenshots,
-            Page::Playtime => texts.playtime,
-            Page::News => texts.news,
-            _ => texts.settings,
+            Page::Skins => texts.common.skins,
+            Page::Screenshots => texts.common.screenshots,
+            Page::Playtime => texts.common.playtime,
+            Page::News => texts.common.news,
+            _ => texts.common.settings,
         };
         let is_current = store.navigation.page == page;
         widgets::icon_button(name, icon, name, BUTTON_SIZE - GROUP_PADDING * 2.)
@@ -389,7 +391,7 @@ fn pages(store: &Store, cx: &App) -> impl IntoElement + use<> {
 /// The head of the default player, or a way to sign in.
 fn player(store: &Store, cx: &App) -> impl IntoElement + use<> {
     let player = store.player();
-    let name: SharedString = player.map_or(texts(cx).sign_in.into(), |it| (&it.name).into());
+    let name: SharedString = player.map_or(texts(cx).common.sign_in.into(), |it| (&it.name).into());
     let button = Button::new("player")
         .size(BUTTON_SIZE)
         .p_0()

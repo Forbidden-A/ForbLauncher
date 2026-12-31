@@ -188,12 +188,12 @@ impl InstancePage {
             Large::Panel(panel) => self.large_panel(panel, window, cx),
             Large::Browse(..) => {
                 let browser = self.browser.clone();
-                let header = heading(texts(cx).browse_online, cx);
+                let header = heading(texts(cx).common.browse_online, cx);
                 self.large_card(header, div().size_full().children(browser), cx)
             }
             Large::Settings => {
                 let body = self.settings(window, cx).into_any_element();
-                self.large_card(heading(texts(cx).instance_options, cx), body, cx)
+                self.large_card(heading(texts(cx).instance.instance_options, cx), body, cx)
             }
         }
     }

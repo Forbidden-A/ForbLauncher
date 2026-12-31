@@ -78,9 +78,9 @@ fn accounts(
         None => {
             let add = Button::new("add-account").on_click(on_store(Store::sign_in));
             let add = if accounts.is_empty() {
-                widgets::main_button(add.label(texts.sign_in), cx).into_any_element()
+                widgets::main_button(add.label(texts.common.sign_in), cx).into_any_element()
             } else {
-                let add = add.icon(IconName::Plus).label(texts.add_account);
+                let add = add.icon(IconName::Plus).label(texts.common.add_account);
                 add.into_any_element()
             };
             div()
@@ -90,7 +90,7 @@ fn accounts(
                 .children(
                     accounts
                         .is_empty()
-                        .then(|| widgets::quiet(texts.sign_in_about, cx)),
+                        .then(|| widgets::quiet(texts.accounts.sign_in_about, cx)),
                 )
                 .child(widgets::row(cx).child(add))
                 .into_any_element()
@@ -104,12 +104,12 @@ fn accounts(
         .child(rows)
         .child(below)
         .child(widgets::setting(
-            texts.offline_name,
-            Some(texts.offline_name_hint.into()),
+            texts.common.offline_name,
+            Some(texts.accounts.offline_name_hint.into()),
             div().w(px(190.)).text_left().child(offline_name),
             cx,
         ));
-    let header = widgets::header(texts.accounts, cx);
+    let header = widgets::header(texts.common.accounts, cx);
     widgets::page(
         "accounts",
         header,
@@ -126,18 +126,18 @@ fn account_row(index: usize, account: &Account, store: &Store, cx: &App) -> impl
         widgets::row(cx)
             .gap(px(7.))
             .child(widgets::dot(look(cx).green))
-            .child(texts.is_default)
+            .child(texts.accounts.is_default)
             .into_any_element()
     } else {
         let id = account.id.clone();
         Button::new(("make-default", index))
-            .label(texts.make_default)
+            .label(texts.accounts.make_default)
             .on_click(on_store(move |store, cx| store.select_account(&id, cx)))
             .into_any_element()
     };
     let id = account.id.clone();
     let skins = Button::new(("account-skins", index))
-        .label(texts.skins)
+        .label(texts.common.skins)
         .on_click(move |_, _, cx| {
             Store::global(cx).update(cx, |store, cx| {
                 store.dress(Some(id.clone()), cx);
@@ -146,14 +146,14 @@ fn account_row(index: usize, account: &Account, store: &Store, cx: &App) -> impl
         });
     let id = account.id.clone();
     let sign_out = Button::new(("sign-out", index))
-        .label(texts.sign_out)
+        .label(texts.accounts.sign_out)
         .on_click(on_store(move |store, cx| store.sign_out(&id, cx)));
 
     let ended = store.has_ended_session(&account.id).then(|| {
         Button::new(("sign-in-again", index))
             .primary()
-            .label(texts.sign_in)
-            .tooltip(texts.session_ended)
+            .label(texts.common.sign_in)
+            .tooltip(texts.common.session_ended)
             .on_click(on_store(Store::sign_in))
     });
 
@@ -181,14 +181,14 @@ fn account_row(index: usize, account: &Account, store: &Store, cx: &App) -> impl
 fn sign_in(step: &SignInStep, cx: &App) -> impl IntoElement {
     let texts = texts(cx);
     let cancel = Button::new("cancel-sign-in")
-        .label(texts.cancel)
+        .label(texts.common.cancel)
         .on_click(on_store(Store::cancel_sign_in));
     let steps = div().flex().flex_col().gap(px(16.));
 
     let SignInStep::WaitingForPlayer { code, url, .. } = step else {
         let text = match step {
-            SignInStep::Finishing => texts.sign_in_finishing,
-            _ => texts.loading,
+            SignInStep::Finishing => texts.accounts.sign_in_finishing,
+            _ => texts.common.loading,
         };
         return steps
             .child(
@@ -203,7 +203,7 @@ fn sign_in(step: &SignInStep, cx: &App) -> impl IntoElement {
     let open = Button::new("open-sign-in")
         .primary()
         .icon(IconName::ExternalLink)
-        .label(texts.copy_and_open)
+        .label(texts.accounts.copy_and_open)
         .on_click({
             let (code, url) = (code.clone(), url.clone());
             move |_, _, cx| {
@@ -212,7 +212,7 @@ fn sign_in(step: &SignInStep, cx: &App) -> impl IntoElement {
             }
         });
     steps
-        .child(widgets::paragraph((texts.sign_in_steps)(url), cx))
+        .child(widgets::paragraph((texts.accounts.sign_in_steps)(url), cx))
         .child(
             widgets::row(cx).child(
                 div()
@@ -232,6 +232,6 @@ fn sign_in(step: &SignInStep, cx: &App) -> impl IntoElement {
                 .text_size(text_size(12.))
                 .text_color(cx.theme().muted_foreground)
                 .child(Spinner::new())
-                .child(texts.sign_in_waiting),
+                .child(texts.accounts.sign_in_waiting),
         )
 }

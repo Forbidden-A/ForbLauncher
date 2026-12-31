@@ -186,7 +186,12 @@ impl Store {
                 this.reload_installed(&id, cx);
                 this.search_updates(&id, SearchedBy::Forb, cx);
                 if let Some(instance) = this.instances.get(&id) {
-                    this.notify_if_ok(&instance.name, texts::texts(cx).now_updated, &result, cx);
+                    this.notify_if_ok(
+                        &instance.name,
+                        texts::texts(cx).messages.now_updated,
+                        &result,
+                        cx,
+                    );
                 }
                 this.show_problem(result.err());
             }

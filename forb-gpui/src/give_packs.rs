@@ -46,8 +46,8 @@ pub(crate) fn ask(id: &InstanceId, paths: Vec<String>, window: &mut Window, cx: 
 
     let (needed, shown, id) = (others.clone(), others.clone(), id.clone());
     ui::show_dialog_if(
-        texts.give_packs,
-        texts.add,
+        texts.files.give_packs,
+        texts.common.add,
         move |cx| !needed.read(cx).chosen.is_empty(),
         move |window, cx| {
             let height = ui::dialog_height(window);
@@ -65,7 +65,7 @@ pub(crate) fn ask(id: &InstanceId, paths: Vec<String>, window: &mut Window, cx: 
             }
             let (id, paths) = (id.clone(), paths.clone());
             ui::run_command_and_say(
-                texts.gave_packs,
+                texts.files.gave_packs,
                 move |forb| async move { forb.give_packs(&id, &paths, &chosen).await },
                 cx,
             );
@@ -81,7 +81,7 @@ fn rows(others: &Entity<Others>, cx: &App) -> Vec<AnyElement> {
     let texts = texts(cx);
     let it = others.read(cx);
     if it.instances.is_empty() {
-        return vec![widgets::hint(texts.no_other_instances, cx).into_any_element()];
+        return vec![widgets::hint(texts.files.no_other_instances, cx).into_any_element()];
     }
     let rows = it.instances.iter().enumerate().map(|(index, instance)| {
         let has = it
@@ -106,7 +106,7 @@ fn rows(others: &Entity<Others>, cx: &App) -> Vec<AnyElement> {
             .accessibility_label(instance.name.clone())
             .on_change(move |on: &bool, _, cx| choose(*on, cx));
         let about = if has {
-            texts.has_packs.to_owned()
+            texts.files.has_packs.to_owned()
         } else {
             widgets::version(instance)
         };

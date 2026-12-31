@@ -10,10 +10,10 @@ pub(crate) fn ask(id: &InstanceId, window: &mut Window, cx: &mut App) {
     let id = id.clone();
     let texts = texts(cx);
     ui::ask_text(
-        texts.add_pack,
-        Some(texts.pack_link_hint.into()),
+        texts.files.add_pack,
+        Some(texts.files.pack_link_hint.into()),
         "",
-        texts.next,
+        texts.common.next,
         move |link, window, cx| {
             let id = id.clone();
             let forb = Store::forb(cx);

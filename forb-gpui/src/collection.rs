@@ -29,10 +29,10 @@ pub(crate) fn ask(id: &InstanceId, window: &mut Window, cx: &mut App) {
     let id = id.clone();
     let texts = texts(cx);
     ui::ask_text(
-        texts.add_collection,
-        Some(texts.collection_hint.into()),
+        texts.common.add_collection,
+        Some(texts.browser.collection_hint.into()),
         "",
-        texts.next,
+        texts.common.next,
         move |link, window, cx| {
             let id = id.clone();
             // The dialog that asks has to close first.
@@ -61,7 +61,7 @@ pub(crate) fn show(id: InstanceId, link: String, window: &mut Window, cx: &mut A
     window.open_dialog(cx, move |dialog, _, cx| {
         let found = view.read(cx).found.as_ref();
         let name = found.and_then(|it| Some(it.as_ref().ok()?.name.clone()));
-        let title = name.unwrap_or_else(|| texts(cx).add_collection.into());
+        let title = name.unwrap_or_else(|| texts(cx).common.add_collection.into());
         ui::framed(dialog, title, px(520.), cx).child(view.clone())
     });
 }
@@ -73,7 +73,7 @@ impl CollectionView {
         let (id, wanted) = (self.id.clone(), collection.clone());
         let add = Button::new("add-collection")
             .primary()
-            .label(texts.add_everything)
+            .label(texts.browser.add_everything)
             .on_click(move |_, window, cx| {
                 window.close_dialog(cx);
                 let (id, wanted) = (id.clone(), wanted.clone());
@@ -81,7 +81,7 @@ impl CollectionView {
             });
         let (kept, name) = (collection.clone(), collection.name.clone());
         let keep = Button::new("keep-collection")
-            .label(texts.save_as_kit)
+            .label(texts.browser.save_as_kit)
             .on_click(move |_, window, cx| {
                 window.close_dialog(cx);
                 let kept = kept.clone();
@@ -120,7 +120,7 @@ impl Render for CollectionView {
             .map(|it| widgets::paragraph(it, cx));
         let page = page.children(description);
         if collection.projects.is_empty() {
-            return page.child(widgets::paragraph(texts.empty_collection, cx));
+            return page.child(widgets::paragraph(texts.browser.empty_collection, cx));
         }
         let rows = collection.projects.iter().map(|project| {
             div()
@@ -141,7 +141,7 @@ impl Render for CollectionView {
             .max_h(height)
             .overflow_y_scroll()
             .children(rows);
-        let hint = widgets::hint(texts.collection_details, cx);
+        let hint = widgets::hint(texts.browser.collection_details, cx);
         page.child(rows)
             .child(hint)
             .child(self.buttons(collection, cx))

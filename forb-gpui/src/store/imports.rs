@@ -44,8 +44,8 @@ fn ask_to_import(path: PathBuf, about: &PackAbout, cx: &mut App) {
     let loader = about.loader.as_ref().map(ToString::to_string);
     let version = about.version_id.as_ref().map(|it| texts.game_version(it));
     let files = (about.files > 0)
-        .then(|| (texts.pack_files)(about.files, &texts.file_size(about.download)));
-    let unpacked = (texts.pack_unpacked)(&texts.file_size(about.unpacked));
+        .then(|| (texts.messages.pack_files)(about.files, &texts.file_size(about.download)));
+    let unpacked = (texts.messages.pack_unpacked)(&texts.file_size(about.unpacked));
     let lines = [version, loader, files, Some(unpacked)];
     let details = lines.into_iter().flatten().collect::<Vec<_>>().join(" · ");
     // A file dialog can still be closing.
@@ -57,11 +57,11 @@ fn ask_to_import(path: PathBuf, about: &PackAbout, cx: &mut App) {
             Store::global(cx).update(cx, |store, cx| store.import_file(path, cx));
         };
         let _ = window.update(cx, |_, window, cx| {
-            let title = (texts.pack_question)(&name);
+            let title = (texts.messages.pack_question)(&name);
             ui::confirm(
                 title,
                 details,
-                texts.install,
+                texts.common.install,
                 ui::Risk::Harmless,
                 import,
                 window,
@@ -91,7 +91,7 @@ impl Store {
         ui::run(cx, read_content, |_, content, cx| {
             let off_count = content.map_or(0, |it| it.mods.iter().filter(|it| !it.on).count());
             if off_count > 0 {
-                ui::say((texts::texts(cx).mods_are_off)(off_count), cx);
+                ui::say((texts::texts(cx).messages.mods_are_off)(off_count), cx);
             }
         })
         .detach();
@@ -166,7 +166,7 @@ impl Store {
             cx,
             move |forb| async move { forb.import_file(&path).await },
             |this, made, cx| {
-                this.notify_player(&made.name, texts::texts(cx).now_installed, cx);
+                this.notify_player(&made.name, texts::texts(cx).messages.now_installed, cx);
                 this.say_what_is_off(&made.id, cx);
                 // The player is done there.
                 if this.navigation.page == Page::NewInstance
@@ -208,7 +208,7 @@ impl Store {
         let Some(next) = self.importing.importable.iter().find(waiting) else {
             // The page has what went wrong with the others.
             if mem::take(&mut self.importing.has_imported) {
-                self.notify_player("Forb", texts::texts(cx).import_done, cx);
+                self.notify_player("Forb", texts::texts(cx).messages.import_done, cx);
             }
             return;
         };

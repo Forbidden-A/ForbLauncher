@@ -85,7 +85,7 @@ impl SessionView {
             Some(running) => running.length(),
             None => self.last.as_ref()?.length(),
         };
-        Some((texts(cx).duration)(length))
+        Some((texts(cx).common.duration)(length))
     }
 }
 
@@ -96,7 +96,7 @@ impl Render for SessionView {
         let is_running = running.is_some();
         let page = div().size_full().flex().flex_col();
         let Some(session) = running.or_else(|| self.last.clone()) else {
-            return page.child(widgets::quiet(texts(cx).session_empty, cx).pt(px(4.)));
+            return page.child(widgets::quiet(texts(cx).instance.session_empty, cx).pt(px(4.)));
         };
         let chart = if self.space == Space::Large {
             CHART * 2.
@@ -135,8 +135,8 @@ pub(crate) fn numbers(session: &Session, is_running: bool, cx: &App) -> Div {
     widgets::row(cx)
         .flex_none()
         .gap(px(12.))
-        .child(number(cpu, texts.cpu))
-        .child(number(memory, texts.memory))
+        .child(number(cpu, texts.instance.cpu))
+        .child(number(memory, texts.common.memory))
 }
 
 /// The graph with what it shows, up to which value and how long.
@@ -144,11 +144,11 @@ fn labelled_graph(session: &Session, height: Pixels, cx: &App) -> Div {
     let texts = texts(cx);
     let line = || widgets::row(cx).justify_between();
     let above = line()
-        .child(widgets::note(texts.cpu_over_time, cx))
+        .child(widgets::note(texts.instance.cpu_over_time, cx))
         .child(widgets::note(texts.share(most_cpu(session).into()), cx));
     let below = line()
-        .child(widgets::note((texts.duration)(Duration::ZERO), cx))
-        .child(widgets::note((texts.duration)(session.length()), cx));
+        .child(widgets::note((texts.common.duration)(Duration::ZERO), cx))
+        .child(widgets::note((texts.common.duration)(session.length()), cx));
     div()
         .flex_none()
         .flex()
@@ -223,10 +223,10 @@ fn spikes(session: &Session, cx: &App) -> Div {
     let (color, text) = match session.longest_spike() {
         Some(longest) => {
             let took = texts.number(longest.took().as_secs_f64(), 1);
-            let text = (texts.spikes)(session.spikes.len(), &took, longest.cause);
+            let text = (texts.instance.spikes)(session.spikes.len(), &took, longest.cause);
             (look.coral, text)
         }
-        None => (look.green, texts.no_spikes.to_owned()),
+        None => (look.green, texts.instance.no_spikes.to_owned()),
     };
     widgets::row(cx)
         .flex_none()

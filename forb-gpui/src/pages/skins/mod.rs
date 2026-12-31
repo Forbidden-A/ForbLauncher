@@ -460,9 +460,9 @@ impl SkinsPage {
             let cape = cape.filter(|_| matches!(results.1, Some(Ok(()))));
             let texts = texts(cx);
             let text = match (&skin, &cape) {
-                (Some(_), Some(_)) => Some(texts.looks_changed),
-                (Some(_), None) => Some(texts.skin_changed),
-                (None, Some(_)) => Some(texts.cape_changed),
+                (Some(_), Some(_)) => Some(texts.skins.looks_changed),
+                (Some(_), None) => Some(texts.skins.skin_changed),
+                (None, Some(_)) => Some(texts.skins.cape_changed),
                 (None, None) => None,
             };
             if let Some(text) = text {
@@ -587,7 +587,15 @@ impl SkinsPage {
             let (forb, skin) = (this.store.read(cx).forb.clone(), skin.clone());
             this.change_saved(async move { forb.save_skin(&name, &skin).await }, cx);
         });
-        ui::ask_text(texts.keep_skin, None, "", texts.save, save, window, cx);
+        ui::ask_text(
+            texts.skins.keep_skin,
+            None,
+            "",
+            texts.common.save,
+            save,
+            window,
+            cx,
+        );
     }
 
     /// Draws the window behind the figure if it isn't there in this light.
@@ -624,7 +632,15 @@ impl SkinsPage {
             let (forb, skin) = (this.store.read(cx).forb.clone(), skin.clone());
             this.change_saved(async move { forb.rename_skin(&skin, &name).await }, cx);
         });
-        ui::ask_text(texts.rename, None, &name, texts.save, rename, window, cx);
+        ui::ask_text(
+            texts.common.rename,
+            None,
+            &name,
+            texts.common.save,
+            rename,
+            window,
+            cx,
+        );
     }
 
     /// Changes the collection, then reads it again.
@@ -674,8 +690,16 @@ impl SkinsPage {
                 this.find(move |forb| async move { forb.skin_of(&name).await }, cx);
             });
         };
-        let hint = Some(texts.player_name_hint.into());
-        ui::ask_text(texts.copy_skin, hint, "", texts.show, show, window, cx);
+        let hint = Some(texts.skins.player_name_hint.into());
+        ui::ask_text(
+            texts.skins.copy_skin,
+            hint,
+            "",
+            texts.skins.show,
+            show,
+            window,
+            cx,
+        );
     }
 }
 

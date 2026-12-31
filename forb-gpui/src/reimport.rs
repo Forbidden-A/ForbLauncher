@@ -37,22 +37,22 @@ pub(crate) fn show(id: &InstanceId, window: &mut Window, cx: &mut App) {
             _loading: loading,
         }
     });
-    ui::show_view(texts(cx).reimport, px(520.), view, window, cx);
+    ui::show_view(texts(cx).instance.reimport, px(520.), view, window, cx);
 }
 
 /// Asks before the files of the instance are replaced.
 fn ask(id: InstanceId, from: ImportableInstance, window: &mut Window, cx: &mut App) {
     let texts = texts(cx);
     ui::confirm(
-        (texts.reimport_question)(&from.name),
-        texts.reimport_details,
-        texts.reimport,
+        (texts.instance.reimport_question)(&from.name),
+        texts.instance.reimport_details,
+        texts.instance.reimport,
         ui::Risk::Dangerous,
         move |window, cx| {
             window.close_all_dialogs(cx);
             let (id, launcher, folder) = (id.clone(), from.launcher, from.folder.clone());
             ui::run_command_and_say(
-                texts.reimported,
+                texts.instance.reimported,
                 move |forb| async move { forb.reimport_instance(&id, launcher, &folder).await },
                 cx,
             );
@@ -71,13 +71,13 @@ impl Render for Reimport {
             return page.child(Spinner::new());
         };
         if found.is_empty() {
-            return page.child(widgets::paragraph(texts.nothing_to_import, cx));
+            return page.child(widgets::paragraph(texts.common.nothing_to_import, cx));
         }
 
         let rows = found.iter().enumerate().map(|(index, it)| {
             let (id, from) = (self.id.clone(), it.clone());
             let choose = Button::new(("reimport", index))
-                .label(texts.reimport)
+                .label(texts.instance.reimport)
                 .on_click(move |_, window, cx| ask(id.clone(), from.clone(), window, cx));
             let version = texts.version_line(&it.version_id, it.loader.as_ref());
             let about = div()
@@ -104,7 +104,7 @@ impl Render for Reimport {
             .max_h(ui::dialog_height(window))
             .overflow_y_scroll()
             .children(rows);
-        page.child(widgets::paragraph(texts.reimport_hint, cx))
+        page.child(widgets::paragraph(texts.instance.reimport_hint, cx))
             .child(rows)
     }
 }

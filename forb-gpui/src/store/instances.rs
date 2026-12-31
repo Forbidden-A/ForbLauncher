@@ -218,7 +218,7 @@ impl Store {
         ui::run(cx, command, move |this, result, cx| {
             this.files_changed(cx);
             this.reload_installed(&id, cx);
-            this.notify_if_ok(&name, texts::texts(cx).now_installed, &result, cx);
+            this.notify_if_ok(&name, texts::texts(cx).messages.now_installed, &result, cx);
             this.show_problem(result.err());
         })
         .detach();

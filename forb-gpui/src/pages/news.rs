@@ -132,7 +132,10 @@ impl NewsPage {
                     .gap(px(4.))
                     .child(widgets::heading(17., news.title.clone()))
                     .child(div().child(news.text.clone()))
-                    .child(widgets::note((texts(cx).day)(Day::date(news.date)), cx)),
+                    .child(widgets::note(
+                        (texts(cx).common.day)(Day::date(news.date)),
+                        cx,
+                    )),
             )
     }
 
@@ -147,7 +150,9 @@ impl NewsPage {
             .map(|(index, notes)| {
                 let is_open = open == Some(&notes.version_id);
                 let read = notes.clone();
-                let ago = notes.date.map(|it| (texts(cx).ago)(widgets::since(it)));
+                let ago = notes
+                    .date
+                    .map(|it| (texts(cx).common.ago)(widgets::since(it)));
                 div()
                     .id(("release-notes", index))
                     .px(px(12.))
@@ -171,7 +176,7 @@ impl NewsPage {
             })
             .collect();
         let text = match (&self.open, &self.text) {
-            (None, _) => widgets::note(texts(cx).choose_version, cx).into_any_element(),
+            (None, _) => widgets::note(texts(cx).news.choose_version, cx).into_any_element(),
             (Some(_), None) => Spinner::new().into_any_element(),
             (Some(notes), Some(Ok(text))) => div()
                 .flex()
@@ -221,8 +226,8 @@ impl Render for NewsPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let parts = [
-            (Part::News, texts.news.into()),
-            (Part::Versions, texts.release_notes.into()),
+            (Part::News, texts.common.news.into()),
+            (Part::Versions, texts.news.release_notes.into()),
         ];
         let choose = ui::on_choice(cx, |this: &mut Self, part, _, cx| {
             this.part = part;
@@ -231,7 +236,7 @@ impl Render for NewsPage {
         let only_releases = (self.part == Part::Versions).then(|| {
             Switch::new("only-releases")
                 .checked(self.only_releases)
-                .label(texts.only_releases)
+                .label(texts.news.only_releases)
                 .on_change(cx.listener(|this, on: &bool, _, cx| {
                     this.only_releases = *on;
                     cx.notify();
@@ -264,7 +269,7 @@ impl Render for NewsPage {
                 self.versions(&notes, cx).into_any_element()
             }
         };
-        let header = widgets::header(texts.news, cx)
+        let header = widgets::header(texts.common.news, cx)
             .children(only_releases.map(|it| div().text_color(look(cx).title).child(it)))
             .child(widgets::choices("news-part", parts, self.part, choose, cx));
         let body = div().size_full().flex().flex_col().child(body);

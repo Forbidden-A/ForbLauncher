@@ -99,7 +99,7 @@ impl Store {
             |forb| async move { forb.find_forb_update().await },
             |this, found, cx| {
                 if found.is_none() {
-                    ui::say(texts::texts(cx).is_newest, cx);
+                    ui::say(texts::texts(cx).messages.is_newest, cx);
                 }
                 this.own_update.found = found;
                 this.own_update.state = ForbUpdateState::Found;

@@ -78,8 +78,8 @@ impl SkinsPage {
             this.draw(cx);
         });
         let arms = [
-            (false, texts.wide_arms.into()),
-            (true, texts.slim_arms.into()),
+            (false, texts.skins.wide_arms.into()),
+            (true, texts.skins.slim_arms.into()),
         ];
         let has_skin = self.shown.is_some();
         let arms = has_skin.then(|| widgets::choices("arms", arms, slim, choose, cx));
@@ -214,9 +214,9 @@ impl SkinsPage {
         let texts = texts(cx);
         let spins = self.spins(cx);
         let (icon, name) = if spins {
-            (Icon::new(IconName::Pause), texts.stop_spinning)
+            (Icon::new(IconName::Pause), texts.skins.stop_spinning)
         } else {
-            (Icon::new(assets::IconName::Rotate3d), texts.spin)
+            (Icon::new(assets::IconName::Rotate3d), texts.skins.spin)
         };
         Button::new("spin")
             .h(px(34.))
@@ -235,7 +235,7 @@ impl SkinsPage {
 
     /// How fast the figure spins.
     fn speed(&self, cx: &App) -> impl IntoElement + use<> {
-        let name = texts(cx).spin_speed;
+        let name = texts(cx).skins.spin_speed;
         div()
             .id("spin-speed")
             .flex_1()
@@ -245,7 +245,7 @@ impl SkinsPage {
 
     /// How big the figure is, in a line that's also there without one.
     fn zoom_line(&self, cx: &App) -> Div {
-        let name = texts(cx).skin_zoom;
+        let name = texts(cx).skins.skin_zoom;
         let line = widgets::row(cx).h(px(24.)).gap(px(12.));
         if self.figure.is_none() {
             return line;
@@ -274,18 +274,18 @@ impl SkinsPage {
                 .bg(frame.button.edge)
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(Icon::new(IconName::Check).with_size(px(16.)))
-                .child(texts.skin_worn);
+                .child(texts.skins.skin_worn);
         }
         let can_apply = is_new && self.account.is_some() && !self.is_loading();
         let apply = Button::new("wear-skin")
             .w_full()
             .icon(IconName::Check)
-            .label(texts.wear_skin)
+            .label(texts.skins.wear_skin)
             .loading(self.working)
             .on_click(cx.listener(|this, _, window, cx| this.wear(window, cx)));
         let undo = (is_new && self.worn().is_some()).then(|| {
             let icon = assets::IconName::Undo2;
-            widgets::icon_button("undo-looks", icon, texts.undo_looks, px(42.))
+            widgets::icon_button("undo-looks", icon, texts.skins.undo_looks, px(42.))
                 .bg(look(cx).panel)
                 .on_click(cx.listener(|this, _, _, cx| this.undo(cx)))
         });
@@ -310,25 +310,31 @@ impl SkinsPage {
         };
         let is_unsaved = self.shown.is_some() && self.chosen.is_none();
         let keep = is_unsaved.then(|| {
-            button("save-skin", assets::IconName::Plus, texts.keep_skin)
+            button("save-skin", assets::IconName::Plus, texts.skins.keep_skin)
                 .on_click(cx.listener(|this, _, window, cx| this.ask_to_save(window, cx)))
         });
-        let file = button("skin-file", assets::IconName::FileUp, texts.add_file)
+        let file = button("skin-file", assets::IconName::FileUp, texts.skins.add_file)
             .on_click(cx.listener(|this, _, _, cx| this.choose_file(cx)));
-        let player = button("skin-player", assets::IconName::UserSearch, texts.copy_skin)
-            .on_click(cx.listener(|this, _, window, cx| this.ask_for_player(window, cx)));
+        let player = button(
+            "skin-player",
+            assets::IconName::UserSearch,
+            texts.skins.copy_skin,
+        )
+        .on_click(cx.listener(|this, _, window, cx| this.ask_for_player(window, cx)));
         let title = widgets::row(cx)
             .flex_wrap()
             .gap(px(8.))
             .min_h(TITLE_LINE)
             .mb(px(12.))
-            .child(widgets::subtitle(texts.my_skins).flex_1())
+            .child(widgets::subtitle(texts.skins.my_skins).flex_1())
             .children(keep)
             .child(file)
             .child(player);
         let saved = (0..self.saved.len()).map(|it| self.saved_skin(it, cx).into_any_element());
         let saved: Vec<_> = saved.collect();
-        let empty = saved.is_empty().then(|| widgets::quiet(texts.no_skins, cx));
+        let empty = saved
+            .is_empty()
+            .then(|| widgets::quiet(texts.skins.no_skins, cx));
         let saved = widgets::row(cx)
             .items_start()
             .flex_wrap()
@@ -373,14 +379,14 @@ impl SkinsPage {
             move |menu, _, _| {
                 let (view, skin) = (view.clone(), removed.clone());
                 let (renaming, renamed) = (view.clone(), removed.clone());
-                menu.item(ui::item(texts.rename, move |window, cx| {
+                menu.item(ui::item(texts.common.rename, move |window, cx| {
                     let skin = renamed.clone();
                     let _ = renaming.update(cx, |this: &mut Self, cx| {
                         this.ask_to_rename(skin, window, cx);
                     });
                 }))
                 .item(
-                    ui::item(texts.move_to_trash, move |window, cx| {
+                    ui::item(texts.common.move_to_trash, move |window, cx| {
                         let (view, skin) = (view.clone(), skin.clone());
                         let names = [skin.name.clone()];
                         let work = move |_: &mut Window, cx: &mut App| {
@@ -437,24 +443,24 @@ impl SkinsPage {
             Switch::new("elytra")
                 .small()
                 .checked(self.has_elytra)
-                .label(texts.elytra)
+                .label(texts.skins.elytra)
                 .on_change(cx.listener(|this, has: &bool, _, cx| this.show_elytra(*has, cx)))
         });
         let part = div().flex().flex_col().child(
             widgets::row(cx)
                 .min_h(TITLE_LINE)
                 .mb(px(12.))
-                .child(widgets::subtitle(texts.capes).flex_1())
+                .child(widgets::subtitle(texts.skins.capes).flex_1())
                 .children(elytra),
         );
         let looks = match (&self.account, &self.looks) {
             (None, _) => {
                 let sign_in = Button::new("skins-sign-in")
-                    .label(texts.sign_in)
+                    .label(texts.common.sign_in)
                     .on_click(ui::on_store(Store::go_to_sign_in));
                 return part
                     .gap(px(12.))
-                    .child(widgets::quiet(texts.skins_sign_in, cx))
+                    .child(widgets::quiet(texts.skins.skins_sign_in, cx))
                     .child(widgets::row(cx).child(sign_in));
             }
             (_, Some(Err(error))) => {
@@ -465,13 +471,15 @@ impl SkinsPage {
             (_, Some(Ok(looks))) => looks,
         };
         if looks.capes.is_empty() {
-            return part.child(widgets::note(texts.no_capes, cx));
+            return part.child(widgets::note(texts.skins.no_capes, cx));
         }
 
         let worn = self.worn_cape();
         let capes = looks.capes.iter();
         let capes = capes.map(|it| (Some(it.id.clone()), SharedString::from(&it.name)));
-        let capes = [(None, texts.no_cape.into())].into_iter().chain(capes);
+        let capes = [(None, texts.skins.no_cape.into())]
+            .into_iter()
+            .chain(capes);
         let capes = capes.enumerate().map(|(index, (id, name))| {
             let look = look(cx);
             let is_shown = self.cape == id;
@@ -553,7 +561,7 @@ impl SkinsPage {
         Some(
             widgets::row(cx)
                 .gap(px(10.))
-                .child(texts(cx).for_player)
+                .child(texts(cx).skins.for_player)
                 .child(menu),
         )
     }
@@ -574,7 +582,7 @@ impl Render for SkinsPage {
         self.draw_window(cx);
 
         let is_wide = widgets::is_wide(window);
-        let header = widgets::header(texts(cx).skins, cx).children(self.wearer(cx));
+        let header = widgets::header(texts(cx).common.skins, cx).children(self.wearer(cx));
         let stage = self.stage(cx);
         let collection = self.collection(cx);
         let capes = self.capes(!is_wide, cx);
@@ -660,5 +668,5 @@ fn worn_mark(cx: &App) -> Div {
         .gap(px(4.))
         .text_size(text_size(12.))
         .child(Icon::new(IconName::Check).with_size(px(14.)))
-        .child(texts(cx).skin_worn)
+        .child(texts(cx).skins.skin_worn)
 }

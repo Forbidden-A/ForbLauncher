@@ -32,7 +32,7 @@ impl InstancePage {
     /// Everything that isn't needed every day.
     pub(super) fn menu(&self, instance: &Instance, cx: &App) -> impl IntoElement + use<> {
         let id = instance.id.clone();
-        let more = texts(cx).more;
+        let more = texts(cx).common.more;
         widgets::icon_button("instance-menu", IconName::Ellipsis, more, px(42.))
             .rounded(RADIUS)
             .dropdown_menu(move |menu, window, cx| instance_menu(menu, &id, window, cx))
@@ -57,55 +57,79 @@ pub(crate) fn instance_menu(
     let (folder, server, shortcut) = (id.clone(), id.clone(), id.clone());
     if let Some(previous) = instance.previous_pack {
         let name = match previous {
-            PreviousPack::Older => texts.undo_pack,
-            PreviousPack::Newer => texts.redo_pack,
+            PreviousPack::Older => texts.instance.undo_pack,
+            PreviousPack::Newer => texts.instance.redo_pack,
         };
         menu = menu.item(ui::asking_item(name, id, ask_to_undo_pack));
     }
     let (grouped, used, deleted) = (id.clone(), id.clone(), id.clone());
     let group = instance.group.clone();
     menu = menu.item(ui::asking_item(
-        texts.change_version,
+        texts.common.change_version,
         id,
         version_dialog::show,
     ));
     if is_modpack {
-        menu = menu.item(ui::asking_item(texts.pack_version, id, change_pack));
+        menu = menu.item(ui::asking_item(
+            texts.instance.pack_version,
+            id,
+            change_pack,
+        ));
     }
     // Without another launcher, there's nothing to import from.
     if has_others {
-        menu = menu.item(ui::asking_item(texts.reimport, id, reimport::show));
+        menu = menu.item(ui::asking_item(texts.instance.reimport, id, reimport::show));
     }
-    menu.submenu(texts.window_look, window, cx, move |menu, window, cx| {
-        window_menu(menu, &instance, window, cx)
-    })
-    .submenu(texts.folder, window, cx, move |menu, _, cx| {
+    menu.submenu(
+        texts.common.window_look,
+        window,
+        cx,
+        move |menu, window, cx| window_menu(menu, &instance, window, cx),
+    )
+    .submenu(texts.instance.folder, window, cx, move |menu, _, cx| {
         folder_menu(menu, &grouped, folders.keys(), group.as_deref(), cx)
     })
     .separator()
-    .item(ui::asking_item(texts.duplicate, id, copy_dialog::show))
-    .item(ui::asking_item(texts.export, id, export_dialog::show))
-    .item(ui::asking_item(texts.save_kit, id, ask_for_kit))
-    .item(ui::item(texts.use_options, move |_, cx| {
+    .item(ui::asking_item(
+        texts.common.duplicate,
+        id,
+        copy_dialog::show,
+    ))
+    .item(ui::asking_item(
+        texts.common.export,
+        id,
+        export_dialog::show,
+    ))
+    .item(ui::asking_item(texts.instance.save_kit, id, ask_for_kit))
+    .item(ui::item(texts.instance.use_options, move |_, cx| {
         use_options(&used, cx);
     }))
-    .item(ui::store_item(texts.make_shortcut, move |store, cx| {
-        let id = shortcut.clone();
-        store.run_command_then(
-            cx,
-            move |forb| async move { forb.make_shortcut(&id).await },
-            |_, path, cx| cx.reveal_path(&path),
-        );
-    }))
-    .item(ui::store_item(texts.open_server, move |store, cx| {
-        store.open(Page::Server(server.clone()), cx);
-    }))
+    .item(ui::store_item(
+        texts.instance.make_shortcut,
+        move |store, cx| {
+            let id = shortcut.clone();
+            store.run_command_then(
+                cx,
+                move |forb| async move { forb.make_shortcut(&id).await },
+                |_, path, cx| cx.reveal_path(&path),
+            );
+        },
+    ))
+    .item(ui::store_item(
+        texts.instance.open_server,
+        move |store, cx| {
+            store.open(Page::Server(server.clone()), cx);
+        },
+    ))
     .separator()
-    .item(ui::store_item(texts.open_folder, move |store, cx| {
-        store.show_folder(&folder, cx);
-    }))
+    .item(ui::store_item(
+        texts.common.open_folder,
+        move |store, cx| {
+            store.show_folder(&folder, cx);
+        },
+    ))
     .item(
-        ui::item(texts.move_to_trash, move |window, cx| {
+        ui::item(texts.common.move_to_trash, move |window, cx| {
             ask_to_delete(&deleted, window, cx);
         })
         .danger(),
@@ -121,7 +145,7 @@ fn window_menu(
 ) -> PopupMenu {
     let texts = texts(cx);
     let (id, frame, flower) = (instance.id.clone(), instance.frame, instance.flower);
-    let menu = menu.submenu(texts.frame, window, cx, move |menu, _, cx| {
+    let menu = menu.submenu(texts.common.frame, window, cx, move |menu, _, cx| {
         let look = look(cx);
         Frame::ALL.into_iter().fold(menu, |menu, it| {
             let id = id.clone();
@@ -134,7 +158,7 @@ fn window_menu(
         })
     });
     let id = instance.id.clone();
-    let menu = menu.submenu(texts.flower, window, cx, move |menu, _, _| {
+    let menu = menu.submenu(texts.common.flower, window, cx, move |menu, _, _| {
         Flower::ALL.into_iter().fold(menu, |menu, it| {
             let id = id.clone();
             let [petals, others] = it.petals().map(rgb);
@@ -162,9 +186,16 @@ fn window_menu(
     let scenery = instance.scenery.clone();
     let shows_icon = scenery == Scenery::Icon && instance.icon.is_some();
     let shows_one = matches!(scenery, Scenery::Screenshot(_));
-    let newest = ui::store_item(texts.newest_screenshot, show(Scenery::NewestScreenshot));
-    let icon = ui::store_item(texts.own_picture, show(Scenery::Icon));
-    let one = ui::asking_item(texts.choose_screenshot, &instance.id, choose_screenshot);
+    let newest = ui::store_item(
+        texts.common.newest_screenshot,
+        show(Scenery::NewestScreenshot),
+    );
+    let icon = ui::store_item(texts.common.own_picture, show(Scenery::Icon));
+    let one = ui::asking_item(
+        texts.instance.choose_screenshot,
+        &instance.id,
+        choose_screenshot,
+    );
     let (chosen, removed) = (instance.id.clone(), instance.id.clone());
     let menu = menu
         .separator()
@@ -172,11 +203,11 @@ fn window_menu(
         .item(one.checked(shows_one))
         .item(icon.checked(shows_icon).disabled(instance.icon.is_none()))
         .separator()
-        .item(ui::item(texts.choose_icon, move |_, cx| {
+        .item(ui::item(texts.instance.choose_icon, move |_, cx| {
             choose_icon(chosen.clone(), cx);
         }));
     menu.item(
-        ui::store_item(texts.remove_icon, move |store, cx| {
+        ui::store_item(texts.instance.remove_icon, move |store, cx| {
             let id = removed.clone();
             store.run_command(cx, |forb| async move { forb.set_icon(&id, None).await });
         })
@@ -188,7 +219,7 @@ fn window_menu(
 fn choose_screenshot(id: &InstanceId, window: &mut Window, cx: &mut App) {
     let store = Store::global(cx);
     let view = cx.new(|cx| ScreenshotsPage::to_choose(&store, id.clone(), window, cx));
-    let title = texts(cx).choose_screenshot;
+    let title = texts(cx).instance.choose_screenshot;
     window.open_dialog(cx, move |dialog, window, cx| {
         let height = ui::dialog_height(window);
         ui::framed(dialog, title, px(760.), cx).child(div().h(height).child(view.clone()))
@@ -228,10 +259,10 @@ pub(super) fn play_menu(
         .clone()
         .or(store.player_of(instance).map(str::to_owned))
         .unwrap_or_else(|| "Player".into());
-    let player = store.player_of(instance).map(texts(cx).plays_as);
+    let player = store.player_of(instance).map(texts(cx).instance.plays_as);
     let chosen = instance.account.clone();
     let accounts = store.accounts.accounts.clone();
-    let name = texts(cx).more_ways_to_play;
+    let name = texts(cx).instance.more_ways_to_play;
     widgets::menu_beside("play-menu", name, chunk, height, cx).dropdown_menu(
         move |menu, window, cx| {
             let texts = texts(cx);
@@ -245,19 +276,19 @@ pub(super) fn play_menu(
             let (asked, name) = (id.clone(), offline.clone());
             let menu = match &player {
                 Some(player) => menu.label(player.clone()),
-                None => menu.item(ui::store_item(texts.sign_in, Store::go_to_sign_in)),
+                None => menu.item(ui::store_item(texts.common.sign_in, Store::go_to_sign_in)),
             };
             let menu = account_items(menu, &id, &accounts, chosen.as_ref(), texts);
             let menu = beside_menu(menu, &id, window, cx).separator();
             let menu = menu
                 .item(ui::item(
-                    (texts.play_offline)(&offline),
+                    (texts.instance.play_offline)(&offline),
                     move |window, cx| {
                         ask_offline_name(asked.clone(), &name, window, cx);
                     },
                 ))
                 .item(ui::store_item(
-                    texts.play_demo,
+                    texts.instance.play_demo,
                     start(PlayOptions {
                         demo: true,
                         ..PlayOptions::default()
@@ -268,7 +299,7 @@ pub(super) fn play_menu(
                 return menu;
             }
             menu.item(ui::store_item(
-                (texts.play_debugger)(DEBUG_PORT),
+                (texts.instance.play_debugger)(DEBUG_PORT),
                 start(PlayOptions {
                     debug_port: Some(DEBUG_PORT),
                     ..PlayOptions::default()
@@ -286,7 +317,9 @@ fn account_items(
     chosen: Option<&AccountId>,
     texts: &Texts,
 ) -> PopupMenu {
-    let open = ui::store_item(texts.accounts, |store, cx| store.open(Page::Accounts, cx));
+    let open = ui::store_item(texts.common.accounts, |store, cx| {
+        store.open(Page::Accounts, cx)
+    });
     if accounts.len() < 2 {
         return menu.item(open);
     }
@@ -299,7 +332,8 @@ fn account_items(
             });
         }
     };
-    let default_item = ui::store_item(texts.default_account, set(None)).checked(chosen.is_none());
+    let default_item =
+        ui::store_item(texts.instance.default_account, set(None)).checked(chosen.is_none());
     let menu = accounts.iter().fold(menu.item(default_item), |menu, it| {
         let item = ui::account_item(it, set(Some(it.id.clone())));
         menu.item(item.checked(chosen == Some(&it.id)))
@@ -329,8 +363,8 @@ pub(super) fn beside_menu(
         })
         .collect();
     let id = id.clone();
-    menu.submenu(texts.play_beside, window, cx, move |menu, _, _| {
-        let menu = menu.label(texts.beside_hint);
+    menu.submenu(texts.instance.play_beside, window, cx, move |menu, _, _| {
+        let menu = menu.label(texts.instance.beside_hint);
         let menu = others.iter().fold(menu, |menu, (account, is_ready)| {
             let (id, player) = (id.clone(), account.id.clone());
             let item = ui::account_item(account, move |store, cx| {
@@ -339,7 +373,10 @@ pub(super) fn beside_menu(
             menu.item(item.disabled(!is_ready))
         });
         if others.is_empty() {
-            return menu.item(ui::store_item(texts.add_account, Store::go_to_sign_in));
+            return menu.item(ui::store_item(
+                texts.common.add_account,
+                Store::go_to_sign_in,
+            ));
         }
         menu
     })
@@ -349,10 +386,10 @@ pub(super) fn beside_menu(
 fn ask_offline_name(id: InstanceId, name: &str, window: &mut Window, cx: &mut App) {
     let texts = texts(cx);
     ui::ask_text(
-        texts.offline_name,
-        Some(texts.offline_hint.into()),
+        texts.common.offline_name,
+        Some(texts.instance.offline_hint.into()),
         name,
-        texts.play,
+        texts.common.play,
         move |name, _, cx| {
             let id = id.clone();
             Store::global(cx).update(cx, |store, cx| {
@@ -410,20 +447,20 @@ fn folder_menu<'a>(
             });
         }
     };
-    let none = ui::store_item(texts.no_folder, set(None)).checked(current.is_none());
+    let none = ui::store_item(texts.instance.no_folder, set(None)).checked(current.is_none());
     let menu = groups.fold(menu.item(none), |menu, group| {
         let item = ui::store_item(group.clone(), set(Some(group.clone())));
         menu.item(item.checked(current == Some(group)))
     });
     let id = id.clone();
     menu.separator()
-        .item(ui::item(texts.new_folder, move |window, cx| {
+        .item(ui::item(texts.instance.new_folder, move |window, cx| {
             let id = id.clone();
             ui::ask_text(
-                texts.new_folder,
+                texts.instance.new_folder,
                 None,
                 "",
-                texts.create,
+                texts.common.create,
                 move |name, _, cx| {
                     let id = id.clone();
                     ui::run_command(cx, move |forb| async move {
@@ -440,9 +477,9 @@ fn folder_menu<'a>(
 fn ask_to_undo_pack(id: &InstanceId, window: &mut Window, cx: &mut App) {
     let (texts, id) = (texts(cx), id.clone());
     ui::confirm(
-        texts.undo_pack_question,
-        texts.undo_pack_details,
-        texts.go_back,
+        texts.instance.undo_pack_question,
+        texts.instance.undo_pack_details,
+        texts.instance.go_back,
         ui::Risk::Harmless,
         move |_, cx| {
             let id = id.clone();
@@ -462,7 +499,7 @@ fn ask_to_undo_pack(id: &InstanceId, window: &mut Window, cx: &mut App) {
 pub(crate) fn use_options(id: &InstanceId, cx: &mut App) {
     let id = id.clone();
     let work = |forb: Forb| async move { forb.use_options_for_new(&id).await };
-    ui::run_command_and_say(texts(cx).options_saved, work, cx);
+    ui::run_command_and_say(texts(cx).instance.options_saved, work, cx);
 }
 
 /// Asks for the name of a starter kit with the instance's mods.
@@ -471,10 +508,10 @@ pub(crate) fn ask_for_kit(id: &InstanceId, window: &mut Window, cx: &mut App) {
     let store = Store::global(cx).read(cx);
     let name = store.instances.get(&id).map(|it| it.name.clone());
     ui::ask_text(
-        texts.save_kit,
-        Some(texts.save_kit_hint.into()),
+        texts.instance.save_kit,
+        Some(texts.instance.save_kit_hint.into()),
         &name.unwrap_or_default(),
-        texts.save,
+        texts.common.save,
         move |name, window, cx| {
             let (id, chosen) = (id.clone(), name.clone());
             let work = move |forb: Forb, replace| {
@@ -498,9 +535,9 @@ pub(crate) fn ask_to_delete(id: &InstanceId, window: &mut Window, cx: &mut App) 
         .get(&id)
         .map(|it| it.name.clone());
     ui::confirm(
-        (texts.delete_question)(&name.unwrap_or_default()),
-        texts.delete_details,
-        texts.move_to_trash,
+        (texts.common.delete_question)(&name.unwrap_or_default()),
+        texts.instance.delete_details,
+        texts.common.move_to_trash,
         ui::Risk::Dangerous,
         move |_, cx| Store::global(cx).update(cx, |store, cx| store.delete(&id, cx)),
         window,

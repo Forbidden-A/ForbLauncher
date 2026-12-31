@@ -177,8 +177,8 @@ impl Render for PlacesPage {
         let page = div().id("places").size_full().overflow_y_scroll();
         if self.count() == Some(0) {
             let text = match self.shows {
-                Shows::Worlds => texts.no_worlds,
-                Shows::Servers => texts.no_servers,
+                Shows::Worlds => texts.common.no_worlds,
+                Shows::Servers => texts.places.no_servers,
             };
             return page.child(widgets::quiet(text, cx).pt(px(4.)));
         }

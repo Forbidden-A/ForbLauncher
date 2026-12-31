@@ -190,13 +190,13 @@ impl Browser {
             Some(Install::Running { .. }) => {
                 let percent = store.install_fraction(project).map(|it| (it * 100.) as u32);
                 let label = match percent {
-                    Some(percent) => (texts.installing)(percent),
-                    None => texts.starting.into(),
+                    Some(percent) => (texts.common.installing)(percent),
+                    None => texts.common.starting.into(),
                 };
                 button
                     .custom(widgets::quiet_accent(cx))
                     .label(label)
-                    .tooltip(texts.cancel)
+                    .tooltip(texts.common.cancel)
                     .on_click(move |_, _, cx| {
                         cx.stop_propagation();
                         Store::global(cx).update(cx, |store, cx| store.cancel_install(&key, cx));
@@ -206,7 +206,7 @@ impl Browser {
             Some(Install::Made(id)) if store.instances.get(id).is_some() => {
                 let page = Page::Instance(id.clone());
                 button
-                    .label(texts.open)
+                    .label(texts.common.open)
                     .on_click(move |_, _, cx| {
                         cx.stop_propagation();
                         let page = page.clone();
@@ -220,7 +220,7 @@ impl Browser {
                 let (id, update) = (id.clone(), update.clone());
                 let updates = store.installing.updates.get(&id);
                 button
-                    .label(texts.update)
+                    .label(texts.common.update)
                     .loading(updates.is_some_and(ModUpdates::installing))
                     .on_click(move |_, _, cx| {
                         cx.stop_propagation();
@@ -234,13 +234,13 @@ impl Browser {
                 .gap(px(6.))
                 .text_color(cx.theme().muted_foreground)
                 .child(Icon::new(IconName::Check).text_color(look(cx).green))
-                .child(texts.installed)
+                .child(texts.common.installed)
                 .into_any_element(),
             _ => {
                 let project = project.clone();
                 button
-                    .label(texts.install)
-                    .accessibility_label(format!("{}: {}", texts.install, project.name))
+                    .label(texts.common.install)
+                    .accessibility_label(format!("{}: {}", texts.common.install, project.name))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
                         this.install(project.clone(), None, window, cx);
@@ -269,7 +269,7 @@ impl Browser {
         let install = {
             let project = project.clone();
             Button::new("install-version")
-                .label(texts.install_version)
+                .label(texts.browser.install_version)
                 .disabled(pointless)
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.install(project.clone(), chosen.clone(), window, cx);
@@ -278,15 +278,15 @@ impl Browser {
         let list = details.filter(|_| versions.is_some()).map(|details| {
             div().w(px(260.)).child(
                 Select::new(&details.list)
-                    .placeholder(texts.version)
-                    .search_placeholder(texts.search),
+                    .placeholder(texts.common.version)
+                    .search_placeholder(texts.common.search),
             )
         });
         let empty = versions.is_some_and(Vec::is_empty);
 
         let line = widgets::row(cx).flex_wrap().gap(px(8.));
         if empty {
-            let nothing = (texts.error_nothing_fits)(&project.name);
+            let nothing = (texts.errors.error_nothing_fits)(&project.name);
             line.child(widgets::note(nothing, cx))
         } else if versions.is_none() {
             line.child(Spinner::new())
@@ -302,9 +302,9 @@ impl Browser {
         let page = details.page.as_ref().and_then(|it| it.as_ref().ok());
         let updated = page
             .and_then(|it| it.updated)
-            .map(|it| (texts.updated_ago)(widgets::since(it)));
+            .map(|it| (texts.browser.updated_ago)(widgets::since(it)));
         let license = page.and_then(|it| it.license.clone());
-        let downloads = (texts.downloads)(&texts.short_number(project.downloads));
+        let downloads = (texts.browser.downloads)(&texts.short_number(project.downloads));
         let facts = iter::once(downloads).chain(updated).chain(license);
 
         let choose = ui::on_choice(cx, |this: &mut Self, changelog, _, cx| {
@@ -315,14 +315,17 @@ impl Browser {
                 this.load_changelog(cx);
             }
         });
-        let parts = [(false, texts.about.into()), (true, texts.whats_new.into())];
+        let parts = [
+            (false, texts.browser.about.into()),
+            (true, texts.common.whats_new.into()),
+        ];
         let parts = widgets::choices("page-part", parts, details.shows_changelog, choose, cx);
         let close = Button::new("close-project")
             .ghost()
             .small()
             .icon(IconName::Close)
-            .tooltip(texts.close)
-            .accessibility_label(texts.close)
+            .tooltip(texts.common.close)
+            .accessibility_label(texts.common.close)
             .on_click(cx.listener(|this, _, _, cx| {
                 this.details = None;
                 cx.notify();
@@ -371,10 +374,10 @@ fn links(project: &Project, page: Option<&ProjectPage>, cx: &App) -> Div {
         .on_click(move |_, _, cx| cx.open_url(&website));
     let links = links.map(|(index, (kind, address))| {
         let name = match kind {
-            LinkKind::Issues => texts.link_issues.into(),
-            LinkKind::Source => texts.link_source.into(),
-            LinkKind::Wiki => texts.link_wiki.into(),
-            LinkKind::Discord => texts.link_discord.into(),
+            LinkKind::Issues => texts.browser.link_issues.into(),
+            LinkKind::Source => texts.browser.link_source.into(),
+            LinkKind::Wiki => texts.browser.link_wiki.into(),
+            LinkKind::Discord => texts.browser.link_discord.into(),
             LinkKind::Support => format!("♥ {}", forb_texts::host_of(address)),
         };
         let address = address.clone();
@@ -466,7 +469,7 @@ fn version_name(version: &ProjectVersion, is_pack: bool, texts: &Texts) -> Strin
     let name = if version.stable {
         version.name.clone()
     } else {
-        (texts.beta)(&version.name)
+        (texts.common.beta)(&version.name)
     };
     match version.game_versions.last() {
         Some(game) if is_pack => format!("{name} · {}", texts.game_version(game)),

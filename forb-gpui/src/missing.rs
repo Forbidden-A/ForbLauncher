@@ -33,7 +33,7 @@ pub(crate) fn show(id: &InstanceId, window: &mut Window, cx: &mut App) {
             _loading: loading,
         }
     });
-    ui::show_view(texts(cx).get_missing, px(480.), view, window, cx);
+    ui::show_view(texts(cx).common.get_missing, px(480.), view, window, cx);
 }
 
 impl Render for Missing {
@@ -46,7 +46,7 @@ impl Render for Missing {
             Err(placeholder) => return page.child(placeholder),
         };
         if projects.is_empty() {
-            return page.child(widgets::paragraph(texts.nothing_missing, cx));
+            return page.child(widgets::paragraph(texts.files.nothing_missing, cx));
         }
 
         let rows: Vec<_> = projects
@@ -64,7 +64,7 @@ impl Render for Missing {
         let id = self.id.clone();
         let install = Button::new("install-missing")
             .primary()
-            .label(texts.install)
+            .label(texts.common.install)
             .on_click(move |_, window, cx| {
                 window.close_dialog(cx);
                 Store::global(cx).update(cx, |store, cx| {

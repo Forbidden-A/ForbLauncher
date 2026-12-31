@@ -38,7 +38,7 @@ pub(crate) fn show(id: &InstanceId, window: &mut Window, cx: &mut App) {
             _loading: loading,
         }
     });
-    let title = texts(cx).suggestions;
+    let title = texts(cx).files.suggestions;
     window.open_dialog(cx, move |dialog, window, cx| {
         let body = div()
             .id("suggestions")
@@ -56,7 +56,7 @@ impl Suggestions {
         let project = found.project.clone();
         let install = Button::new(("install-suggested", index))
             .small()
-            .label(texts.install)
+            .label(texts.common.install)
             .disabled(is_chosen)
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.chosen.insert(index);
@@ -83,7 +83,8 @@ impl Suggestions {
                     .child(widgets::row(cx).child(name))
                     .child(widgets::note(found.project.summary.clone(), cx).truncate())
                     .child(
-                        widgets::note((texts.suggested_by)(&found.by.join(", ")), cx).truncate(),
+                        widgets::note((texts.files.suggested_by)(&found.by.join(", ")), cx)
+                            .truncate(),
                     ),
             )
             .child(install)
@@ -100,14 +101,14 @@ impl Render for Suggestions {
             Err(placeholder) => return page.child(placeholder),
         };
         if found.is_empty() {
-            return page.child(widgets::paragraph(texts.no_suggestions, cx));
+            return page.child(widgets::paragraph(texts.files.no_suggestions, cx));
         }
         let rows: Vec<_> = found
             .iter()
             .enumerate()
             .map(|(index, it)| self.row(index, it, cx))
             .collect();
-        page.child(widgets::hint(texts.suggestions_hint, cx).pb(px(8.)))
+        page.child(widgets::hint(texts.files.suggestions_hint, cx).pb(px(8.)))
             .children(rows)
     }
 }

@@ -32,10 +32,10 @@ pub(super) fn has_failed(ended: &Ended) -> bool {
 /// A few words about a game for which `has_failed` is true.
 pub(crate) fn how_it_failed(ended: &Ended, texts: &forb_texts::Texts) -> &'static str {
     match ended {
-        Ok(_) => texts.crashed_last_time,
-        Err(ForbError::SessionEnded { .. }) => texts.session_ended,
-        Err(error) if needs_sign_in(error) => texts.error_not_signed_in,
-        Err(_) => texts.did_not_start,
+        Ok(_) => texts.games.crashed_last_time,
+        Err(ForbError::SessionEnded { .. }) => texts.common.session_ended,
+        Err(error) if needs_sign_in(error) => texts.errors.error_not_signed_in,
+        Err(_) => texts.games.did_not_start,
     }
 }
 
@@ -242,7 +242,7 @@ impl Store {
                 && game.started_slowly()
                 && let Some(instance) = self.instances.get(&game.instance_id)
             {
-                notify::notify(&instance.name, texts::texts(cx).game_ready, true, cx);
+                notify::notify(&instance.name, texts::texts(cx).games.game_ready, true, cx);
             }
         }
     }
@@ -258,8 +258,8 @@ impl Store {
                         remind_after.and_then(|it| this.forb.take_break_reminder(it))
                     {
                         let texts = texts::texts(cx);
-                        let title = (texts.break_title)(&(texts.duration)(played));
-                        notify::notify(&title, texts.break_text, false, cx);
+                        let title = (texts.games.break_title)(&(texts.common.duration)(played));
+                        notify::notify(&title, texts.games.break_text, false, cx);
                     }
                 });
                 if update_result.is_err() {

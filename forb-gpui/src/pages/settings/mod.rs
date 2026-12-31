@@ -57,9 +57,9 @@ impl Part {
     fn name(self, cx: &App) -> &'static str {
         match self {
             Self::Forb => "Forb",
-            Self::Games => texts(cx).every_instance,
-            Self::Presets => texts(cx).presets,
-            Self::Storage => texts(cx).storage,
+            Self::Games => texts(cx).settings.every_instance,
+            Self::Presets => texts(cx).settings.presets,
+            Self::Storage => texts(cx).settings.storage,
         }
     }
 
@@ -133,11 +133,11 @@ impl SettingsPage {
 
         let network = settings.network;
         let proxy = network.proxy.unwrap_or_default();
-        let proxy = ui::line(proxy, texts(cx).proxy_none, window, cx);
+        let proxy = ui::line(proxy, texts(cx).settings.proxy_none, window, cx);
         let downloads = network.downloads.map(|it| it.to_string());
         let downloads = ui::line(
             downloads.unwrap_or_default(),
-            texts(cx).downloads_automatic,
+            texts(cx).settings.downloads_automatic,
             window,
             cx,
         );
@@ -256,8 +256,8 @@ impl SettingsPage {
     pub(crate) fn change_language(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let texts = texts(cx);
         let hints = [
-            (&self.proxy, texts.proxy_none),
-            (&self.downloads, texts.downloads_automatic),
+            (&self.proxy, texts.settings.proxy_none),
+            (&self.downloads, texts.settings.downloads_automatic),
         ];
         for (field, hint) in hints {
             field.update(cx, |it, cx| it.set_placeholder(hint, window, cx));
@@ -283,19 +283,27 @@ impl SettingsPage {
         let texts = texts(cx);
         let names = match self.part {
             Part::Forb => vec![
-                texts.theme,
-                texts.window,
-                texts.text_part,
-                texts.home,
-                texts.while_playing,
-                texts.safety,
-                texts.notifications,
-                texts.internet,
-                texts.advanced,
+                texts.settings.theme,
+                texts.common.window,
+                texts.settings.text_part,
+                texts.common.home,
+                texts.settings.while_playing,
+                texts.settings.safety,
+                texts.settings.notifications,
+                texts.settings.internet,
+                texts.settings.advanced,
             ],
             Part::Games => self.form.read(cx).section_names(cx),
-            Part::Presets => vec![texts.presets, texts.starter_kits, texts.own_defaults],
-            Part::Storage => vec![texts.downloaded_files, texts.folders_part, texts.instances],
+            Part::Presets => vec![
+                texts.settings.presets,
+                texts.settings.starter_kits,
+                texts.settings.own_defaults,
+            ],
+            Part::Storage => vec![
+                texts.settings.downloaded_files,
+                texts.settings.folders_part,
+                texts.settings.instances,
+            ],
         };
         names.into_iter().map(Into::into).collect()
     }
@@ -347,14 +355,14 @@ impl Render for SettingsPage {
         let body = match self.part {
             Part::Forb => self.forb_part(cx),
             Part::Games => div()
-                .child(widgets::note(texts.every_instance_hint, cx).pb(px(20.)))
+                .child(widgets::note(texts.settings.every_instance_hint, cx).pb(px(20.)))
                 .child(self.form.clone()),
             Part::Presets => self.presets_part(cx),
             Part::Storage => self.storage_part(cx),
         };
         let body = widgets::narrow(widgets::FORM_WIDTH, body, cx);
         let file = Button::new("settings-file")
-            .label(texts.open_settings_file)
+            .label(texts.settings.open_settings_file)
             .on_click(on_store(|store, cx| {
                 let file = store.forb.settings_file();
                 if file.exists() {
@@ -364,9 +372,9 @@ impl Render for SettingsPage {
                 }
             }));
         let about = Button::new("about")
-            .label(texts.about_forb)
+            .label(texts.common.about_forb)
             .on_click(|_, window, cx| about::show(window, cx));
-        let header = widgets::header(texts.settings, cx)
+        let header = widgets::header(texts.common.settings, cx)
             .child(widgets::header_button(about, cx))
             .child(widgets::header_button(file, cx));
         let body = self.sections.page("settings").px(px(22.)).child(body);

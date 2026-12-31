@@ -63,7 +63,7 @@ impl PanelView {
             Self::Files(it) => it.read(cx).count(),
             Self::Places(it) => it.read(cx).count(),
             Self::Screenshots(it) => it.read(cx).count(),
-            Self::Log(_) => return is_running.then(|| texts(cx).live.to_owned()),
+            Self::Log(_) => return is_running.then(|| texts(cx).instance.live.to_owned()),
             Self::Session(it) => return it.read(cx).about(cx),
         };
         count.map(|it| it.to_string())
@@ -84,15 +84,15 @@ impl PanelView {
 /// The title of a panel.
 pub(super) fn panel_name(panel: Panel, is_running: bool, texts: &Texts) -> &'static str {
     match panel {
-        Panel::Mods => texts.mods,
-        Panel::ResourcePacks => texts.resource_packs,
-        Panel::Shaders => texts.shaders,
-        Panel::Worlds => texts.worlds,
-        Panel::Servers => texts.servers,
-        Panel::Screenshots => texts.screenshots,
-        Panel::Log => texts.log,
-        Panel::Session if is_running => texts.while_you_play,
-        Panel::Session => texts.last_session,
+        Panel::Mods => texts.common.mods,
+        Panel::ResourcePacks => texts.common.resource_packs,
+        Panel::Shaders => texts.common.shaders,
+        Panel::Worlds => texts.common.worlds,
+        Panel::Servers => texts.common.servers,
+        Panel::Screenshots => texts.common.screenshots,
+        Panel::Log => texts.instance.log,
+        Panel::Session if is_running => texts.instance.while_you_play,
+        Panel::Session => texts.instance.last_session,
     }
 }
 
@@ -192,7 +192,7 @@ impl InstancePage {
             .cursor_grab()
             .text_color(cx.theme().muted_foreground)
             .role(Role::Button)
-            .aria_label(texts(cx).move_panel)
+            .aria_label(texts(cx).instance.move_panel)
             .child(Icon::new(IconName::GripVertical).with_size(px(16.)))
             .on_drag(MovedPanel(place), move |_, _, _, cx| {
                 cx.new(|_| MovedTitle(name.into()))
@@ -200,7 +200,7 @@ impl InstancePage {
         let large = widgets::icon_button(
             ("open-large", place),
             IconName::Maximize2,
-            texts(cx).open_large,
+            texts(cx).instance.open_large,
             BUTTON,
         )
         .on_click(cx.listener(move |this, _, window, cx| {
@@ -264,11 +264,10 @@ impl InstancePage {
         } else {
             IconName::ArrowLeft
         };
-        let back = widgets::icon_button("go-back", icon, texts(cx).make_small, BUTTON).on_click(
-            cx.listener(|this, _, window, cx| {
+        let back = widgets::icon_button("go-back", icon, texts(cx).common.make_small, BUTTON)
+            .on_click(cx.listener(|this, _, window, cx| {
                 this.go_back(window, cx);
-            }),
-        );
+            }));
         widgets::card(cx)
             .size_full()
             .flex()
@@ -340,7 +339,7 @@ impl InstancePage {
             .pe(px(8.), cx)
             .flex_none()
             .border_0()
-            .accessibility_label((texts.show_something_else)(name))
+            .accessibility_label((texts.instance.show_something_else)(name))
             .child(widgets::heading(14.5, name))
             .child(Icon::new(IconName::ChevronDown).with_size(px(14.)))
             .dropdown_menu(move |menu, _, cx| {
@@ -370,7 +369,7 @@ impl InstancePage {
         let id = self.id.clone();
         (panel == Panel::Session && space == Space::Large && can_stop).then(|| {
             Button::new("stop-session")
-                .label(texts(cx).stop)
+                .label(texts(cx).common.stop)
                 .on_click(on_store(move |store, cx| store.stop(&id, cx)))
         })
     }
@@ -387,9 +386,9 @@ impl InstancePage {
                     return None;
                 };
                 let name = if panel == Panel::Worlds {
-                    texts.add_world
+                    texts.instance.add_world
                 } else {
-                    texts.add_server
+                    texts.common.add_server
                 };
                 let button = add(panel, name, space, texts).on_click(move |_, window, cx| {
                     PlacesPage::add(&places, window, cx);
@@ -400,17 +399,20 @@ impl InstancePage {
         };
         let (view, id) = (cx.weak_entity(), self.id.clone());
         let project = crate::pages::files::project_kind(kind);
-        let button = add(panel, texts.add, space, texts).dropdown_menu(move |menu, _, _| {
+        let button = add(panel, texts.common.add, space, texts).dropdown_menu(move |menu, _, _| {
             let (view, added, website) = (view.clone(), id.clone(), id.clone());
-            menu.item(ui::item(texts.browse_online, move |window, cx| {
+            menu.item(ui::item(texts.common.browse_online, move |window, cx| {
                 let _ = view.update(cx, |this, cx| {
                     this.open_large(Some(Large::Browse(project, panel)), window, cx);
                 });
             }))
-            .item(ui::store_item(texts.add_files, move |store, cx| {
-                store.choose_files_to_add(&added, cx);
-            }))
-            .item(ui::item(texts.from_website, move |window, cx| {
+            .item(ui::store_item(
+                texts.instance.add_files,
+                move |store, cx| {
+                    store.choose_files_to_add(&added, cx);
+                },
+            ))
+            .item(ui::item(texts.common.from_website, move |window, cx| {
                 from_website::show(website.clone(), window, cx);
             }))
         });
@@ -457,7 +459,7 @@ fn add(panel: Panel, name: &'static str, space: Space, texts: &Texts) -> Button 
         .rounded(RADIUS)
         .font_weight(FontWeight::SEMIBOLD)
         .icon(Icon::new(IconName::Plus))
-        .label(texts.add)
+        .label(texts.common.add)
         .accessibility_label(name)
 }
 
@@ -489,7 +491,7 @@ fn menu_line(
                     .text_size(text_size(12.))
                     .text_color(cx.theme().muted_foreground)
                     .child(Icon::new(IconName::ArrowLeftRight).with_size(px(13.)))
-                    .child(texts.swaps)
+                    .child(texts.instance.swaps)
             }))
     })
     .icon(Icon::new(icon))

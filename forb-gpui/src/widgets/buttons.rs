@@ -273,8 +273,8 @@ pub(crate) fn automatic_or_own(
 ) -> Div {
     let texts = texts(cx);
     let kinds = [
-        (false, texts.automatic.into()),
-        (true, texts.own_java.into()),
+        (false, texts.common.automatic.into()),
+        (true, texts.common.own_java.into()),
     ];
     choices(id, kinds, is_own, choose, cx)
 }
@@ -300,7 +300,7 @@ pub(crate) fn loaders(
     cx: &App,
 ) -> Div {
     let kinds = LoaderKind::ALL.map(|it| (Some(it), it.to_string().into()));
-    let none = (None, texts(cx).no_loader.into());
+    let none = (None, texts(cx).window.no_loader.into());
     choices(id, iter::once(none).chain(kinds), chosen, choose, cx)
 }
 
@@ -330,13 +330,17 @@ pub(crate) fn included_versions(
                 // Like the checkboxes, also in a dialog.
                 .text_sm()
                 .text_color(cx.theme().muted_foreground)
-                .child(texts.include),
+                .child(texts.window.include),
         )
-        .child(checkbox(texts.snapshots, chosen.snapshots, |it, on| {
-            it.snapshots = on
+        .child(checkbox(
+            texts.window.snapshots,
+            chosen.snapshots,
+            |it, on| it.snapshots = on,
+        ))
+        .child(checkbox(texts.window.betas, chosen.betas, |it, on| {
+            it.betas = on
         }))
-        .child(checkbox(texts.betas, chosen.betas, |it, on| it.betas = on))
-        .child(checkbox(texts.alphas, chosen.alphas, |it, on| {
+        .child(checkbox(texts.window.alphas, chosen.alphas, |it, on| {
             it.alphas = on
         }))
 }

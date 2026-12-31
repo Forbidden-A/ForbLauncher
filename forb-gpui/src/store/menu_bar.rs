@@ -84,16 +84,16 @@ impl Store {
             .detach();
         }
         let texts = texts::texts(cx);
-        let mut lines = vec![(MenuBarItem::ShowForb, texts.show_forb.to_owned())];
+        let mut lines = vec![(MenuBarItem::ShowForb, texts.messages.show_forb.to_owned())];
         let recent = self.instances.recent(&self.games);
         for instance in recent.into_iter().take(MENU_BAR_INSTANCES) {
             let text = match self.play_state(&instance.id) {
-                PlayState::Ready => (texts.play_this)(&instance.name),
-                _ => (texts.stop_this)(&instance.name),
+                PlayState::Ready => (texts.messages.play_this)(&instance.name),
+                _ => (texts.messages.stop_this)(&instance.name),
             };
             lines.push((MenuBarItem::Instance(instance.id.clone()), text));
         }
-        lines.push((MenuBarItem::Quit, texts.quit.to_owned()));
+        lines.push((MenuBarItem::Quit, texts.common.quit.to_owned()));
 
         let last_index = lines.len() - 1;
         let mut menu_lines = Vec::new();

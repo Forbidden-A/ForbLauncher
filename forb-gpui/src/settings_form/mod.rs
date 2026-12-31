@@ -120,7 +120,12 @@ impl SettingsForm {
         let commands = settings.commands.clone();
         let before = ui::line(commands.before.unwrap_or_default(), "", window, cx);
         let wrapper = commands.wrapper.unwrap_or_default();
-        let wrapper = ui::line(wrapper, (texts(cx).example)("nice -n 5"), window, cx);
+        let wrapper = ui::line(
+            wrapper,
+            (texts(cx).settings.example)("nice -n 5"),
+            window,
+            cx,
+        );
         let after = ui::line(commands.after.unwrap_or_default(), "", window, cx);
         let (place_kind, place) = match &settings.start_in {
             Some(StartIn::World(world)) => (PlaceKind::World, world.clone()),
@@ -214,12 +219,12 @@ impl SettingsForm {
     /// The names of the sections in the form.
     pub(crate) fn section_names(&self, cx: &App) -> Vec<&'static str> {
         let texts = texts(cx);
-        let mut names = vec![texts.java, texts.graphics];
+        let mut names = vec![texts.common.java, texts.settings.graphics];
         if self.global.is_some() {
-            names.push(texts.start_part);
-            names.extend(can_sandbox().then_some(texts.safety));
+            names.push(texts.settings.start_part);
+            names.extend(can_sandbox().then_some(texts.settings.safety));
         }
-        names.push(texts.more_settings);
+        names.push(texts.settings.more_settings);
         names
     }
 
@@ -255,9 +260,9 @@ impl SettingsForm {
     /// The name of the choice that isn't automatic.
     fn own_label(&self, cx: &App) -> &'static str {
         if self.global.is_some() {
-            texts(cx).only_this_instance
+            texts(cx).settings.only_this_instance
         } else {
-            texts(cx).set_myself
+            texts(cx).settings.set_myself
         }
     }
 }
@@ -271,37 +276,37 @@ impl Render for SettingsForm {
         let texts = texts(cx);
         let warnings = self.switch(
             "java-warnings",
-            texts.warnings,
-            Some(texts.warnings_hint),
+            texts.settings.warnings,
+            Some(texts.settings.warnings_hint),
             GameSwitch::Warnings,
             cx,
         );
         let memory_warning = self.switch(
             "memory-warning",
-            texts.memory_warning,
-            Some(texts.memory_warning_hint),
+            texts.settings.memory_warning,
+            Some(texts.settings.memory_warning_hint),
             GameSwitch::MemoryWarning,
             cx,
         );
         let fullscreen = self.switch(
             "fullscreen",
-            texts.fullscreen,
+            texts.settings.fullscreen,
             None,
             GameSwitch::Fullscreen,
             cx,
         );
         let battery = self.switch(
             "save-battery",
-            texts.save_battery,
-            Some(texts.save_battery_hint),
+            texts.settings.save_battery,
+            Some(texts.settings.save_battery_hint),
             GameSwitch::Battery,
             cx,
         );
         let discord = can_show_on_discord().then(|| {
             self.switch(
                 "discord",
-                texts.discord,
-                Some(texts.discord_hint),
+                texts.settings.discord,
+                Some(texts.settings.discord_hint),
                 GameSwitch::Discord,
                 cx,
             )
@@ -310,7 +315,7 @@ impl Render for SettingsForm {
             self.switch(
                 "kosmickrisp",
                 "KosmicKrisp",
-                Some(texts.kosmickrisp_hint),
+                Some(texts.settings.kosmickrisp_hint),
                 GameSwitch::KosmicKrisp,
                 cx,
             )
@@ -327,17 +332,18 @@ impl Render for SettingsForm {
         let graphics = [self.window(cx), fullscreen, battery];
         let graphics = graphics.into_iter().chain(kosmickrisp);
         let sections = &self.sections;
-        let start = is_instance.then(|| sections.section(texts.start_part, [self.start_in(cx)]));
-        let safety = sandbox.then(|| sections.section(texts.safety, [self.sandbox(cx)]));
+        let start =
+            is_instance.then(|| sections.section(texts.settings.start_part, [self.start_in(cx)]));
+        let safety = sandbox.then(|| sections.section(texts.settings.safety, [self.sandbox(cx)]));
         div()
             .flex()
             .flex_col()
             .gap(px(26.))
-            .child(sections.section(texts.java, java))
-            .child(sections.section(texts.graphics, graphics))
+            .child(sections.section(texts.common.java, java))
+            .child(sections.section(texts.settings.graphics, graphics))
             .children(start)
             .children(safety)
-            .child(sections.section(texts.more_settings, [more]))
+            .child(sections.section(texts.settings.more_settings, [more]))
     }
 }
 

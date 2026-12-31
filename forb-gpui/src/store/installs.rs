@@ -104,7 +104,7 @@ impl Store {
                 if let Some(Install::Running { task, .. }) = this.installing.installs.remove(&key) {
                     task.detach();
                 }
-                this.notify_if_ok(&name, texts::texts(cx).now_installed, &result, cx);
+                this.notify_if_ok(&name, texts::texts(cx).messages.now_installed, &result, cx);
                 match result {
                     Ok(Some(made)) => {
                         this.say_what_is_off(&made, cx);
@@ -187,18 +187,18 @@ impl Store {
     fn say_what_was_added(&self, added: &[FileKind], cx: &mut Context<Self>) {
         let texts = texts::texts(cx);
         let name = |kind: &FileKind| match kind {
-            FileKind::Mod => Some(texts.mods),
-            FileKind::ResourcePack => Some(texts.resource_packs),
-            FileKind::Shader => Some(texts.shaders),
-            FileKind::DataPack => Some(texts.data_packs),
-            FileKind::World => Some(texts.worlds),
+            FileKind::Mod => Some(texts.common.mods),
+            FileKind::ResourcePack => Some(texts.common.resource_packs),
+            FileKind::Shader => Some(texts.common.shaders),
+            FileKind::DataPack => Some(texts.common.data_packs),
+            FileKind::World => Some(texts.common.worlds),
             FileKind::Modpack => None,
         };
         let mut places: Vec<_> = added.iter().filter_map(name).collect();
         places.sort_unstable();
         places.dedup();
         if !places.is_empty() {
-            ui::say((texts.added_to)(&places.join(", ")), cx);
+            ui::say((texts.messages.added_to)(&places.join(", ")), cx);
         }
     }
 

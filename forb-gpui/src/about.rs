@@ -25,20 +25,20 @@ pub(crate) fn show(window: &mut Window, cx: &mut App) {
     window.open_dialog(cx, |dialog, _, cx| {
         let texts = texts(cx);
         let website = Button::new("forb-website")
-            .label(texts.website)
+            .label(texts.common.website)
             .on_click(|_, _, cx| cx.open_url(WEBSITE));
         let license = Button::new("forb-license")
-            .label(texts.license)
+            .label(texts.window.license)
             .on_click(|_, window, cx| show_license(window, cx));
         let version = format!("{} · {}", env!("CARGO_PKG_VERSION"), std::env::consts::ARCH);
         let copy = Button::new("copy-about")
-            .label(texts.copy_about)
+            .label(texts.window.copy_about)
             .on_click(|_, _, cx| ui::copy_text(for_bug_report(cx), cx));
         let logs = Button::new("forb-logs")
-            .label(texts.forbs_logs)
+            .label(texts.window.forbs_logs)
             .on_click(|_, _, cx| cx.open_with_system(&Store::forb(cx).logs_folder()));
         let update = Button::new("look-for-update")
-            .label(texts.look_for_update)
+            .label(texts.window.look_for_update)
             .on_click(|_, window, cx| {
                 window.close_dialog(cx);
                 Store::global(cx).update(cx, Store::look_for_forb_update_now);
@@ -50,7 +50,7 @@ pub(crate) fn show(window: &mut Window, cx: &mut App) {
                 .gap(px(14.))
                 .py(px(8.))
                 .child(widgets::note(version, cx))
-                .child(widgets::note(texts.free_software, cx))
+                .child(widgets::note(texts.window.free_software, cx))
                 .child(
                     widgets::row(cx)
                         .flex_wrap()
@@ -105,7 +105,7 @@ fn show_license(window: &mut Window, cx: &mut App) {
             .track_scroll(&scroll)
             .with_width_from_item(longest)
             .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained);
-        ui::framed(dialog, texts(cx).license, px(800.), cx).child(
+        ui::framed(dialog, texts(cx).window.license, px(800.), cx).child(
             div().flex().flex_col().h(ui::dialog_height(window)).child(
                 widgets::log_text_box(cx)
                     .relative()

@@ -9,10 +9,10 @@ use crate::{texts::texts, ui, widgets};
 pub(crate) fn show(found: &Mod, content: &InstanceContent, window: &mut Window, cx: &mut App) {
     let texts = texts(cx);
     let from = match &found.origin {
-        Some(origin) => (texts.came_from)(&origin.platform.to_string()),
-        None => texts.came_from_nowhere.into(),
+        Some(origin) => (texts.files.came_from)(&origin.platform.to_string()),
+        None => texts.files.came_from_nowhere.into(),
     };
-    let pack = found.pack.as_ref().map(|it| (texts.came_with)(it));
+    let pack = found.pack.as_ref().map(|it| (texts.files.came_with)(it));
     let (needs, needed_by) = (found.needs.clone(), found.needed_by.clone());
     let description = found.description.clone();
     let is_lonely = needed_by.is_empty() && content.mods.len() > 1;
@@ -25,7 +25,7 @@ pub(crate) fn show(found: &Mod, content: &InstanceContent, window: &mut Window, 
                     .child(widgets::paragraph(mods.join(", "), cx))
             })
         };
-        let lonely = is_lonely.then(|| widgets::paragraph(texts.needed_by_none, cx));
+        let lonely = is_lonely.then(|| widgets::paragraph(texts.files.needed_by_none, cx));
         let description = description.clone().map(|it| {
             let short: String = it.chars().take(400).collect();
             widgets::quiet(short, cx)
@@ -38,9 +38,9 @@ pub(crate) fn show(found: &Mod, content: &InstanceContent, window: &mut Window, 
                 .flex_col()
                 .gap(px(14.))
                 .children(description)
-                .children(list(texts.needed_by, &needed_by))
+                .children(list(texts.files.needed_by, &needed_by))
                 .children(lonely)
-                .children(list(texts.needs_these, &needs))
+                .children(list(texts.files.needs_these, &needs))
                 .child(widgets::facts(origin, cx)),
         )
     });
@@ -72,9 +72,9 @@ pub(crate) fn ask_to_remove(
     }
     let texts = texts(cx);
     ui::confirm(
-        texts.remove_question,
-        (texts.remove_needed)(&needing.join(", ")),
-        texts.move_to_trash,
+        texts.files.remove_question,
+        (texts.files.remove_needed)(&needing.join(", ")),
+        texts.common.move_to_trash,
         ui::Risk::Dangerous,
         move |_, cx| work(cx),
         window,

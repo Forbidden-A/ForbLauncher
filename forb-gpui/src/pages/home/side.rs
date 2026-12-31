@@ -75,8 +75,8 @@ impl HomePage {
             .collect();
         let empty = rows
             .is_empty()
-            .then(|| widgets::hint(texts.nothing_played, cx).pt(px(4.)));
-        side_card(widgets::heading(16., texts.jump_back_in), cx)
+            .then(|| widgets::hint(texts.home.nothing_played, cx).pt(px(4.)));
+        side_card(widgets::heading(16., texts.home.jump_back_in), cx)
             .children(empty)
             .children(rows)
     }
@@ -92,8 +92,8 @@ impl HomePage {
     ) -> Div {
         let texts = texts(cx);
         let about = match place.place {
-            StartIn::World(_) => (texts.world_in)(&instance.name),
-            StartIn::Server(_) => (texts.server_in)(&instance.name),
+            StartIn::World(_) => (texts.home.world_in)(&instance.name),
+            StartIn::Server(_) => (texts.home.server_in)(&instance.name),
         };
         let picture = match self.pictures.get(&index) {
             Some(picture) => div()
@@ -107,7 +107,7 @@ impl HomePage {
         let play = widgets::icon_button(
             ("play-place", index),
             icons::play(),
-            format!("{}: {}", texts.play, place.name),
+            format!("{}: {}", texts.common.play, place.name),
             px(30.),
         )
         .on_click(on_store(move |store, cx| {
@@ -124,7 +124,8 @@ impl HomePage {
         let texts = texts(cx);
         let rows = running.iter().enumerate().map(|(index, (instance, game))| {
             let since = game.started_at;
-            let since = since.map(|it| (texts.running_for)(&(texts.duration)(widgets::since(it))));
+            let since = since
+                .map(|it| (texts.home.running_for)(&(texts.common.duration)(widgets::since(it))));
             let player = game.beside.as_ref().map(|it| store.name_of(it).to_owned());
             let about: Vec<_> = player.into_iter().chain(since).collect();
             let (id, beside) = (instance.id.clone(), game.beside.clone());
@@ -133,7 +134,7 @@ impl HomePage {
                 .px(px(12.))
                 .border_0()
                 .font_weight(FontWeight::SEMIBOLD)
-                .label(texts.stop)
+                .label(texts.common.stop)
                 .on_click(on_store(move |store, cx| match &beside {
                     Some(account) => store.stop_beside(&id, account, cx),
                     None => store.stop(&id, cx),
@@ -152,7 +153,7 @@ impl HomePage {
                 session.map(|it| div().pb(px(12.)).child(session::numbers(&it, true, cx)));
             div().child(row).children(session)
         });
-        side_card(widgets::heading(16., texts.running), cx).children(rows)
+        side_card(widgets::heading(16., texts.home.running), cx).children(rows)
     }
 }
 
@@ -171,8 +172,11 @@ fn updates(store: &Store, cx: &App) -> Option<Div> {
     let count = found.iter().map(|it| it.1).sum();
     let title = widgets::row(cx)
         .gap(px(8.))
-        .child(widgets::heading(16., texts.all_updates))
-        .child(widgets::note((texts.updates_in)(count, found.len()), cx));
+        .child(widgets::heading(16., texts.common.all_updates))
+        .child(widgets::note(
+            (texts.home.updates_in)(count, found.len()),
+            cx,
+        ));
     let rows = found.iter().take(SHOWN_UPDATES).enumerate();
     let rows = rows.map(|(index, (instance, count))| {
         widgets::list_row(cx)
@@ -182,7 +186,7 @@ fn updates(store: &Store, cx: &App) -> Option<Div> {
             .child(widgets::instance_tile(instance, PICTURE, cx))
             .child(widgets::two_lines(
                 instance.name.clone(),
-                (texts.updates)(*count),
+                (texts.common.updates)(*count),
                 cx,
             ))
     });
@@ -191,7 +195,7 @@ fn updates(store: &Store, cx: &App) -> Option<Div> {
         .px(px(12.))
         .border_0()
         .font_weight(FontWeight::SEMIBOLD)
-        .label(texts.show_updates)
+        .label(texts.home.show_updates)
         .on_click(ui::open(Page::Updates));
     Some(
         side_card(title, cx).children(rows).child(

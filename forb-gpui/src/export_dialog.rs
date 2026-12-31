@@ -65,7 +65,7 @@ pub(crate) fn show(id: &InstanceId, window: &mut Window, cx: &mut App) {
             }),
         }
     });
-    let title = texts(cx).export;
+    let title = texts(cx).common.export;
     window.open_dialog(cx, move |dialog, window, cx| {
         let height = ui::dialog_height(window);
         ui::framed(dialog, title, px(520.), cx).child(div().max_h(height).child(view.clone()))
@@ -109,7 +109,7 @@ impl ExportDialog {
                         cx,
                         move |forb| async move { forb.export(&id, &export, &to).await },
                         move |_, (), cx| {
-                            ui::say(texts(cx).exported, cx);
+                            ui::say(texts(cx).common.exported, cx);
                             cx.reveal_path(&written);
                         },
                     );
@@ -124,7 +124,7 @@ impl ExportDialog {
         let texts = texts(cx);
         let kinds = ExportKind::ALL.map(|kind| {
             let name = match kind {
-                ExportKind::Instance => texts.export_whole,
+                ExportKind::Instance => texts.instance.export_whole,
                 ExportKind::Modrinth => "Modrinth",
                 ExportKind::CurseForge => "CurseForge",
             };
@@ -190,13 +190,13 @@ impl ExportDialog {
 /// What players call a file or folder of the game, or its own name.
 fn name_of(part: &str, texts: &Texts) -> SharedString {
     match part {
-        "mods" => texts.mods,
-        "saves" => texts.worlds,
-        "resourcepacks" => texts.resource_packs,
-        "shaderpacks" => texts.shaders,
-        "screenshots" => texts.screenshots,
-        "options.txt" => texts.options,
-        "servers.dat" => texts.servers,
+        "mods" => texts.common.mods,
+        "saves" => texts.common.worlds,
+        "resourcepacks" => texts.common.resource_packs,
+        "shaderpacks" => texts.common.shaders,
+        "screenshots" => texts.common.screenshots,
+        "options.txt" => texts.common.options,
+        "servers.dat" => texts.common.servers,
         _ => return part.to_owned().into(),
     }
     .into()
@@ -207,15 +207,15 @@ impl Render for ExportDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let hint = match self.kind {
-            ExportKind::Instance => texts.export_whole_hint,
-            ExportKind::Modrinth => texts.export_modrinth_hint,
-            ExportKind::CurseForge => texts.export_curseforge_hint,
+            ExportKind::Instance => texts.instance.export_whole_hint,
+            ExportKind::Modrinth => texts.instance.export_modrinth_hint,
+            ExportKind::CurseForge => texts.instance.export_curseforge_hint,
         };
         let is_pack = self.kind != ExportKind::Instance;
         let parts = self.parts(cx);
         let notes = (!is_pack && self.has_notes).then(|| {
             Checkbox::new("export-notes")
-                .label(texts.export_notes)
+                .label(texts.instance.export_notes)
                 .checked(self.with_notes)
                 .on_change(cx.listener(|this, on: &bool, _, cx| {
                     this.with_notes = *on;
@@ -223,15 +223,21 @@ impl Render for ExportDialog {
                 }))
         });
         let cancel = Button::new("cancel-export")
-            .label(texts.cancel)
+            .label(texts.common.cancel)
             .on_click(|_, window, cx| window.close_dialog(cx));
         let details = is_pack.then(|| {
             div()
                 .flex()
                 .flex_col()
                 .gap(px(12.))
-                .child(widgets::field(texts.version, Input::new(&self.version)))
-                .child(widgets::field(texts.summary, Input::new(&self.summary)))
+                .child(widgets::field(
+                    texts.common.version,
+                    Input::new(&self.version),
+                ))
+                .child(widgets::field(
+                    texts.instance.summary,
+                    Input::new(&self.summary),
+                ))
         });
 
         div()
@@ -242,7 +248,7 @@ impl Render for ExportDialog {
             .gap(px(14.))
             .child(self.kinds(cx))
             .child(widgets::hint(hint, cx))
-            .child(widgets::field(texts.name, Input::new(&self.name)))
+            .child(widgets::field(texts.common.name, Input::new(&self.name)))
             .children(details)
             .child(parts)
             .children(notes)
@@ -255,7 +261,7 @@ impl Render for ExportDialog {
                     .child(
                         Button::new("export-now")
                             .primary()
-                            .label(texts.export)
+                            .label(texts.common.export)
                             .disabled(self.chosen.is_empty())
                             .on_click(cx.listener(|this, _, window, cx| this.export(window, cx))),
                     ),

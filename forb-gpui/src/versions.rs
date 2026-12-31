@@ -109,7 +109,7 @@ fn show(
     cx: &mut App,
 ) {
     let view = cx.new(|cx| Versions::new(purpose, installed, kind, version_id, loader, cx));
-    let title = texts(cx).other_version;
+    let title = texts(cx).common.other_version;
     window.open_dialog(cx, move |dialog, window, cx| {
         let height = ui::dialog_height(window);
         ui::framed(dialog, title, px(700.), cx).child(div().h(height).child(view.clone()))
@@ -227,7 +227,7 @@ pub(crate) fn changelog(id: &str, text: Option<&ForbResult<PageText>>, cx: &App)
         None => widgets::row(cx).child(Spinner::new()).into_any_element(),
         Some(Err(error)) => widgets::paragraph(texts(cx).error(error), cx).into_any_element(),
         Some(Ok(PageText::Markdown(text) | PageText::Html(text))) if text.trim().is_empty() => {
-            widgets::note(texts(cx).no_changelog, cx).into_any_element()
+            widgets::note(texts(cx).versions.no_changelog, cx).into_any_element()
         }
         Some(Ok(text)) => website_text(format!("changelog-{id}"), text).into_any_element(),
     }
@@ -244,7 +244,7 @@ impl Render for Versions {
         };
         if versions.is_empty() {
             let name = self.project.as_ref().map(|it| it.name.as_str());
-            let nothing = (texts.error_nothing_fits)(name.unwrap_or_default());
+            let nothing = (texts.errors.error_nothing_fits)(name.unwrap_or_default());
             return page.child(widgets::paragraph(nothing, cx));
         }
 
@@ -264,12 +264,12 @@ impl Render for Versions {
         let id = chosen.as_ref().map(|it| it.id.clone()).unwrap_or_default();
         let text = changelog(&id, self.changelog.as_ref(), cx);
         let label = match self.purpose {
-            Purpose::File(_) | Purpose::Pack(_) => texts.use_version,
-            Purpose::AddPack(_) => texts.add,
+            Purpose::File(_) | Purpose::Pack(_) => texts.versions.use_version,
+            Purpose::AddPack(_) => texts.common.add,
         };
         let hint = match self.purpose {
-            Purpose::Pack(_) => Some(texts.pack_version_hint),
-            Purpose::AddPack(_) => Some(texts.add_pack_hint),
+            Purpose::Pack(_) => Some(texts.versions.pack_version_hint),
+            Purpose::AddPack(_) => Some(texts.versions.add_pack_hint),
             Purpose::File(_) => None,
         };
 
@@ -318,12 +318,14 @@ fn version_row(
 ) -> impl IntoElement + use<> {
     let texts = texts(cx);
     let game = version.game_versions.last().cloned();
-    let ago = version.released.map(|it| (texts.ago)(widgets::since(it)));
-    let here = is_installed.then(|| texts.installed.to_owned());
+    let ago = version
+        .released
+        .map(|it| (texts.common.ago)(widgets::since(it)));
+    let here = is_installed.then(|| texts.common.installed.to_owned());
     let name = if version.stable {
         version.name.clone()
     } else {
-        (texts.beta)(&version.name)
+        (texts.common.beta)(&version.name)
     };
     div()
         .id(("version", index))

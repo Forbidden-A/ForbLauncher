@@ -323,7 +323,7 @@ impl Store {
         self.run_command_then(cx, work, |_, address, cx| {
             cx.open_url(&address);
             cx.write_to_clipboard(ClipboardItem::new_string(address));
-            ui::say(texts(cx).link_copied, cx);
+            ui::say(texts(cx).messages.link_copied, cx);
         });
     }
 

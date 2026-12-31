@@ -65,8 +65,8 @@ impl Render for LoadChip {
         let cpu = texts.share(load.cpu.into());
         let used = texts.number(load.used_memory as f64 / GB, 1);
         let total = texts.number(load.total_memory as f64 / GB, 0);
-        let memory = (texts.memory_of)(&used, &total);
-        let name = SharedString::from((texts.computer_load)(&cpu, &memory));
+        let memory = (texts.window.memory_of)(&used, &total);
+        let name = SharedString::from((texts.window.computer_load)(&cpu, &memory));
         // Otherwise, every new number would move the tabs.
         let part = |icon: IconName, text: String, letters: f32| {
             widgets::row(cx)
