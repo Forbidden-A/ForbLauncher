@@ -172,12 +172,12 @@ impl Store {
     ) {
         let id = id.clone();
         let work = move |forb: Forb| async move { Ok(forb.add_files(&id, paths).await) };
-        self.run_command_then(cx, work, move |this, (packs, added, result), cx| {
-            then(result.is_ok(), cx);
+        self.run_command_then(cx, work, move |this, files, cx| {
+            then(files.result.is_ok(), cx);
             this.files_changed(cx);
-            this.say_what_was_added(&added, cx);
-            this.show_problem(result.err());
-            for path in packs {
+            this.say_what_was_added(&files.added, cx);
+            this.show_problem(files.result.err());
+            for path in files.modpacks {
                 this.offer_file(path, false, cx);
             }
         });

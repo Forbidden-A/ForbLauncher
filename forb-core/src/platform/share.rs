@@ -110,7 +110,7 @@ impl Forb {
                     }
                     let mut dest = inside(&minecraft, path)?;
                     if dest.exists() || inside(&minecraft, &off_path(path))?.exists() {
-                        dest = free_path(&dest)?;
+                        dest = free_path(&dest);
                     }
                     if file.is_dir() {
                         copy_missing(&file, &dest)?;

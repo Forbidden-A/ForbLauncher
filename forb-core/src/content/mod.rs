@@ -21,7 +21,7 @@ pub use logs::{LogFile, LogKind};
 pub(crate) use mod_info::ModInfo;
 pub use mod_view::{ModLine, ModSort, ModView, ShownMods};
 pub(crate) use packs::free_path;
-pub use packs::{FileKind, Pack, WhereTo};
+pub use packs::{AddedFiles, FileKind, Pack, WhereTo};
 pub use places::LastPlace;
 pub(crate) use places::next_note;
 pub(crate) use problem_search::problem_search;
@@ -85,6 +85,7 @@ pub struct Mod {
     pub size: u64,
 }
 
+/// A picture that the player took in the game.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Screenshot {
     pub path: PathBuf,
@@ -122,23 +123,20 @@ impl Mod {
 }
 
 impl InstanceContent {
-    /// The mods that don't work without the one in `file`, in any way.
+    /// The mods that don't work without the one in `file`, also through others.
     pub fn needing(&self, file: &str) -> Vec<&Mod> {
-        let mut found: Vec<&Mod> = Vec::new();
-        let mut left: Vec<_> = self.mods.iter().filter(|it| it.file == file).collect();
-        while let Some(next) = left.pop() {
-            for it in self
-                .mods
-                .iter()
-                .filter(|it| next.needed_by.contains(&it.name))
-            {
-                if it.file != file && found.iter().all(|known| known.file != it.file) {
-                    found.push(it);
-                    left.push(it);
+        let mut needing: Vec<&Mod> = Vec::new();
+        let mut unchecked: Vec<_> = self.mods.iter().filter(|it| it.file == file).collect();
+        while let Some(needed) = unchecked.pop() {
+            let direct = self.mods.iter();
+            for one in direct.filter(|it| needed.needed_by.contains(&it.name)) {
+                if one.file != file && needing.iter().all(|it| it.file != one.file) {
+                    needing.push(one);
+                    unchecked.push(one);
                 }
             }
         }
-        found
+        needing
     }
 }
 
@@ -167,7 +165,8 @@ impl Forb {
         .await
     }
 
-    /// The bytes of the pictures that mods have, by `Mod::file`.
+    /// The bytes of the pictures of the mods in `files`, by `Mod::file`, without those that have
+    /// none.
     pub async fn mod_icons(
         &self,
         id: &InstanceId,
@@ -189,7 +188,7 @@ impl Forb {
         .await
     }
 
-    /// The settings files of the mod with this ID.
+    /// The settings files that are called like the mod with this ID, e.g., "a-client.toml".
     pub async fn mod_settings_files(
         &self,
         id: &InstanceId,
@@ -200,6 +199,7 @@ impl Forb {
             .await?
             .minecraft_folder()
             .join("config");
+        // Many write it in another way.
         let plain = |text: &str| text.to_lowercase().replace(['-', '_', ' '], "");
         let wanted = plain(mod_id);
         blocking::unblock(move || {
@@ -221,21 +221,21 @@ impl Forb {
     }
 }
 
-/// Every mod in the folder `mods`, as the instance's mod loader sees it, blocking.
+/// What every mod in the folder `mods` says about itself for the instance's mod loader, blocking.
 fn read_mods(
     folder: &Path,
     cache: &ModCache,
     instance: &Instance,
 ) -> ForbResult<Vec<(Jar, ModInfo)>> {
     let jars = jars(folder)?.into_par_iter();
-    let read = jars.map(|jar| {
+    let mods = jars.map(|jar| {
         let info = cache.info(&jar)?.on_loader(instance.loader_kind());
         Ok((jar, info))
     });
-    read.collect()
+    mods.collect()
 }
 
-/// Every mod with its problems, links and groups, blocking.
+/// Every mod in the folder `mods` with its problems, links and groups, sorted by name, blocking.
 fn mods(
     folder: &Path,
     cache: &ModCache,
@@ -280,7 +280,7 @@ fn mods(
     Ok(mods)
 }
 
-/// What its makers call it, or the file's name.
+/// What the makers of a mod call it, or its file's name if they don't say.
 fn shown_name(jar: &Jar, info: &ModInfo) -> String {
     let stem = || jar.file.trim_end_matches(".jar").to_owned();
     info.name.clone().unwrap_or_else(stem)

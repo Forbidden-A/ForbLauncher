@@ -119,7 +119,7 @@ impl Placement<'_> {
         let path = own_mod.key();
         let kept_as = self.minecraft.join(&path);
         let kept_as = if path == new_path {
-            free_path(&kept_as)?
+            free_path(&kept_as)
         } else {
             kept_as
         };

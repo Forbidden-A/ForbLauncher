@@ -26,6 +26,7 @@ use crate::{
     walk::files_in,
 };
 
+/// The file that says what a world is called and how it's played.
 pub(crate) const LEVEL: &str = "level.dat";
 /// How the names of backups start, like Minecraft's own.
 const BACKUP_TIME: &str = "%Y-%m-%d_%H-%M-%S";
@@ -66,69 +67,87 @@ pub struct WorldBackup {
     pub size: u64,
 }
 
-/// The world played last comes first, blocking.
+/// The worlds in a `minecraft` folder, the one played last first, blocking.
 pub(super) fn list(minecraft: &Path) -> ForbResult<Vec<World>> {
     let backups = entries(&minecraft.join("backups"))?;
     let mut worlds = Vec::new();
     for (path, folder) in entries(&minecraft.join("saves"))? {
-        // Minecraft saves this last.
+        // Anything else isn't a world.
         let Ok(metadata) = fs::metadata(path.join(LEVEL)) else {
             continue;
         };
-        let level = nbt::read(&path.join(LEVEL)).ok();
-        let data = level.as_ref().and_then(|it| get(it, "Data"));
-        // Since 26.1.
-        let generator_file = path.join("data/minecraft/world_gen_settings.dat");
-        let generator = nbt::read(&generator_file).ok();
-        let in_data = |name: &str| data.and_then(|it| get(it, name));
-        let seed = generator
-            .as_ref()
-            .and_then(|it| find(it, "seed"))
-            .or(in_data("WorldGenSettings").and_then(|it| get(it, "seed")))
-            .or(in_data("RandomSeed"));
-        let mode = in_data("GameType").and_then(number).and_then(|mode| {
-            Some(match mode {
-                0 => GameMode::Survival,
-                1 => GameMode::Creative,
-                2 => GameMode::Adventure,
-                3 => GameMode::Spectator,
-                _ => return None,
-            })
-        });
-        let hardcore = data.and_then(|it| find(it, "hardcore")).and_then(number);
-        let version = in_data("Version").and_then(|it| get(it, "Name"));
-        let icon = path.join("icon.png");
-
-        let packs = format!("saves/{folder}/datapacks");
-        worlds.push(World {
-            name: in_data("LevelName")
-                .and_then(text)
-                .map(|it| packs::without_formats(&it))
-                .filter(|it| !it.trim().is_empty())
-                .unwrap_or_else(|| folder.clone()),
-            is_broken: data.is_none(),
-            last_played: match in_data("LastPlayed").and_then(number) {
-                Some(time @ 1..) => UNIX_EPOCH + Duration::from_millis(time.unsigned_abs()),
-                _ => metadata.modified()?,
-            },
-            mode,
-            hardcore: hardcore == Some(1),
-            seed: seed.and_then(number),
-            version_id: version.and_then(text),
-            icon: icon.is_file().then_some(icon),
-            data_packs: packs::list_in(&path.join("datapacks"), &packs)?,
-            backups: backups_of(&folder, &backups),
-            folder,
-        });
+        let backups = backups_of(&folder, &backups);
+        worlds.push(read_world(&path, folder, metadata.modified()?, backups)?);
     }
 
     worlds.sort_by_key(|it| Reverse(it.last_played));
     Ok(worlds)
 }
 
-/// The backups of the world in `folder`, the newest one first, blocking.
+/// Reads what Minecraft wrote about the world at `path`, whose `level.dat` was `saved_at` that
+/// time, blocking.
+fn read_world(
+    path: &Path,
+    folder: String,
+    saved_at: SystemTime,
+    backups: Vec<WorldBackup>,
+) -> ForbResult<World> {
+    let level = nbt::read(&path.join(LEVEL)).ok();
+    let data = level.as_ref().and_then(|it| get(it, "Data"));
+    let in_data = |name: &str| data.and_then(|it| get(it, name));
+    let hardcore = data.and_then(|it| find(it, "hardcore")).and_then(number);
+    let version = in_data("Version").and_then(|it| get(it, "Name"));
+    let icon = path.join("icon.png");
+    let packs = format!("saves/{folder}/datapacks");
+    Ok(World {
+        name: in_data("LevelName")
+            .and_then(text)
+            .map(|it| packs::without_formats(&it))
+            .filter(|it| !it.trim().is_empty())
+            .unwrap_or_else(|| folder.clone()),
+        is_broken: data.is_none(),
+        last_played: match in_data("LastPlayed").and_then(number) {
+            Some(time @ 1..) => UNIX_EPOCH + Duration::from_millis(time.unsigned_abs()),
+            _ => saved_at,
+        },
+        mode: in_data("GameType").and_then(number).and_then(mode_of),
+        hardcore: hardcore == Some(1),
+        seed: seed_of(path, data),
+        version_id: version.and_then(text),
+        icon: icon.is_file().then_some(icon),
+        data_packs: packs::list_in(&path.join("datapacks"), &packs)?,
+        backups,
+        folder,
+    })
+}
+
+/// The game mode that Minecraft saves as `number`.
+fn mode_of(number: i64) -> Option<GameMode> {
+    match number {
+        0 => Some(GameMode::Survival),
+        1 => Some(GameMode::Creative),
+        2 => Some(GameMode::Adventure),
+        3 => Some(GameMode::Spectator),
+        _ => None,
+    }
+}
+
+/// The seed of the world at `path`, where `data` is from its `level.dat`, blocking.
+fn seed_of(path: &Path, data: Option<&Value>) -> Option<i64> {
+    // Since 26.1, it's in a file of its own.
+    let generator = nbt::read(&path.join("data/minecraft/world_gen_settings.dat")).ok();
+    let in_data = |name: &str| data.and_then(|it| get(it, name));
+    let seed = generator
+        .as_ref()
+        .and_then(|it| find(it, "seed"))
+        .or(in_data("WorldGenSettings").and_then(|it| get(it, "seed")))
+        .or(in_data("RandomSeed"));
+    seed.and_then(number)
+}
+
+/// The ones of `backups` that are of the world in `folder`, the newest first, blocking.
 fn backups_of(folder: &str, backups: &[(PathBuf, String)]) -> Vec<WorldBackup> {
-    let own = backups.iter().filter(|(_, name)| {
+    let matching = backups.iter().filter(|(_, name)| {
         let Ok((_, rest)) = NaiveDateTime::parse_and_remainder(name, BACKUP_TIME) else {
             return false;
         };
@@ -136,7 +155,7 @@ fn backups_of(folder: &str, backups: &[(PathBuf, String)]) -> Vec<WorldBackup> {
             .and_then(|it| it.strip_suffix(".zip"))
             == Some(folder)
     });
-    let own = own.filter_map(|(path, _)| {
+    let matching = matching.filter_map(|(path, _)| {
         let metadata = fs::metadata(path).ok()?;
         Some(WorldBackup {
             path: path.clone(),
@@ -144,19 +163,19 @@ fn backups_of(folder: &str, backups: &[(PathBuf, String)]) -> Vec<WorldBackup> {
             size: metadata.len(),
         })
     });
-    let mut own: Vec<_> = own.collect();
-    own.sort_by_key(|it| Reverse(it.made_at));
-    own
+    let mut matching: Vec<_> = matching.collect();
+    matching.sort_by_key(|it| Reverse(it.made_at));
+    matching
 }
 
-/// Where a world is: `folder` itself, or a folder in there, blocking.
+/// Where a world is, which is `folder` itself or a folder in there, blocking.
 fn find_world(folder: &Path) -> ForbResult<Option<PathBuf>> {
     let inside = entries(folder)?.into_iter().map(|(path, _)| path);
     let mut folders = iter::once(folder.to_path_buf()).chain(inside);
     Ok(folders.find(|it| it.join(LEVEL).is_file()))
 }
 
-/// Copies a world from a folder or zip into a `minecraft` folder, blocking.
+/// Copies a world from a folder or zip into a `minecraft` folder, under a free name, blocking.
 pub(super) fn add(minecraft: &Path, from: &Path) -> ForbResult<()> {
     let saves = minecraft.join("saves");
     fs::create_dir_all(&saves)?;
@@ -177,7 +196,8 @@ pub(super) fn add(minecraft: &Path, from: &Path) -> ForbResult<()> {
     Ok(fs::rename(world, saves.join(name))?)
 }
 
-/// Packs the world in `saves/<folder>` like Minecraft does, blocking.
+/// Packs the world in `saves/<folder>` like Minecraft does, returning the path of the zip,
+/// blocking.
 fn back_up(minecraft: &Path, folder: &str) -> ForbResult<PathBuf> {
     let world = minecraft.join("saves").join(folder);
     let backups = minecraft.join("backups");
@@ -209,7 +229,8 @@ pub(crate) fn back_up_all(minecraft: &Path) -> ForbResult<()> {
 }
 
 impl Forb {
-    /// Works on the world in `folder` while no game runs in the instance.
+    /// Runs `work` with the path of the world in `folder`, failing while a game runs or a search
+    /// for the mod that causes a problem is going on.
     async fn with_world<T: Send + 'static>(
         &self,
         id: &InstanceId,
@@ -222,7 +243,7 @@ impl Forb {
         blocking::unblock(move || game.while_unused(|| work(&game, &world))).await
     }
 
-    /// Packs a world into a zip in the `backups` folder.
+    /// Packs a world into a zip in the `backups` folder, returning its path.
     pub async fn back_up_world(&self, id: &InstanceId, folder: &str) -> ForbResult<PathBuf> {
         let name = folder.to_owned();
         let path = self
@@ -254,11 +275,11 @@ impl Forb {
                 .tempdir_in(&saves)?;
             unzip(&backup, staged.path())?;
             let unknown = || ForbError::UnknownFile(backup.display().to_string());
-            let old = find_world(staged.path())?.ok_or_else(unknown)?;
+            let restored = find_world(staged.path())?.ok_or_else(unknown)?;
             if world.exists() {
                 move_to_trash(world)?;
             }
-            Ok(fs::rename(old, world)?)
+            Ok(fs::rename(restored, world)?)
         })
         .await?;
         info!("restored '{folder}' in '{id}'");
@@ -296,7 +317,7 @@ impl Forb {
         Ok(())
     }
 
-    /// Lets the game make a new picture of the world.
+    /// Removes the picture of a world, so that the game makes a new one.
     pub async fn reset_world_icon(&self, id: &InstanceId, folder: &str) -> ForbResult<()> {
         self.with_world(id, folder, |_, world| {
             Ok(fs::remove_file(world.join("icon.png"))?)

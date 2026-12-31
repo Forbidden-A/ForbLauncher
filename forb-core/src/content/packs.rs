@@ -18,7 +18,7 @@ use crate::{
     trash::move_to_trash,
 };
 
-/// Bigger descriptions and pictures aren't read.
+/// The rest of a bigger file in a pack isn't read.
 const MAX_BYTES: u64 = 8 * 1024 * 1024;
 
 /// What a file can be for Minecraft.
@@ -54,12 +54,24 @@ pub struct Pack {
     pub changed_at: SystemTime,
 }
 
+/// What came of adding several files.
+#[derive(Debug)]
+pub struct AddedFiles {
+    /// The modpacks among them, which weren't added.
+    pub modpacks: Vec<PathBuf>,
+    /// What each file was that was added.
+    pub added: Vec<FileKind>,
+    /// What went wrong, although the other files were added.
+    pub result: ForbResult<()>,
+}
+
 /// `pack.mcmeta`.
 #[derive(Deserialize)]
 struct PackMeta {
     pack: PackAbout,
 }
 
+/// What a pack says about itself.
 #[derive(Deserialize)]
 struct PackAbout {
     #[serde(default)]
@@ -91,27 +103,11 @@ impl FileKind {
         }
     }
 
-    /// What the file at `path` is, blocking.
+    /// What the file or folder at `path` is, or `None` if it's nothing for Minecraft, blocking.
     pub(crate) fn of(path: &Path) -> Option<Self> {
-        let has = |name: &str| path.join(name).exists();
         if path.is_dir() {
-            return if has("level.dat") {
-                Some(Self::World)
-            } else if has("shaders") {
-                Some(Self::Shader)
-            } else if has("pack.mcmeta") {
-                Some(if has("assets") {
-                    Self::ResourcePack
-                } else {
-                    Self::DataPack
-                })
-            } else if has("instance.cfg") {
-                Some(Self::Modpack)
-            } else {
-                None
-            };
+            return Self::of_folder(path);
         }
-
         let name = path.file_name()?.to_string_lossy().to_lowercase();
         if name.ends_with(".mrpack") {
             return Some(Self::Modpack);
@@ -119,6 +115,31 @@ impl FileKind {
         if name.ends_with(".jar") || name.ends_with(".jar.disabled") {
             return Some(Self::Mod);
         }
+        Self::of_zip(path)
+    }
+
+    /// What `folder` is, by the files in it, blocking.
+    fn of_folder(folder: &Path) -> Option<Self> {
+        let has = |name: &str| folder.join(name).exists();
+        if has("level.dat") {
+            Some(Self::World)
+        } else if has("shaders") {
+            Some(Self::Shader)
+        } else if has("pack.mcmeta") {
+            Some(if has("assets") {
+                Self::ResourcePack
+            } else {
+                Self::DataPack
+            })
+        } else if has("instance.cfg") {
+            Some(Self::Modpack)
+        } else {
+            None
+        }
+    }
+
+    /// What the zip at `path` is, by the files in it, blocking.
+    fn of_zip(path: &Path) -> Option<Self> {
         let archive = read_zip(File::open(path).ok()?).ok()?;
         let names: Vec<_> = archive
             .file_names()
@@ -132,8 +153,8 @@ impl FileKind {
         };
         // A world or instance is often in a folder inside of the zip.
         let has_inside = |wanted: &str| {
-            let mut names = names.iter().map(|it| it.split('/').collect::<Vec<_>>());
-            names.any(|it| it.len() <= 2 && it.last() == Some(&wanted))
+            let mut paths = names.iter().map(|it| it.split('/').collect::<Vec<_>>());
+            paths.any(|it| it.len() <= 2 && it.last() == Some(&wanted))
         };
         if has("modrinth.index.json") || has("manifest.json") || has_inside("instance.cfg") {
             Some(Self::Modpack)
@@ -173,21 +194,21 @@ pub(super) fn plain_text(value: &Value) -> String {
         Value::String(text) => text.clone(),
         Value::Array(parts) => parts.iter().map(plain_text).collect(),
         Value::Object(parts) => {
-            let own = ["text", "fallback"]
+            let start = ["text", "fallback"]
                 .iter()
                 .find_map(|it| parts.get(*it))
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_owned();
-            own + &parts.get("extra").map(plain_text).unwrap_or_default()
+            start + &parts.get("extra").map(plain_text).unwrap_or_default()
         }
         _ => String::new(),
     };
     without_formats(&text)
 }
 
-/// The bytes of a file in the pack at `path`, blocking.
-fn inside(path: &Path, name: &str) -> Option<Vec<u8>> {
+/// The bytes of the file `name` in the pack at `path`, or `None` if it can't be read, blocking.
+fn read_inside(path: &Path, name: &str) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
     if path.is_dir() {
         let file = File::open(path.join(name)).ok()?;
@@ -205,7 +226,18 @@ pub(super) fn list(minecraft: &Path, kind: FileKind) -> ForbResult<Vec<Pack>> {
     list_in(&minecraft.join(kind.folder()), kind.folder())
 }
 
-/// The packs in `folder`, whose path in the `minecraft` folder is `path`, blocking.
+/// What the pack at `path` says about itself, without formats, or `None` if that's nothing,
+/// blocking.
+fn description_of(path: &Path) -> Option<String> {
+    let bytes = read_inside(path, "pack.mcmeta")?;
+    let text = String::from_utf8_lossy(&bytes);
+    let meta: PackMeta = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+    let description = plain_text(&meta.pack.description);
+    (!description.trim().is_empty()).then_some(description)
+}
+
+/// The packs in `folder`, whose path in the `minecraft` folder is `path`, sorted by name,
+/// blocking.
 pub(super) fn list_in(folder: &Path, path: &str) -> ForbResult<Vec<Pack>> {
     let mut packs = Vec::new();
     for (file, name) in entries(folder)? {
@@ -218,16 +250,11 @@ pub(super) fn list_in(folder: &Path, path: &str) -> ForbResult<Vec<Pack>> {
         if !is_pack {
             continue;
         }
-        let about = inside(&file, "pack.mcmeta").and_then(|bytes| {
-            let text = String::from_utf8_lossy(&bytes);
-            serde_json::from_str::<PackMeta>(text.trim_start_matches('\u{feff}')).ok()
-        });
-        let description = about.map(|it| plain_text(&it.pack.description));
         let title = on.strip_suffix(".zip").or(on.strip_suffix(".jar"));
         packs.push(Pack {
             path: format!("{path}/{on}"),
             name: title.unwrap_or(on).to_owned(),
-            description: description.filter(|it| !it.trim().is_empty()),
+            description: description_of(&file),
             on: on == name,
             changed_at: metadata.modified()?,
         });
@@ -236,7 +263,8 @@ pub(super) fn list_in(folder: &Path, path: &str) -> ForbResult<Vec<Pack>> {
     Ok(packs)
 }
 
-/// Where the file `path` of a `minecraft` folder is while it's on, and while it's off.
+/// Where the file `path` of a `minecraft` folder is while it's on, and while it's off, failing
+/// for a path outside of the folders for mods, packs and worlds.
 fn both_paths(minecraft: &Path, path: &str) -> ForbResult<(PathBuf, PathBuf)> {
     ensure_is_relative(path)?;
     let folder = path.split('/').next().unwrap_or_default();
@@ -248,7 +276,7 @@ fn both_paths(minecraft: &Path, path: &str) -> ForbResult<(PathBuf, PathBuf)> {
 
 impl Forb {
     /// Switches a mod or pack on or off for the next start, by its path in the `minecraft`
-    /// folder.
+    /// folder, failing during a search for the mod that causes a problem.
     pub async fn switch_file(&self, id: &InstanceId, path: &str, on: bool) -> ForbResult<()> {
         let folder = self.find_instance(id).await?.game_folder();
         let (as_on, as_off) = both_paths(&folder.minecraft(), path)?;
@@ -285,7 +313,8 @@ impl Forb {
         Ok(())
     }
 
-    /// Moves a mod or pack to the OS's Trash, by its path in the `minecraft` folder.
+    /// Moves a mod or pack to the OS's Trash, by its path in the `minecraft` folder, failing
+    /// during a search for the mod that causes a problem.
     pub async fn remove_file(&self, id: &InstanceId, path: &str) -> ForbResult<()> {
         let folder = self.find_instance(id).await?.game_folder();
         let (as_on, as_off) = both_paths(&folder.minecraft(), path)?;
@@ -303,18 +332,13 @@ impl Forb {
         blocking::unblock(move || FileKind::of(&path)).await
     }
 
-    /// Copies files of the player into the instance, returning the modpacks among them,
-    /// which make their own instances, see `import_file`, then what the others were, and what
-    /// went wrong.
-    pub async fn add_files(
-        &self,
-        id: &InstanceId,
-        files: Vec<PathBuf>,
-    ) -> (Vec<PathBuf>, Vec<FileKind>, ForbResult<()>) {
-        let (mut packs, mut added, mut failed) = (Vec::new(), Vec::new(), Vec::new());
+    /// Copies files of the player into the instance, except for modpacks, which make instances
+    /// of their own, see `import_file`.
+    pub async fn add_files(&self, id: &InstanceId, files: Vec<PathBuf>) -> AddedFiles {
+        let (mut modpacks, mut added, mut failed) = (Vec::new(), Vec::new(), Vec::new());
         for file in files {
             if self.kind_of_file(&file).await == Some(FileKind::Modpack) {
-                packs.push(file);
+                modpacks.push(file);
             } else {
                 match self.add_file(id, &file, &WhereTo::default()).await {
                     Ok(kind) => added.push(kind),
@@ -332,7 +356,11 @@ impl Forb {
             Some((_, error)) if failed.is_empty() => Err(error),
             Some(_) => Err(ForbError::SomeNotAdded(names)),
         };
-        (packs, added, result)
+        AddedFiles {
+            modpacks,
+            added,
+            result,
+        }
     }
 
     /// Copies a file of the player into the instance, returning what it was, or fails for a
@@ -346,88 +374,91 @@ impl Forb {
         let minecraft = self.find_instance(id).await?.minecraft_folder();
         info!("adding '{}' to '{id}'", file.display());
         let (forb, file, to) = (self.clone(), file.to_path_buf(), to.clone());
-        blocking::unblock(move || {
-            let unknown = || ForbError::UnknownFile(file.display().to_string());
-            let found = FileKind::of(&file);
-            // Many resource packs and data packs look alike, but not the others.
-            let is_other = |wanted: FileKind| {
-                let others = [FileKind::Modpack, FileKind::World, FileKind::Shader];
-                wanted == FileKind::DataPack && found.is_none_or(|it| others.contains(&it))
-            };
-            if to.kind.is_some_and(is_other) {
-                return Err(unknown());
-            }
-            let kind = to.kind.or(found).ok_or_else(unknown)?;
-            let name = file.file_name().ok_or_else(unknown)?;
-            let folder = match (kind, &to.world) {
-                (FileKind::World, _) => {
-                    worlds::add(&minecraft, &file)?;
-                    return Ok(kind);
-                }
-                (FileKind::DataPack, Some(world)) => {
-                    ensure_is_relative(world)?;
-                    minecraft.join("saves").join(world).join(kind.folder())
-                }
-                (FileKind::DataPack, None) | (FileKind::Modpack, _) => return Err(unknown()),
-                _ => minecraft.join(kind.folder()),
-            };
-            fs::create_dir_all(&folder)?;
-            let mut dest = folder.join(name);
-            // Dropped from its own folder.
-            if fs::canonicalize(&dest).ok() == fs::canonicalize(&file).ok() && dest.exists() {
-                return Ok(kind);
-            }
-            // The mod below knows better which one is the same.
-            if kind != FileKind::Mod && dest.exists() {
-                if file.is_file() && dest.is_file() && sha1_of(&file)? == sha1_of(&dest)? {
-                    return Ok(kind);
-                }
-                dest = free_path(&dest)?;
-            }
-            if file.is_dir() {
-                copy_with_links(&file, &dest)?;
-                return Ok(kind);
-            }
-            let same = match kind {
-                FileKind::Mod => same_mods(&forb.inner.mods, &folder, &file)?,
-                _ => Vec::new(),
-            };
-            copy_safe(&file, &dest)?;
-            for old in same.iter().filter(|it| **it != dest) {
-                move_to_trash(old).or_else(|_| fs::remove_file(old).map(|()| None))?;
-            }
-            Ok(kind)
-        })
-        .await
+        blocking::unblock(move || add(&forb.inner.mods, &minecraft, &file, &to)).await
     }
 }
 
-/// "Stone-2.zip" next to the other "Stone.zip" at `path`, blocking.
-pub(crate) fn free_path(path: &Path) -> ForbResult<PathBuf> {
+/// What `file` is, or `None` if that's nothing for Minecraft or can't be the kind that the player
+/// `wanted`, blocking.
+fn kind_for(file: &Path, wanted: Option<FileKind>) -> Option<FileKind> {
+    let found = FileKind::of(file);
+    // Many resource packs and data packs look alike, but not the others.
+    let others = [FileKind::Modpack, FileKind::World, FileKind::Shader];
+    if wanted == Some(FileKind::DataPack) && found.is_none_or(|it| others.contains(&it)) {
+        return None;
+    }
+    wanted.or(found)
+}
+
+/// Copies `file` into a `minecraft` folder, returning what it was, blocking.
+fn add(cache: &ModCache, minecraft: &Path, file: &Path, to: &WhereTo) -> ForbResult<FileKind> {
+    let unknown = || ForbError::UnknownFile(file.display().to_string());
+    let kind = kind_for(file, to.kind).ok_or_else(unknown)?;
+    let name = file.file_name().ok_or_else(unknown)?;
+    let folder = match (kind, &to.world) {
+        (FileKind::World, _) => {
+            worlds::add(minecraft, file)?;
+            return Ok(kind);
+        }
+        (FileKind::DataPack, Some(world)) => {
+            ensure_is_relative(world)?;
+            minecraft.join("saves").join(world).join(kind.folder())
+        }
+        (FileKind::DataPack, None) | (FileKind::Modpack, _) => return Err(unknown()),
+        _ => minecraft.join(kind.folder()),
+    };
+    fs::create_dir_all(&folder)?;
+    let mut dest = folder.join(name);
+    // Dropped from its own folder.
+    if fs::canonicalize(&dest).ok() == fs::canonicalize(file).ok() && dest.exists() {
+        return Ok(kind);
+    }
+    // A mod takes the place of the same one instead.
+    if kind != FileKind::Mod && dest.exists() {
+        if file.is_file() && dest.is_file() && sha1_of(file)? == sha1_of(&dest)? {
+            return Ok(kind);
+        }
+        dest = free_path(&dest);
+    }
+    if file.is_dir() {
+        copy_with_links(file, &dest)?;
+        return Ok(kind);
+    }
+    let replaced = match kind {
+        FileKind::Mod => same_mods(cache, &folder, file)?,
+        _ => Vec::new(),
+    };
+    copy_safe(file, &dest)?;
+    for old in replaced.iter().filter(|it| **it != dest) {
+        move_to_trash(old).or_else(|_| fs::remove_file(old).map(|()| None))?;
+    }
+    Ok(kind)
+}
+
+/// The first free path like `path`, e.g., "Stone-2.zip" if there's a "Stone.zip", blocking.
+pub(crate) fn free_path(path: &Path) -> PathBuf {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let (stem, ending) = match name.rsplit_once('.') {
         Some((stem, ending)) if !path.is_dir() => (stem, format!(".{ending}")),
         _ => (&*name, String::new()),
     };
-    let names = (2..).map(|it| path.with_file_name(format!("{stem}-{it}{ending}")));
-    for path in names {
+    let mut paths = (2..).map(|it| path.with_file_name(format!("{stem}-{it}{ending}")));
+    let free = paths.find(|path| {
         // It could also be there switched off.
         let off = off_path(&path.to_string_lossy());
-        if !path.exists() && !Path::new(&off).exists() {
-            return Ok(path);
-        }
-    }
-    Ok(path.to_path_buf())
+        !path.exists() && !Path::new(&off).exists()
+    });
+    free.unwrap_or_else(|| path.to_path_buf())
 }
 
-/// The files in `folder` that have the same mod as `file`, blocking.
+/// The files in `folder` that have the mod in `file` too, in any version, blocking.
 fn same_mods(cache: &ModCache, folder: &Path, file: &Path) -> ForbResult<Vec<PathBuf>> {
-    let Some(new) = ModInfo::read(file).id else {
+    let Some(id) = ModInfo::read(file).id else {
         return Ok(Vec::new());
     };
     let mut same = Vec::new();
     for jar in jars(folder)? {
-        if cache.info(&jar)?.id.as_ref() == Some(&new) {
+        if cache.info(&jar)?.id.as_ref() == Some(&id) {
             same.push(jar.path);
         }
     }

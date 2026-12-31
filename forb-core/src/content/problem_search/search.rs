@@ -1,4 +1,4 @@
-//! Which mods to try next.
+//! Which mods a search tries next, and what its answers mean.
 
 use std::{collections::HashSet, mem};
 
@@ -9,6 +9,7 @@ use super::{
     BadMod, ProblemSearch,
 };
 
+/// The version of `search.json` that this Forb writes.
 pub(super) const SEARCH_VERSION: u32 = 1;
 
 /// How often `count` can be halved until one is left.
@@ -35,6 +36,7 @@ pub(super) struct Search {
     pub(super) done: bool,
 }
 
+/// A mod that a search switches on and off.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct SearchedMod {
     #[serde(flatten)]
@@ -57,8 +59,8 @@ impl Search {
         }
     }
 
-    /// How many of the first mods to try next.
-    fn next(&self) -> usize {
+    /// How many of the first mods to try next, together with the bad ones.
+    fn next_count(&self) -> usize {
         match self.gone_with {
             Some(gone) => gone + (self.there_with - gone) / 2,
             // Most of the time, one mod is enough.
@@ -69,19 +71,19 @@ impl Search {
 
     /// The places of `wanted`, and of everything that those need.
     fn with_needs(&self, wanted: impl IntoIterator<Item = usize>) -> HashSet<usize> {
-        let mut found = HashSet::new();
-        let mut left: Vec<_> = wanted.into_iter().collect();
-        while let Some(index) = left.pop() {
-            if found.insert(index) {
-                left.extend(&self.mods[index].needs);
+        let mut places = HashSet::new();
+        let mut unchecked: Vec<_> = wanted.into_iter().collect();
+        while let Some(place) = unchecked.pop() {
+            if places.insert(place) {
+                unchecked.extend(&self.mods[place].needs);
             }
         }
-        found
+        places
     }
 
     /// The places of the mods to switch on for the next start.
     pub(super) fn on(&self) -> HashSet<usize> {
-        self.with_needs((0..self.next()).chain(self.bad.iter().copied()))
+        self.with_needs((0..self.next_count()).chain(self.bad.iter().copied()))
     }
 
     /// Notes whether the problem was there with the mods that are on.
@@ -89,7 +91,7 @@ impl Search {
         if self.done {
             return;
         }
-        let tried = self.next();
+        let tried = self.next_count();
         self.started = false;
         if still_there {
             self.there_with = tried;
@@ -97,14 +99,14 @@ impl Search {
             self.gone_with = Some(tried);
         }
 
-        let is_first = match self.gone_with {
+        let is_found = match self.gone_with {
             Some(gone) => self.there_with == gone + 1,
             None => false,
         };
         if self.there_with == 0 {
             self.done = true;
-        } else if is_first {
-            // This one makes the difference, maybe together with others.
+        } else if is_found {
+            // The last one makes the difference, maybe together with others.
             self.there_with -= 1;
             self.bad.push(self.there_with);
             self.gone_with = None;
@@ -112,7 +114,7 @@ impl Search {
         }
     }
 
-    /// Every mod that doesn't work without the one at `place`, in any way.
+    /// The places of the mods that don't work without the one at `place`, also through others.
     pub(super) fn needing(&self, place: usize) -> Vec<usize> {
         let others = (0..self.mods.len()).filter(|it| *it != place);
         others
@@ -129,7 +131,7 @@ impl Search {
             let bad = self.bad.iter().map(|place| {
                 let needing = self.needing(*place).into_iter();
                 BadMod {
-                    found: self.mods[*place].known_as.clone(),
+                    known_as: self.mods[*place].known_as.clone(),
                     needed_by: needing
                         .map(|it| self.mods[it].known_as.name.clone())
                         .collect(),
@@ -140,20 +142,22 @@ impl Search {
 
         // Each start halves what's possible.
         let possible = self.there_with - self.gone_with.map_or(0, |it| it + 1) + 1;
-        let is_sure = usize::from(self.bad.is_empty());
+        // Without a bad one, the last start makes sure.
+        let last_start = usize::from(self.bad.is_empty());
         ProblemSearch::Try {
             started: self.started,
             on: self.on().len(),
             of: self.mods.len(),
             starts_left: match self.gone_with {
                 None if !self.bad.is_empty() => 1,
-                _ => halves(possible) + is_sure,
+                _ => halves(possible) + last_start,
             },
         }
     }
 }
 
-/// Puts what a mod needs before it, with mods that need each other side by side.
+/// The mods that are switched on, where what a mod needs comes before it if they don't need each
+/// other.
 pub(super) fn sorted(mods: &[(Jar, ModInfo)]) -> Vec<SearchedMod> {
     /// Adds `place` after everything it needs.
     fn visit(place: usize, needs: &[Vec<usize>], seen: &mut [bool], order: &mut Vec<usize>) {

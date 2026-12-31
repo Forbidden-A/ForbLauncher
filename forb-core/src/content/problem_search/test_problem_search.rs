@@ -154,7 +154,7 @@ fn puts_everything_back() {
     }
     assert!(starts <= 3);
     let bad = BadMod {
-        found: named("b"),
+        known_as: named("b"),
         needed_by: Vec::new(),
     };
     assert_eq!(state(), Some(ProblemSearch::Found(vec![bad])));

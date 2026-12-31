@@ -9,10 +9,11 @@ use std::{
 use fastnbt::Value;
 use flate2::{Compression, read::GzDecoder, write::GzEncoder};
 
-use crate::ForbResult;
+use crate::{ForbResult, write::replace};
 
-/// The files that Forb reads have at most a few MB.
+/// The rest of a file isn't read, though real ones are much smaller.
 const MAX_BYTES: u64 = 256 * 1024 * 1024;
+/// How compressed files start.
 const GZIP: [u8; 2] = [0x1f, 0x8b];
 
 /// The error for data that isn't in the format.
@@ -20,7 +21,7 @@ fn broken(error: fastnbt::error::Error) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, error.to_string())
 }
 
-/// Reads a file that can be compressed, blocking.
+/// Reads a file, compressed or not, blocking.
 pub(super) fn read(path: &Path) -> io::Result<Value> {
     let mut bytes = Vec::new();
     File::open(path)?.take(MAX_BYTES).read_to_end(&mut bytes)?;
@@ -33,24 +34,18 @@ pub(super) fn read(path: &Path) -> io::Result<Value> {
     fastnbt::from_bytes(&bytes).map_err(broken)
 }
 
-/// Replaces the file in one step, blocking.
+/// Writes `value` to a file in one step, blocking.
 pub(super) fn write(path: &Path, value: &Value, compressed: bool) -> ForbResult<()> {
-    let bytes = fastnbt::to_bytes(value).map_err(broken)?;
-    let folder = path.parent().unwrap_or(path);
-    let mut staged = tempfile::NamedTempFile::new_in(folder)?;
+    let mut bytes = fastnbt::to_bytes(value).map_err(broken)?;
     if compressed {
-        let mut encoder = GzEncoder::new(staged.as_file_mut(), Compression::default());
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
         encoder.write_all(&bytes)?;
-        encoder.finish()?;
-    } else {
-        staged.write_all(&bytes)?;
+        bytes = encoder.finish()?;
     }
-    staged.as_file().sync_all()?;
-    staged.persist(path).map_err(|it| it.error)?;
-    Ok(())
+    Ok(replace(path, &bytes)?)
 }
 
-/// What's called `name` in a compound.
+/// The value called `name` in `value`, or `None` if it's missing or `value` isn't a compound.
 pub(super) fn get<'a>(value: &'a Value, name: &str) -> Option<&'a Value> {
     match value {
         Value::Compound(values) => values.get(name),
@@ -58,16 +53,16 @@ pub(super) fn get<'a>(value: &'a Value, name: &str) -> Option<&'a Value> {
     }
 }
 
-/// The first value called `name`, however deep it is.
+/// A value called `name` in `value`, or else in one of the compounds inside of it.
 pub(super) fn find<'a>(value: &'a Value, name: &str) -> Option<&'a Value> {
     let Value::Compound(values) = value else {
         return None;
     };
-    let found = values.get(name);
-    found.or_else(|| values.values().find_map(|it| find(it, name)))
+    let direct = values.get(name);
+    direct.or_else(|| values.values().find_map(|it| find(it, name)))
 }
 
-/// The text in `value`, if it's one.
+/// The text in `value`, or `None` if it's something else.
 pub(super) fn text(value: &Value) -> Option<String> {
     match value {
         Value::String(text) => Some(text.clone()),
@@ -75,7 +70,7 @@ pub(super) fn text(value: &Value) -> Option<String> {
     }
 }
 
-/// The number in `value`, whatever its size is.
+/// The whole number in `value`, whatever its size is, or `None` if it's something else.
 pub(super) fn number(value: &Value) -> Option<i64> {
     match value {
         Value::Byte(it) => Some((*it).into()),

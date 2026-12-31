@@ -24,6 +24,7 @@ pub enum ProblemSearch {
         started: bool,
         /// How many mods are switched on for this start.
         on: usize,
+        /// How many mods are part of the search.
         of: usize,
         /// About how many starts it takes, with this one.
         starts_left: usize,
@@ -45,12 +46,12 @@ impl ProblemSearch {
 /// A mod that causes a problem.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BadMod {
-    pub found: NamedMod,
+    pub known_as: NamedMod,
     /// The names of the mods that don't work without it.
     pub needed_by: Vec<String>,
 }
 
-/// The search that's going on in an instance, blocking.
+/// Where the search in an instance is, or `None` if there's none or it can't be read, blocking.
 pub(crate) fn problem_search(game: &GameFolder) -> Option<ProblemSearch> {
     match SearchFolder::of(game).load() {
         Ok(search) => search.map(|it| it.state()),
@@ -70,7 +71,7 @@ impl GameFolder {
         Ok(())
     }
 
-    /// Notes that the player starts the game to answer a search, blocking.
+    /// Notes that the player starts the game to answer a search, if there's one, blocking.
     pub(crate) fn note_try(&self) -> ForbResult<()> {
         let folder = SearchFolder::of(self);
         if let Some(mut search) = folder.load()? {
@@ -87,7 +88,7 @@ impl GameFolder {
 }
 
 impl Forb {
-    /// Fails while the instance's mods are being searched for a bad one.
+    /// Like `GameFolder::ensure_no_search`, without blocking.
     pub(crate) async fn ensure_no_search(&self, game: &GameFolder) -> ForbResult<()> {
         let game = game.clone();
         blocking::unblock(move || game.ensure_no_search()).await
@@ -120,7 +121,7 @@ impl Forb {
     }
 
     /// Says whether the problem was there in the last game and switches the mods for the
-    /// next one, failing while a game runs.
+    /// next one, if the game was started for the search, failing while a game runs.
     pub async fn answer_problem_search(
         &self,
         id: &InstanceId,

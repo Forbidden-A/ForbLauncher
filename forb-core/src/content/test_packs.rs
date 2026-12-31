@@ -4,7 +4,7 @@ use std::{fs, path::Path};
 
 use futures::executor::block_on;
 
-use super::packs::{FileKind, Pack, WhereTo, plain_text};
+use super::packs::{AddedFiles, FileKind, Pack, WhereTo, plain_text};
 use crate::{
     Forb, ForbError, Instance,
     testing::{add, forb, zip},
@@ -144,9 +144,13 @@ fn packs_with_the_same_name_stay_apart() {
     let pack = root.path().join("Stone.zip");
     let add = |text: &str| {
         zip(&pack, &[("pack.mcmeta", text), ("assets/a", "")]);
-        let (packs, added, result) = block_on(forb.add_files(&mine.id, vec![pack.clone()]));
+        let AddedFiles {
+            modpacks,
+            added,
+            result,
+        } = block_on(forb.add_files(&mine.id, vec![pack.clone()]));
         result.unwrap();
-        assert!(packs.is_empty());
+        assert!(modpacks.is_empty());
         assert_eq!(added, [FileKind::ResourcePack]);
     };
     add("{}");
@@ -160,9 +164,9 @@ fn packs_with_the_same_name_stay_apart() {
     let [a, b] = ["a.txt", "b.txt"].map(|it| root.path().join(it));
     fs::write(&a, "").unwrap();
     fs::write(&b, "").unwrap();
-    let (.., one) = block_on(forb.add_files(&mine.id, vec![a.clone(), pack.clone()]));
+    let one = block_on(forb.add_files(&mine.id, vec![a.clone(), pack.clone()])).result;
     assert!(matches!(one, Err(ForbError::UnknownFile(_))));
-    let (.., both) = block_on(forb.add_files(&mine.id, vec![a, pack.clone(), b]));
+    let both = block_on(forb.add_files(&mine.id, vec![a, pack.clone(), b])).result;
     assert!(matches!(both, Err(ForbError::SomeNotAdded(it)) if it == ["a.txt", "b.txt"]));
 }
 

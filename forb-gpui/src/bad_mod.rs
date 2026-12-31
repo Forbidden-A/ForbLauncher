@@ -165,7 +165,7 @@ pub(crate) fn search_notice(instance: &Instance, cx: &App) -> Option<impl IntoEl
             vec![end(texts.common.done)],
         ),
         ProblemSearch::Found(bad) => {
-            let names: Vec<_> = bad.iter().map(|it| it.found.name.as_str()).collect();
+            let names: Vec<_> = bad.iter().map(|it| it.known_as.name.as_str()).collect();
             let title = match names.as_slice() {
                 [name] => (texts.games.search_found)(name),
                 names => (texts.games.search_found_together)(&names.join(", ")),
@@ -178,12 +178,12 @@ pub(crate) fn search_notice(instance: &Instance, cx: &App) -> Option<impl IntoEl
             hint = (!needing.is_empty())
                 .then(|| (texts.games.switch_off_needing)(&needing.join(", ")));
             let off = |(index, bad): (usize, &BadMod)| {
-                let name = (texts.games.switch_off_one)(&bad.found.name);
+                let name = (texts.games.switch_off_one)(&bad.known_as.name);
                 end_button(
                     ("end-without", index),
                     id,
                     name,
-                    vec![bad.found.file.clone()],
+                    vec![bad.known_as.file.clone()],
                 )
             };
             let buttons = bad.iter().enumerate().map(off);

@@ -60,9 +60,10 @@ pub use account::{
     SignInError, SignInStep, Skin, draw_cape, draw_player,
 };
 pub use content::{
-    BadMod, FileKind, GameMode, InstanceContent, LastPlace, LogFile, LogKind, Mod, ModLine,
-    ModProblem, ModSort, ModView, NamedMod, Pack, ProblemSearch, Screenshot, ScreenshotSort,
-    Server, ServerStatus, ShownMods, WhereTo, World, WorldBackup, arrange_screenshots,
+    AddedFiles, BadMod, FileKind, GameMode, InstanceContent, LastPlace, LogFile, LogKind, Mod,
+    ModLine, ModProblem, ModSort, ModView, NamedMod, Pack, ProblemSearch, Screenshot,
+    ScreenshotSort, Server, ServerStatus, ShownMods, WhereTo, World, WorldBackup,
+    arrange_screenshots,
 };
 pub use day::Day;
 pub use dir::{Dir, app, runs_as_copy};

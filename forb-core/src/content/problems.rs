@@ -12,7 +12,7 @@ use crate::{Loader, LoaderKind};
 /// What's wrong with a mod.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModProblem {
-    /// Its file says nothing about it, like a broken one or no mod.
+    /// Its file can't be opened, e.g., as it's broken or no mod.
     Unreadable,
     /// The instance has no mod loader.
     NoLoader,
@@ -36,7 +36,7 @@ pub enum ModProblem {
     Twice,
 }
 
-/// What every game has.
+/// The IDs that count as there, as the game, Java or a mod loader has them.
 const ALWAYS_THERE: [&str; 9] = [
     "minecraft",
     "java",
@@ -48,7 +48,7 @@ const ALWAYS_THERE: [&str; 9] = [
     "neoforge",
     "mixinextras",
 ];
-/// Lets NeoForge run mods for Fabric.
+/// The ID of the mod that lets Forge and NeoForge run mods for Fabric.
 const CONNECTOR: &str = "connector";
 
 /// The places of the mods that each one needs, counting only mods that are switched on.
@@ -105,9 +105,10 @@ pub(super) fn links(mods: &[(Jar, ModInfo)]) -> Vec<ModLinks> {
     links
 }
 
-/// Whether the version of a mod is in one of `ranges`, or `None` if Forb can't tell.
+/// Whether the version of a mod is in one of `ranges`, or `None` if Forb can't tell, e.g., for a
+/// beta.
 fn fits(info: &ModInfo, ranges: &[Range]) -> Option<bool> {
-    // Betas come before their version, which `range` doesn't know.
+    // A beta comes before its version, which the ranges don't know.
     let version = info.version.as_deref().filter(|it| !it.contains('-'))?;
     any_has(ranges, version)
 }
@@ -137,7 +138,9 @@ struct Setup<'a> {
     ids: HashSet<&'a str>,
     /// How many files that are switched on have the mod with an ID.
     counts: HashMap<&'a str, usize>,
+    /// The mods that are switched on.
     on_by_id: HashMap<&'a str, &'a (Jar, ModInfo)>,
+    /// The mods that are switched off.
     off_by_id: HashMap<&'a str, &'a (Jar, ModInfo)>,
     /// The IDs of mods inside of other mods, whose version isn't known: the mod loader takes the
     /// newest copy.
@@ -160,8 +163,9 @@ impl<'a> Setup<'a> {
             }
         }
         let by_id = |on: bool| {
-            let mods = mods.iter().filter(move |(jar, _)| jar.on == on);
-            mods.filter_map(|found| Some((found.1.id.as_deref()?, found)))
+            let switched = mods.iter().filter(move |(jar, _)| jar.on == on);
+            switched
+                .filter_map(|found| Some((found.1.id.as_deref()?, found)))
                 .collect::<HashMap<_, _>>()
         };
         Self {
@@ -230,8 +234,8 @@ impl<'a> Setup<'a> {
             .iter()
             .filter(|id| !self.ids.contains(id.as_str()));
         missing.map(|id| match self.off_by_id.get(id.as_str()) {
-            Some((jar, info)) => ModProblem::Off {
-                name: shown_name(jar, info),
+            Some((jar, off)) => ModProblem::Off {
+                name: shown_name(jar, off),
                 path: jar.key(),
             },
             None => ModProblem::Missing(id.clone()),
