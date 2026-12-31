@@ -111,9 +111,10 @@ impl Theme {
         is_there || Self::GONE.contains(&name)
     }
 
-    /// Whether the player's own theme `name` takes the place of this one, as it can be older.
+    /// Whether the player's own theme `name` takes the place of this one, as it can be from before
+    /// Forb had one with that name.
     pub fn gives_way_to(&self, name: &str) -> bool {
-        let is_first = matches!(
+        let is_from_the_start = matches!(
             self,
             Self::Light
                 | Self::Dark
@@ -123,7 +124,7 @@ impl Theme {
                 | Self::Cherry
                 | Self::Honey
         );
-        !is_first && self.name() == name
+        !is_from_the_start && self.name() == name
     }
 
     /// Its name in the settings file.
@@ -225,7 +226,7 @@ pub struct Appearance {
     pub flowers: Option<bool>,
     /// An installed font, where `None` leaves it to Forb.
     pub font: Option<String>,
-    /// In percent of the usual size.
+    /// In percent of the default size.
     pub text_size: Option<u32>,
     /// `None` shows how long instances were played.
     pub playtime: Option<bool>,
@@ -247,6 +248,9 @@ pub struct Appearance {
 }
 
 impl Appearance {
+    /// How wide screenshots can be.
+    pub const SCREENSHOT_SIZES: RangeInclusive<u32> = 140..=500;
+
     /// Uses the player's `own` themes instead of those of Forb that give way to them.
     pub(super) fn prefer_own_themes(&mut self, own: &[String]) {
         let chosen = [&mut self.theme, &mut self.light_theme, &mut self.dark_theme];
@@ -256,9 +260,6 @@ impl Appearance {
             }
         }
     }
-
-    /// How wide screenshots can be.
-    pub const SCREENSHOT_SIZES: RangeInclusive<u32> = 140..=500;
 
     /// The theme of `Theme::System` while the system is dark or light.
     pub fn system_theme(&self, is_dark: bool) -> &Theme {
@@ -304,7 +305,7 @@ impl Appearance {
         self.flowers.unwrap_or(true)
     }
 
-    /// In percent of the usual size.
+    /// How big texts are, in percent of their default size.
     pub fn text_size(&self) -> u32 {
         self.text_size.unwrap_or(100)
     }

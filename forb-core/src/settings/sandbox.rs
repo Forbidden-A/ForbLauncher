@@ -86,7 +86,7 @@ impl SandboxSettings {
         section.paths("read-anyway", &self.read_anyway);
     }
 
-    /// The folders of both count.
+    /// These settings with `global`, where the folders of both count.
     pub(super) fn or(self, global: Self) -> Self {
         let mut both = global;
         both.on = self.on.or(both.on);

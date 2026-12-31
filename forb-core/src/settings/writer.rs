@@ -8,7 +8,7 @@ use kdl::{
 
 use crate::{ForbResult, settings::reader};
 
-/// The document in `text`, which was read successfully before.
+/// Parses `text` with its comments and layout, for changing it.
 pub(crate) fn open(text: &str, newest: i128) -> ForbResult<KdlDocument> {
     reader::parse(text, Path::new(""), newest, |it| Ok(it.clone()))
 }
@@ -70,7 +70,7 @@ pub(crate) fn set(
     add(document, node, " ".repeat(indent));
 }
 
-/// Settings between the braces of a node, where `None` goes away.
+/// The settings between the braces of a node.
 pub(crate) struct Section<'a> {
     pub(crate) nodes: &'a mut KdlDocument,
 }
@@ -79,8 +79,8 @@ impl<'a> Section<'a> {
     /// How far its nodes are from the left.
     const INDENT: usize = 4;
 
-    /// The section `name`, which is added if it's missing, or `None` if `is_unset` says
-    /// that there's nothing to write, and it's missing.
+    /// Opens the section `name`, adding it if it's missing, or returns `None` if it's missing and
+    /// `is_unset`.
     pub(crate) fn open(document: &'a mut KdlDocument, name: &str, is_unset: bool) -> Option<Self> {
         if document.get(name).is_none() {
             if is_unset {

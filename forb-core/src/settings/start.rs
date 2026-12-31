@@ -70,7 +70,7 @@ pub struct WindowSettings {
 impl WindowSettings {
     const LONGEST_SIDE: u32 = 100_000;
 
-    /// Uses what the player typed if both sides make sense.
+    /// Uses what the player typed if both sides make sense, or leaves the size to Minecraft.
     pub fn read_size(&mut self, width: &str, height: &str) {
         let side = |text: &str| -> Option<u32> {
             let side = text.trim().parse().ok()?;

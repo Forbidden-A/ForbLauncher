@@ -240,8 +240,9 @@ fn is_discord_app(text: &str) -> bool {
     text.bytes().all(|it| it.is_ascii_digit()) && text.parse::<u64>().is_ok()
 }
 
-/// Uses `typed` if `is_right`, or nothing if it's empty, and says whether it's wrong.
-fn is_wrong(setting: &mut Option<String>, typed: &str, is_right: fn(&str) -> bool) -> bool {
+/// Sets `setting` to `typed` if that `is_right`, or to nothing if it's empty, returning whether
+/// it was wrong.
+fn set_typed(setting: &mut Option<String>, typed: &str, is_right: fn(&str) -> bool) -> bool {
     let typed = typed.trim();
     let wrong = !typed.is_empty() && !is_right(typed);
     if !wrong {
@@ -250,7 +251,7 @@ fn is_wrong(setting: &mut Option<String>, typed: &str, is_right: fn(&str) -> boo
     wrong
 }
 
-/// The text of `node` if `is_right`.
+/// The text of `node`, or a problem with it unless it `is_right`.
 fn checked(node: &KdlNode, is_right: fn(&str) -> bool) -> Found<Option<String>> {
     let text = Some(text(node)?).filter(|it| is_right(it));
     known(node, text).map(Some)
@@ -269,14 +270,14 @@ impl NetworkSettings {
     /// Uses what the player typed, and keeps the value from before for what's wrong.
     pub fn read_typed(&mut self, typed: TypedNetwork<'_>) -> WrongNetwork {
         let mut wrong = WrongNetwork {
-            proxy: is_wrong(&mut self.proxy, typed.proxy, is_proxy),
-            user_agent: is_wrong(&mut self.user_agent, typed.user_agent, is_user_agent),
-            microsoft_app: is_wrong(
+            proxy: set_typed(&mut self.proxy, typed.proxy, is_proxy),
+            user_agent: set_typed(&mut self.user_agent, typed.user_agent, is_user_agent),
+            microsoft_app: set_typed(
                 &mut self.microsoft_app,
                 typed.microsoft_app,
                 is_microsoft_app,
             ),
-            discord_app: is_wrong(&mut self.discord_app, typed.discord_app, is_discord_app),
+            discord_app: set_typed(&mut self.discord_app, typed.discord_app, is_discord_app),
             ..WrongNetwork::default()
         };
         let downloads = typed.downloads.trim();

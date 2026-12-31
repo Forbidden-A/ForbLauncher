@@ -95,7 +95,7 @@ pub(crate) fn name(node: &KdlNode) -> String {
     node.name().value().to_owned()
 }
 
-/// The nodes of `document`, fails if a name repeats.
+/// The nodes of `document`, failing if a name repeats.
 pub(crate) fn once_each(document: &KdlDocument) -> Found<&[KdlNode]> {
     let nodes = document.nodes();
     for (index, node) in nodes.iter().enumerate() {
@@ -107,7 +107,7 @@ pub(crate) fn once_each(document: &KdlDocument) -> Found<&[KdlNode]> {
     Ok(nodes)
 }
 
-/// What's between the braces of `node`.
+/// The nodes between the braces of `node`, failing if it has values too.
 pub(crate) fn section(node: &KdlNode) -> Found<&[KdlNode]> {
     if !node.entries().is_empty() {
         return wrong(node, SettingsProblem::WrongValue);

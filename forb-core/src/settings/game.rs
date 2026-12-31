@@ -67,7 +67,7 @@ impl GameSwitch {
 
 // What a form for these settings needs.
 impl GameSettings {
-    /// `global` counts for what these settings don't say.
+    /// Whether something is on, by these settings, then by `global`, then by default.
     pub fn is_on(&self, switch: GameSwitch, global: Option<&Self>) -> bool {
         let choice = self.choice(switch);
         let inherited = global.and_then(|it| it.choice(switch));
