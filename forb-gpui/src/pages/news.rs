@@ -224,14 +224,10 @@ impl Render for NewsPage {
             (Part::News, texts.news.into()),
             (Part::Versions, texts.release_notes.into()),
         ];
-        let view = cx.weak_entity();
-        let choose = move |part, _: &mut Window, cx: &mut App| {
-            let _ = view.update(cx, |this, cx| {
-                this.part = part;
-                this.read_newest(cx);
-                cx.notify();
-            });
-        };
+        let choose = ui::on_choice(cx, |this: &mut Self, part, _, cx| {
+            this.part = part;
+            this.read_newest(cx);
+        });
         let only_releases = (self.part == Part::Versions).then(|| {
             Switch::new("only-releases")
                 .checked(self.only_releases)

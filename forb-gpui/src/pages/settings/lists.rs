@@ -90,26 +90,22 @@ impl SettingsPage {
                     this.save_preset(preset, cx);
                 }))
         });
-        let (view, name) = (cx.weak_entity(), preset.name.clone());
-        let delete = ui::more_menu(
+        let name = preset.name.clone();
+        let deleted_name = name.clone();
+        let delete = ui::on_agreed(cx, move |this: &mut Self, _, cx| {
+            let forb = this.store.read(cx).forb.clone();
+            let name = deleted_name.clone();
+            this.change_list(async move { forb.delete_preset(&name).await }, cx);
+        });
+        let menu = ui::more_menu(
             ("preset-menu", index),
             Some(&preset.name),
             cx,
             move |menu, _, _| {
-                let (view, name) = (view.clone(), name.clone());
+                let (delete, names) = (delete.clone(), [name.clone()]);
                 menu.item(
                     ui::item(texts.move_to_trash, move |window, cx| {
-                        let (view, names) = (view.clone(), [name.clone()]);
-                        let name = name.clone();
-                        let work = move |_: &mut Window, cx: &mut App| {
-                            let name = name.clone();
-                            let _ = view.update(cx, |this: &mut Self, cx| {
-                                let forb = this.store.read(cx).forb.clone();
-                                let work = async move { forb.delete_preset(&name).await };
-                                this.change_list(work, cx);
-                            });
-                        };
-                        ui::ask_to_trash(&names, work, window, cx);
+                        ui::ask_to_trash(&names, delete.clone(), window, cx);
                     })
                     .danger(),
                 )
@@ -132,7 +128,7 @@ impl SettingsPage {
                             .child(div().truncate().child(full_text(preset.name.clone())))
                             .child(widgets::note(users, cx).truncate()),
                     )
-                    .child(delete),
+                    .child(menu),
             )
             .child(
                 widgets::row(cx)
@@ -159,14 +155,11 @@ impl SettingsPage {
             .small()
             .label(texts.remove)
             .on_click(cx.listener(|_, _, window, cx| {
-                let view = cx.weak_entity();
                 let names = [texts.own_defaults.to_owned()];
-                let work = move |_: &mut Window, cx: &mut App| {
-                    let _ = view.update(cx, |this: &mut Self, cx| {
-                        let forb = this.store.read(cx).forb.clone();
-                        this.change_list(async move { forb.remove_defaults().await }, cx);
-                    });
-                };
+                let work = ui::on_agreed(cx, |this: &mut Self, _, cx| {
+                    let forb = this.store.read(cx).forb.clone();
+                    this.change_list(async move { forb.remove_defaults().await }, cx);
+                });
                 ui::ask_to_trash(&names, work, window, cx);
             }));
         let buttons = widgets::row(cx).gap(px(4.)).child(open).child(remove);
@@ -188,14 +181,12 @@ impl SettingsPage {
                     .tooltip(texts.remove)
                     .accessibility_label(texts.remove)
                     .on_click(cx.listener(move |_, _, window, cx| {
-                        let (view, removed) = (cx.weak_entity(), name.clone());
-                        let work = move |_: &mut Window, cx: &mut App| {
+                        let removed = name.clone();
+                        let work = ui::on_agreed(cx, move |this: &mut Self, _, cx| {
+                            let forb = this.store.read(cx).forb.clone();
                             let name = removed.clone();
-                            let _ = view.update(cx, |this: &mut Self, cx| {
-                                let forb = this.store.read(cx).forb.clone();
-                                this.change_list(async move { forb.delete_kit(&name).await }, cx);
-                            });
-                        };
+                            this.change_list(async move { forb.delete_kit(&name).await }, cx);
+                        });
                         ui::ask_to_remove(&name, work, window, cx);
                     }));
                 let projects = kit.projects().join(", ");

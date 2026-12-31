@@ -281,22 +281,14 @@ fn running_menu(
     height: Pixels,
     cx: &App,
 ) -> impl IntoElement + use<> {
-    let (id, name) = (id.clone(), texts(cx).more_ways_to_play);
-    Button::new("running-menu")
-        .custom(chunk.variant(cx))
-        .bg(chunk.face)
-        .w(px(44.))
-        .h(height)
-        .p_0()
-        .rounded(RADIUS)
-        .rounded_s(px(0.), cx)
-        .icon(Icon::new(IconName::ChevronDown).with_size(px(16.)))
-        .tooltip(name)
-        .accessibility_label(name)
-        .dropdown_menu(move |menu, window, cx| {
+    let id = id.clone();
+    let name = texts(cx).more_ways_to_play;
+    widgets::menu_beside("running-menu", name, chunk, height, cx).dropdown_menu(
+        move |menu, window, cx| {
             let restart = ui::asking_item(texts(cx).restart, &id, ask_to_restart);
             beside_menu(menu.item(restart), &id, window, cx)
-        })
+        },
+    )
 }
 
 /// Asks first, since the player loses their place in the game.

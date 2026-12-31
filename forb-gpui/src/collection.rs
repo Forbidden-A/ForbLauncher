@@ -5,7 +5,6 @@ use gpui_kit::{
     component::{
         WindowExt,
         button::{Button, ButtonVariants},
-        spinner::Spinner,
     },
     *,
 };
@@ -110,12 +109,9 @@ impl Render for CollectionView {
             .flex_col()
             .gap(px(12.))
             .text_size(text_size(13.));
-        let collection = match &self.found {
-            None => return page.child(Spinner::new()),
-            Some(Err(error)) => {
-                return page.child(widgets::paragraph(texts.error(error), cx));
-            }
-            Some(Ok(collection)) => collection,
+        let collection = match widgets::loaded(&self.found, cx) {
+            Ok(collection) => collection,
+            Err(placeholder) => return page.child(placeholder),
         };
 
         let description = collection

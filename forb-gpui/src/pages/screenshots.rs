@@ -14,10 +14,10 @@ use gpui_kit::{
     assets,
     base::LogicalStyledExt,
     component::{
-        ActiveTheme, Icon, IconName, Sizable, VirtualListScrollHandle, WindowExt,
+        Icon, Sizable, VirtualListScrollHandle, WindowExt,
         button::{Button, ButtonVariants},
         checkbox::Checkbox,
-        input::{Input, InputState},
+        input::InputState,
         menu::DropdownMenu,
         slider::{Slider, SliderEvent, SliderState},
         tooltip::Tooltip,
@@ -98,7 +98,6 @@ pub(crate) struct ScreenshotsPage {
     scroll: VirtualListScrollHandle,
     search: Entity<InputState>,
     size: Entity<SliderState>,
-    file_changes: u64,
     _subscriptions: [Subscription; 5],
 }
 
@@ -120,6 +119,8 @@ impl ScreenshotsPage {
                 .step(10.)
                 .default_value(size as f32)
         });
+        let [store_changes, returns] =
+            ui::on_file_changes(store, window, cx, |this: &mut Self, cx| this.read(cx));
         let subscriptions = [
             cx.observe(&search, |_, _, cx| cx.notify()),
             cx.subscribe(&size, |this, _, event, cx| {
@@ -132,19 +133,8 @@ impl ScreenshotsPage {
                     });
                 }
             }),
-            cx.observe(store, |this, store, cx| {
-                let changes = store.read(cx).file_changes;
-                if this.file_changes != changes {
-                    this.file_changes = changes;
-                    this.read(cx);
-                }
-                cx.notify();
-            }),
-            cx.observe_window_activation(window, |this, window, cx| {
-                if window.is_window_active() {
-                    this.read(cx);
-                }
-            }),
+            store_changes,
+            returns,
             cx.on_release(|this: &mut Self, cx| {
                 for (_, small) in this.small.drain() {
                     if let Some(picture) = small.picture {
@@ -154,7 +144,6 @@ impl ScreenshotsPage {
             }),
         ];
         let page = Self {
-            file_changes: store.read(cx).file_changes,
             store: store.clone(),
             only,
             chooses: false,
@@ -550,22 +539,9 @@ impl ScreenshotsPage {
         } else {
             look.panel
         };
-        let search = widgets::row(cx)
+        let search = widgets::search_field(&self.search, background, cx)
             .h(CONTROL_HEIGHT)
-            .w(px(190.))
-            .px(px(4.))
-            .rounded(RADIUS)
-            .bg(background)
-            .child(
-                Input::new(&self.search)
-                    .appearance(false)
-                    .cleanable(true)
-                    .prefix(
-                        Icon::new(IconName::Search)
-                            .with_size(px(16.))
-                            .text_color(cx.theme().muted_foreground),
-                    ),
-            );
+            .w(px(190.));
         let appearance = &self.store.read(cx).settings.appearance;
         let sort = appearance.screenshot_sort.unwrap_or_default();
         let is_grouped = appearance.groups_screenshots();

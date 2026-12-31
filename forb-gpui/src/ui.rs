@@ -248,6 +248,72 @@ pub(crate) fn on_store<E>(
     move |_, _, cx| Store::global(cx).update(cx, |store, cx| work(store, cx))
 }
 
+/// Updates the page that `cx` is for with what the player chose.
+pub(crate) fn on_choice<V, T, F>(
+    cx: &Context<V>,
+    work: F,
+) -> impl Fn(T, &mut Window, &mut App) + Clone + use<V, T, F>
+where
+    V: 'static,
+    F: Fn(&mut V, T, &mut Window, &mut Context<V>) + 'static,
+{
+    let (view, work) = (cx.weak_entity(), Rc::new(work));
+    move |choice, window, cx| {
+        let _ = view.update(cx, |this, cx| {
+            work(this, choice, window, cx);
+            cx.notify();
+        });
+    }
+}
+
+/// Updates the page that `cx` is for once the player agreed to something.
+pub(crate) fn on_agreed<V, F>(
+    cx: &Context<V>,
+    work: F,
+) -> impl Fn(&mut Window, &mut App) + Clone + use<V, F>
+where
+    V: 'static,
+    F: Fn(&mut V, &mut Window, &mut Context<V>) + 'static,
+{
+    let update = on_choice(cx, move |this, (), window, cx| work(this, window, cx));
+    move |window, cx| update((), window, cx)
+}
+
+/// Runs `read` each time that files of instances could have changed.
+pub(crate) fn on_file_changes<V: 'static>(
+    store: &Entity<Store>,
+    window: &mut Window,
+    cx: &mut Context<V>,
+    read: fn(&mut V, &mut Context<V>),
+) -> [Subscription; 2] {
+    let mut seen_changes = store.read(cx).file_changes;
+    [
+        cx.observe(store, move |this, store, cx| {
+            let changes = store.read(cx).file_changes;
+            if seen_changes != changes {
+                seen_changes = changes;
+                read(this, cx);
+            }
+            cx.notify();
+        }),
+        on_return(window, cx, read),
+    ]
+}
+
+/// Runs `read` each time that the player comes back to the window, as other programs can have
+/// changed files meanwhile.
+pub(crate) fn on_return<V: 'static>(
+    window: &mut Window,
+    cx: &mut Context<V>,
+    read: fn(&mut V, &mut Context<V>),
+) -> Subscription {
+    cx.observe_window_activation(window, move |this, window, cx| {
+        if window.is_window_active() {
+            read(this, cx);
+        }
+    })
+}
+
 /// Opens `page` after a click.
 pub(crate) fn open<E>(page: Page) -> impl Fn(&E, &mut Window, &mut App) + 'static {
     on_store(move |store, cx| store.open(page.clone(), cx))

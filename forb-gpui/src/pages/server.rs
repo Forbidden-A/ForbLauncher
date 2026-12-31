@@ -10,7 +10,7 @@ use gpui_kit::{
         checkbox::Checkbox,
         input::{Input, InputEvent, InputState},
         menu::DropdownMenu,
-        slider::{Slider, SliderEvent, SliderState},
+        slider::{SliderEvent, SliderState},
     },
     prelude::FluentBuilder,
     *,
@@ -268,29 +268,16 @@ impl ServerPage {
         );
 
         let shown = setup.memory_mb.unwrap_or(setup.default_memory_mb);
-        let page = cx.weak_entity();
-        let choose = move |own: bool, _: &mut Window, cx: &mut App| {
-            let _ = page.update(cx, |this, cx| {
-                let chosen = this.memory.read(cx).value().end() as u32;
-                if let Some(setup) = &mut this.setup {
-                    setup.memory_mb = own.then_some(chosen);
-                }
-                cx.notify();
-            });
-        };
-        let is_own = setup.memory_mb.is_some();
-        let kinds = [
-            (false, texts.automatic.into()),
-            (true, texts.own_java.into()),
-        ];
-        let kinds = widgets::choices("server-memory", kinds, is_own, choose, cx);
-        let memory = widgets::setting(texts.memory, Some(texts.gigabytes(shown)), kinds, cx);
-        let slider = is_own.then(|| {
-            div()
-                .pt(px(4.))
-                .pb(px(18.))
-                .child(Slider::new(&self.memory).accessibility_label(texts.memory))
+        let choose = ui::on_choice(cx, |this: &mut Self, own: bool, _, cx| {
+            let chosen = this.memory.read(cx).value().end() as u32;
+            if let Some(setup) = &mut this.setup {
+                setup.memory_mb = own.then_some(chosen);
+            }
         });
+        let is_own = setup.memory_mb.is_some();
+        let kinds = widgets::automatic_or_own("server-memory", is_own, choose, cx);
+        let memory = widgets::setting(texts.memory, Some(texts.gigabytes(shown)), kinds, cx);
+        let slider = is_own.then(|| widgets::memory_slider(&self.memory, cx));
         let world = (!setup.has_world).then(|| self.world(setup, cx));
         let settings = div()
             .border_b_1()

@@ -4,7 +4,7 @@ use std::{iter, path::PathBuf, time::Duration};
 
 use forb_core::{ArgumentProblem, InstanceId, JavaChoice, JavaReason, JavaVendor, KosmicKrisp};
 use gpui_kit::{
-    component::{Sizable, button::Button, menu::DropdownMenu, slider::Slider, switch::Switch},
+    component::{Sizable, button::Button, menu::DropdownMenu, switch::Switch},
     *,
 };
 
@@ -153,19 +153,12 @@ impl SettingsForm {
             },
         };
 
-        let view = cx.weak_entity();
-        let choose = move |own: bool, _: &mut Window, cx: &mut App| {
-            let _ = view.update(cx, |this, cx| {
-                let shown = this.memory.read(cx).value().end() as u32;
-                this.settings.memory_mb = own.then_some(shown);
-                this.changed(cx);
-            });
-        };
-        let kinds = [
-            (false, texts.automatic.into()),
-            (true, texts.own_java.into()),
-        ];
-        let choices = widgets::choices("own-memory", kinds, own.is_some(), choose, cx);
+        let choose = ui::on_choice(cx, |this: &mut Self, own: bool, _, cx| {
+            let shown = this.memory.read(cx).value().end() as u32;
+            this.settings.memory_mb = own.then_some(shown);
+            this.changed(cx);
+        });
+        let choices = widgets::automatic_or_own("own-memory", own.is_some(), choose, cx);
         let line = widgets::setting(texts.memory, Some(hint), choices, cx);
         if own.is_none() {
             return line;
@@ -174,12 +167,7 @@ impl SettingsForm {
             .border_t_1()
             .border_color(look(cx).hairline)
             .child(line.border_t_0())
-            .child(
-                div()
-                    .pt(px(4.))
-                    .pb(px(18.))
-                    .child(Slider::new(&self.memory).accessibility_label(texts.memory)),
-            )
+            .child(widgets::memory_slider(&self.memory, cx))
     }
 
     /// The arguments for Java, automatic or chosen.
@@ -237,25 +225,21 @@ impl SettingsForm {
         let kinds = iter::once((JavaKind::Forbs, texts.automatic.into()))
             .chain(vendors)
             .chain([(JavaKind::Own, texts.own_java.into())]);
-        let view = cx.weak_entity();
-        let choose = move |kind, _: &mut Window, cx: &mut App| {
-            let _ = view.update(cx, |this, cx| {
-                this.find_javas(cx);
-                this.settings.java = match kind {
-                    JavaKind::Forbs => None,
-                    JavaKind::From(vendor) => Some(JavaChoice::From(vendor)),
-                    JavaKind::Own => match &this.settings.java {
-                        Some(JavaChoice::Own(path)) => Some(JavaChoice::Own(path.clone())),
-                        _ => Some(JavaChoice::Own(PathBuf::new())),
-                    },
-                };
-                if !this.lacks_java() {
-                    this.check_arguments(cx);
-                    this.changed(cx);
-                }
-                cx.notify();
-            });
-        };
+        let choose = ui::on_choice(cx, |this: &mut Self, kind, _, cx| {
+            this.find_javas(cx);
+            this.settings.java = match kind {
+                JavaKind::Forbs => None,
+                JavaKind::From(vendor) => Some(JavaChoice::From(vendor)),
+                JavaKind::Own => match &this.settings.java {
+                    Some(JavaChoice::Own(path)) => Some(JavaChoice::Own(path.clone())),
+                    _ => Some(JavaChoice::Own(PathBuf::new())),
+                },
+            };
+            if !this.lacks_java() {
+                this.check_arguments(cx);
+                this.changed(cx);
+            }
+        });
         let hint = match (own, &self.opinions) {
             (JavaKind::Forbs, Some(it)) => Some(match it.java_reason {
                 JavaReason::Mojang => (texts.java_mojang)(it.java),

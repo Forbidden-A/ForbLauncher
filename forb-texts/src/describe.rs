@@ -3,8 +3,8 @@
 use std::{io::ErrorKind, iter};
 
 use forb_core::{
-    CrashReason, Flower, ForbError, Frame, Instance, LibrarySort, ModSort, NetworkError, Preset,
-    ProjectKind, ScreenshotSort, SettingsProblem, SharedPart, ShownMods, SignInError, Task,
+    CrashReason, Flower, ForbError, Frame, GameEnd, Instance, LibrarySort, ModSort, NetworkError,
+    Preset, ProjectKind, ScreenshotSort, SettingsProblem, SharedPart, ShownMods, SignInError, Task,
     TaskKind, TaskPartKind, TaskPhase,
 };
 
@@ -16,6 +16,15 @@ fn file_name(path: &str) -> &str {
 }
 
 impl Texts {
+    /// Why a game crashed, as far as Forb can tell.
+    pub fn crash_of(&self, end: &GameEnd) -> String {
+        match (&end.crash, end.exit_code) {
+            (Some(reason), _) => self.crash(reason),
+            (None, Some(code)) => (self.crashed)(code),
+            (None, None) => self.killed.into(),
+        }
+    }
+
     /// What went wrong and what helps, in the player's language.
     pub fn error(&self, error: &ForbError) -> String {
         match error {

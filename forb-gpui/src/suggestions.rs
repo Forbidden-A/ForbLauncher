@@ -7,7 +7,6 @@ use gpui_kit::{
     component::{
         Disableable, Sizable, WindowExt,
         button::{Button, ButtonVariants},
-        spinner::Spinner,
     },
     *,
 };
@@ -96,16 +95,13 @@ impl Render for Suggestions {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let page = div().py(px(8.)).flex().flex_col();
-        let found = match &self.found {
-            None => return page.child(Spinner::new()),
-            Some(Err(error)) => {
-                return page.child(widgets::paragraph(texts.error(error), cx));
-            }
-            Some(Ok(found)) if found.is_empty() => {
-                return page.child(widgets::paragraph(texts.no_suggestions, cx));
-            }
-            Some(Ok(found)) => found.clone(),
+        let found = match widgets::loaded(&self.found, cx) {
+            Ok(found) => found.clone(),
+            Err(placeholder) => return page.child(placeholder),
         };
+        if found.is_empty() {
+            return page.child(widgets::paragraph(texts.no_suggestions, cx));
+        }
         let rows: Vec<_> = found
             .iter()
             .enumerate()

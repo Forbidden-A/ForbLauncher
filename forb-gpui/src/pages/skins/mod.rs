@@ -582,15 +582,11 @@ impl SkinsPage {
         let Some(skin) = self.shown.clone() else {
             return;
         };
-        let (texts, view) = (texts(cx), cx.weak_entity());
-        let save = move |name: String, _: &mut Window, cx: &mut App| {
-            let skin = skin.clone();
-            let _ = view.update(cx, |this: &mut Self, cx| {
-                let forb = this.store.read(cx).forb.clone();
-                let work = async move { forb.save_skin(&name, &skin).await };
-                this.change_saved(work, cx);
-            });
-        };
+        let texts = texts(cx);
+        let save = ui::on_choice(cx, move |this: &mut Self, name: String, _, cx| {
+            let (forb, skin) = (this.store.read(cx).forb.clone(), skin.clone());
+            this.change_saved(async move { forb.save_skin(&name, &skin).await }, cx);
+        });
         ui::ask_text(texts.keep_skin, None, "", texts.save, save, window, cx);
     }
 
@@ -623,15 +619,11 @@ impl SkinsPage {
 
     /// Asks for the new name of a saved skin.
     fn ask_to_rename(&self, skin: SavedSkin, window: &mut Window, cx: &mut Context<Self>) {
-        let (texts, view, name) = (texts(cx), cx.weak_entity(), skin.name.clone());
-        let rename = move |name: String, _: &mut Window, cx: &mut App| {
-            let skin = skin.clone();
-            let _ = view.update(cx, |this: &mut Self, cx| {
-                let forb = this.store.read(cx).forb.clone();
-                let work = async move { forb.rename_skin(&skin, &name).await };
-                this.change_saved(work, cx);
-            });
-        };
+        let (texts, name) = (texts(cx), skin.name.clone());
+        let rename = ui::on_choice(cx, move |this: &mut Self, name: String, _, cx| {
+            let (forb, skin) = (this.store.read(cx).forb.clone(), skin.clone());
+            this.change_saved(async move { forb.rename_skin(&skin, &name).await }, cx);
+        });
         ui::ask_text(texts.rename, None, &name, texts.save, rename, window, cx);
     }
 

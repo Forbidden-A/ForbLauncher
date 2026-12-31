@@ -10,9 +10,9 @@ use gpui_kit::{
     assets,
     base::LogicalStyledExt,
     component::{
-        ActiveTheme, Icon, IconName, Sizable,
+        Icon, IconName, Sizable,
         button::{Button, ButtonVariants},
-        input::{Input, InputState},
+        input::InputState,
         menu::{ContextMenuExt, DropdownMenu},
     },
     prelude::FluentBuilder,
@@ -23,7 +23,7 @@ use crate::{
     full_text::full_text,
     store::{NewFrom, Page, Store},
     texts::texts,
-    theme::{RADIUS, look},
+    theme::look,
     ui::{self, on_store},
     widgets,
 };
@@ -118,23 +118,10 @@ impl HomePage {
         let chips = self.chips(cx);
         let store = self.store.read(cx);
         let title = widgets::title(texts.home, cx).flex_none().ps(px(6.), cx);
-        let search = widgets::row(cx)
+        let search = widgets::search_field(&self.search, look(cx).panel, cx)
             .h(BUTTON)
             .w(px(200.))
-            .when(!is_wide, |it| it.flex_1())
-            .px(px(4.))
-            .rounded(RADIUS)
-            .bg(look(cx).panel)
-            .child(
-                Input::new(&self.search)
-                    .appearance(false)
-                    .cleanable(true)
-                    .prefix(
-                        Icon::new(IconName::Search)
-                            .with_size(px(16.))
-                            .text_color(cx.theme().muted_foreground),
-                    ),
-            );
+            .when(!is_wide, |it| it.flex_1());
         let has_instances = !store.instances.instances.is_empty();
         let updates = widgets::icon_button(
             "home-updates",

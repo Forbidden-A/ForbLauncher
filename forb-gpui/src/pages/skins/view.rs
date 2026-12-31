@@ -70,16 +70,13 @@ impl SkinsPage {
             .left(px(left - 4.));
 
         let slim = self.shown.as_ref().is_some_and(|it| it.slim);
-        let view = cx.weak_entity();
-        let choose = move |slim, _: &mut Window, cx: &mut App| {
-            let _ = view.update(cx, |this, cx| {
-                if let Some(skin) = &mut this.shown {
-                    skin.slim = slim;
-                }
-                this.compare();
-                this.draw(cx);
-            });
-        };
+        let choose = ui::on_choice(cx, |this: &mut Self, slim, _, cx| {
+            if let Some(skin) = &mut this.shown {
+                skin.slim = slim;
+            }
+            this.compare();
+            this.draw(cx);
+        });
         let arms = [
             (false, texts.wide_arms.into()),
             (true, texts.slim_arms.into()),

@@ -97,8 +97,7 @@ impl WindowSettings {
 
     /// Writes the section `window`, leaving out what isn't set.
     pub(super) fn write(&self, document: &mut KdlDocument) {
-        let is_unset = *self == Self::default();
-        let Some(mut section) = Section::open(document, "window", is_unset) else {
+        let Some(mut section) = Section::of(document, "window", self) else {
             return;
         };
         let size = self.size.map(|(width, height)| [width, height]);
@@ -144,8 +143,7 @@ impl Commands {
 
     /// Writes the section `commands`, leaving out what isn't set.
     pub(super) fn write(&self, document: &mut KdlDocument) {
-        let is_unset = *self == Self::default();
-        let Some(mut section) = Section::open(document, "commands", is_unset) else {
+        let Some(mut section) = Section::of(document, "commands", self) else {
             return;
         };
         section.text("before", self.before.as_deref());
@@ -237,8 +235,7 @@ impl OwnLibraries {
 
     /// Writes the section `libraries`, leaving out what isn't set.
     pub(super) fn write(&self, document: &mut KdlDocument) {
-        let is_unset = *self == Self::default();
-        let Some(mut section) = Section::open(document, "libraries", is_unset) else {
+        let Some(mut section) = Section::of(document, "libraries", self) else {
             return;
         };
         for (name, path) in self.all() {

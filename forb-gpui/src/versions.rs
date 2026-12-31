@@ -238,18 +238,15 @@ impl Render for Versions {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let page = div().size_full().flex().flex_col().gap(px(12.));
-        let versions = match &self.versions {
-            None => return page.child(Spinner::new()),
-            Some(Err(error)) => {
-                return page.child(widgets::paragraph(texts.error(error), cx));
-            }
-            Some(Ok(versions)) if versions.is_empty() => {
-                let name = self.project.as_ref().map(|it| it.name.as_str());
-                let nothing = (texts.error_nothing_fits)(name.unwrap_or_default());
-                return page.child(widgets::paragraph(nothing, cx));
-            }
-            Some(Ok(versions)) => versions.clone(),
+        let versions = match widgets::loaded(&self.versions, cx) {
+            Ok(versions) => versions.clone(),
+            Err(placeholder) => return page.child(placeholder),
         };
+        if versions.is_empty() {
+            let name = self.project.as_ref().map(|it| it.name.as_str());
+            let nothing = (texts.error_nothing_fits)(name.unwrap_or_default());
+            return page.child(widgets::paragraph(nothing, cx));
+        }
 
         let chosen = self.chosen.and_then(|it| versions.get(it)).cloned();
         let is_installed = chosen.as_ref().map(|it| &it.id) == self.installed.as_ref();

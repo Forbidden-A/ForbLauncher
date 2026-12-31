@@ -90,14 +90,11 @@ impl SettingsForm {
             (PlaceKind::World, texts.one_world.into()),
             (PlaceKind::Server, texts.one_server.into()),
         ];
-        let view = cx.weak_entity();
-        let choose = move |kind, _: &mut Window, cx: &mut App| {
-            let _ = view.update(cx, |this, cx| {
-                this.place_kind = kind;
-                this.read_place(cx);
-                this.changed(cx);
-            });
-        };
+        let choose = ui::on_choice(cx, |this: &mut Self, kind, _, cx| {
+            this.place_kind = kind;
+            this.read_place(cx);
+            this.changed(cx);
+        });
         let hint = match self.place_kind {
             PlaceKind::Menu => None,
             PlaceKind::World => Some(texts.world_folder_hint.into()),

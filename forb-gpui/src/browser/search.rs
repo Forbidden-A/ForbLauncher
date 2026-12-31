@@ -109,22 +109,16 @@ impl Browser {
         let instances = &self.store.read(cx).instances;
         let instance = self.instance.as_ref().and_then(|id| instances.get(id));
         let kinds = ProjectKind::all_for(instance);
-        let page = cx.weak_entity();
-        let choose_kind = move |kind, _: &mut Window, cx: &mut App| {
-            let _ = page.update(cx, |this, cx| {
-                this.kind = kind;
-                this.load_categories(cx);
-                this.search(0, Duration::ZERO, cx);
-            });
-        };
-        let page = cx.weak_entity();
-        let choose_platform = move |platform, _: &mut Window, cx: &mut App| {
-            let _ = page.update(cx, |this, cx| {
-                this.platform = platform;
-                this.load_categories(cx);
-                this.search(0, Duration::ZERO, cx);
-            });
-        };
+        let choose_kind = ui::on_choice(cx, |this: &mut Self, kind, _, cx| {
+            this.kind = kind;
+            this.load_categories(cx);
+            this.search(0, Duration::ZERO, cx);
+        });
+        let choose_platform = ui::on_choice(cx, |this: &mut Self, platform, _, cx| {
+            this.platform = platform;
+            this.load_categories(cx);
+            this.search(0, Duration::ZERO, cx);
+        });
         let platforms = Platform::ALL.map(|it| (it, it.to_string().into()));
         let names = kinds
             .iter()

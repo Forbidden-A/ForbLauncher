@@ -36,7 +36,6 @@ pub(crate) struct PlacesPage {
     statuses: HashMap<String, Option<ForbResult<ServerStatus>>>,
     /// By path for worlds, and by address for servers.
     icons: HashMap<String, Arc<RenderImage>>,
-    file_changes: u64,
     _reading: Task<()>,
     _subscriptions: [Subscription; 3],
 }
@@ -50,20 +49,11 @@ impl PlacesPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let [store_changes, returns] =
+            ui::on_file_changes(store, window, cx, |this: &mut Self, cx| this.read(cx));
         let subscriptions = [
-            cx.observe(store, |this, store, cx| {
-                let changes = store.read(cx).file_changes;
-                if this.file_changes != changes {
-                    this.file_changes = changes;
-                    this.read(cx);
-                }
-                cx.notify();
-            }),
-            cx.observe_window_activation(window, |this, window, cx| {
-                if window.is_window_active() {
-                    this.read(cx);
-                }
-            }),
+            store_changes,
+            returns,
             cx.on_release(|this: &mut Self, cx| {
                 for (_, icon) in this.icons.drain() {
                     cx.drop_image(icon, None);
@@ -71,7 +61,6 @@ impl PlacesPage {
             }),
         ];
         let mut page = Self {
-            file_changes: store.read(cx).file_changes,
             store: store.clone(),
             id,
             shows,

@@ -375,10 +375,7 @@ impl Render for SettingsPage {
         let page = if is_wide {
             page.flex_row_dir(cx).child(self.navigation(cx)).child(body)
         } else {
-            let view = cx.weak_entity();
-            let choose = move |part, _: &mut Window, cx: &mut App| {
-                let _ = view.update(cx, |this, cx| this.show_part(part, cx));
-            };
+            let choose = ui::on_choice(cx, |this: &mut Self, part, _, cx| this.show_part(part, cx));
             let parts = Part::ALL.map(|it| (it, it.name(cx).into()));
             let parts = widgets::choices("settings-part", parts, self.part, choose, cx);
             page.flex_col().child(parts).child(body)

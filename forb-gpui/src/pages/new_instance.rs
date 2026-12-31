@@ -415,14 +415,10 @@ impl NewInstancePage {
     /// The fields for an instance from nothing.
     fn form(&self, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
-        let page = cx.weak_entity();
-        let include = move |included, window: &mut Window, cx: &mut App| {
-            let _ = page.update(cx, |this, cx| {
-                this.included = included;
-                this.list_versions(window, cx);
-                cx.notify();
-            });
-        };
+        let include = ui::on_choice(cx, |this: &mut Self, included, window, cx| {
+            this.included = included;
+            this.list_versions(window, cx);
+        });
         let version = widgets::row(cx)
             .flex_wrap()
             .gap(px(18.))
@@ -476,18 +472,10 @@ impl NewInstancePage {
     /// The memory of the new instance, automatic or chosen.
     fn memory(&self, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
-        let page = cx.weak_entity();
-        let choose = move |own: bool, _: &mut Window, cx: &mut App| {
-            let _ = page.update(cx, |this, cx| {
-                let shown = this.memory.read(cx).value().end() as u32;
-                this.memory_mb = own.then_some(shown);
-                cx.notify();
-            });
-        };
-        let kinds = [
-            (false, texts.automatic.into()),
-            (true, texts.own_java.into()),
-        ];
+        let choose = ui::on_choice(cx, |this: &mut Self, own: bool, _, cx| {
+            let shown = this.memory.read(cx).value().end() as u32;
+            this.memory_mb = own.then_some(shown);
+        });
         let is_own = self.memory_mb.is_some();
         let everywhere = self.store.read(cx).settings.game.memory_mb;
         let hint = match (self.memory_mb, everywhere) {
@@ -504,7 +492,7 @@ impl NewInstancePage {
                 widgets::row(cx)
                     .flex_wrap()
                     .gap(px(12.))
-                    .child(widgets::choices("new-memory", kinds, is_own, choose, cx))
+                    .child(widgets::automatic_or_own("new-memory", is_own, choose, cx))
                     .child(widgets::hint(hint, cx)),
             )
             .children(slider);
@@ -513,14 +501,10 @@ impl NewInstancePage {
 
     /// The mod loaders to choose from.
     fn loaders(&self, cx: &mut Context<Self>) -> Div {
-        let page = cx.weak_entity();
-        let choose = move |kind, window: &mut Window, cx: &mut App| {
-            let _ = page.update(cx, |this, cx| {
-                this.loader = kind;
-                this.load_loader_versions(window, cx);
-                cx.notify();
-            });
-        };
+        let choose = ui::on_choice(cx, |this: &mut Self, kind, window, cx| {
+            this.loader = kind;
+            this.load_loader_versions(window, cx);
+        });
         widgets::loaders("loader", self.loader, choose, cx)
     }
 
@@ -530,13 +514,9 @@ impl NewInstancePage {
         let names = self.kits.iter().map(|it| it.name.clone());
         let choices = names.map(|it| (Some(it.clone()), it.into()));
         let choices = iter::once((None, texts.no_kit.into())).chain(choices);
-        let page = cx.weak_entity();
-        let choose = move |kit, _: &mut Window, cx: &mut App| {
-            let _ = page.update(cx, |this, cx| {
-                this.kit = kit;
-                cx.notify();
-            });
-        };
+        let choose = ui::on_choice(cx, |this: &mut Self, kit, _, _| {
+            this.kit = kit;
+        });
         let choices = widgets::choices("kit", choices, self.kit.clone(), choose, cx);
         let kits = div()
             .flex()

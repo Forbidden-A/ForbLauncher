@@ -352,8 +352,7 @@ impl Appearance {
 
     /// Writes the section `appearance`, leaving out what isn't set.
     pub(super) fn write(&self, document: &mut KdlDocument) {
-        let is_unset = *self == Self::default();
-        let Some(mut section) = Section::open(document, "appearance", is_unset) else {
+        let Some(mut section) = Section::of(document, "appearance", self) else {
             return;
         };
         section.text("theme", self.theme.as_ref().map(Theme::name));

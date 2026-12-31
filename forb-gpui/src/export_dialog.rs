@@ -130,14 +130,10 @@ impl ExportDialog {
             };
             (kind, name.into())
         });
-        let view = cx.weak_entity();
-        let choose = move |kind, _: &mut Window, cx: &mut App| {
-            let _ = view.update(cx, |this, cx| {
-                this.kind = kind;
-                this.choose_usual();
-                cx.notify();
-            });
-        };
+        let choose = ui::on_choice(cx, |this: &mut Self, kind, _, _| {
+            this.kind = kind;
+            this.choose_usual();
+        });
         widgets::choices("export-kind", kinds, self.kind, choose, cx)
     }
 

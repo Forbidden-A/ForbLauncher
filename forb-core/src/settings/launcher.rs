@@ -139,8 +139,7 @@ impl LauncherSettings {
 
     /// Writes the section `launcher`, leaving out what isn't set.
     pub(super) fn write(&self, document: &mut KdlDocument) {
-        let is_unset = *self == Self::default();
-        let Some(mut section) = Section::open(document, "launcher", is_unset) else {
+        let Some(mut section) = Section::of(document, "launcher", self) else {
             return;
         };
         section.text("while-playing", self.while_playing.map(WhilePlaying::name));
@@ -317,8 +316,7 @@ impl NetworkSettings {
 
     /// Writes the section `network`, leaving out what isn't set.
     pub(super) fn write(&self, document: &mut KdlDocument) {
-        let is_unset = *self == Self::default();
-        let Some(mut section) = Section::open(document, "network", is_unset) else {
+        let Some(mut section) = Section::of(document, "network", self) else {
             return;
         };
         section.text("proxy", self.proxy.as_deref());

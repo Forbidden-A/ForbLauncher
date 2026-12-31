@@ -100,6 +100,15 @@ impl<'a> Section<'a> {
         Some(Self { nodes })
     }
 
+    /// The section `name` for `settings`, or `None` if it's missing and nothing in them is set.
+    pub(crate) fn of<T: Default + PartialEq>(
+        document: &'a mut KdlDocument,
+        name: &str,
+        settings: &T,
+    ) -> Option<Self> {
+        Self::open(document, name, *settings == T::default())
+    }
+
     /// Sets or removes a value that's on or off.
     pub(crate) fn boolean(&mut self, name: &str, value: Option<bool>) {
         self.set(name, value.map(|it| vec![boolean(it)]));

@@ -5,7 +5,6 @@ use gpui_kit::{
     component::{
         WindowExt,
         button::{Button, ButtonVariants},
-        spinner::Spinner,
     },
     *,
 };
@@ -42,16 +41,13 @@ impl Render for Missing {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let page = div().py(px(8.)).flex().flex_col().gap(px(10.));
-        let projects = match &self.found {
-            None => return page.child(Spinner::new()),
-            Some(Err(error)) => {
-                return page.child(widgets::paragraph(texts.error(error), cx));
-            }
-            Some(Ok(projects)) if projects.is_empty() => {
-                return page.child(widgets::paragraph(texts.nothing_missing, cx));
-            }
-            Some(Ok(projects)) => projects.clone(),
+        let projects = match widgets::loaded(&self.found, cx) {
+            Ok(projects) => projects.clone(),
+            Err(placeholder) => return page.child(placeholder),
         };
+        if projects.is_empty() {
+            return page.child(widgets::paragraph(texts.nothing_missing, cx));
+        }
 
         let rows: Vec<_> = projects
             .iter()

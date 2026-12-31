@@ -307,18 +307,14 @@ impl Browser {
         let downloads = (texts.downloads)(&texts.short_number(project.downloads));
         let facts = iter::once(downloads).chain(updated).chain(license);
 
-        let view = cx.weak_entity();
-        let choose = move |changelog, _: &mut Window, cx: &mut App| {
-            let _ = view.update(cx, |this, cx| {
-                if let Some(details) = &mut this.details {
-                    details.shows_changelog = changelog;
-                }
-                if changelog {
-                    this.load_changelog(cx);
-                }
-                cx.notify();
-            });
-        };
+        let choose = ui::on_choice(cx, |this: &mut Self, changelog, _, cx| {
+            if let Some(details) = &mut this.details {
+                details.shows_changelog = changelog;
+            }
+            if changelog {
+                this.load_changelog(cx);
+            }
+        });
         let parts = [(false, texts.about.into()), (true, texts.whats_new.into())];
         let parts = widgets::choices("page-part", parts, details.shows_changelog, choose, cx);
         let close = Button::new("close-project")

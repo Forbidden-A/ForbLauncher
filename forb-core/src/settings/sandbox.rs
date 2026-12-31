@@ -77,8 +77,7 @@ impl SandboxSettings {
 
     /// Writes the section `sandbox`, leaving out what isn't set.
     pub(super) fn write(&self, document: &mut KdlDocument) {
-        let is_unset = *self == Self::default();
-        let Some(mut section) = Section::open(document, "sandbox", is_unset) else {
+        let Some(mut section) = Section::of(document, "sandbox", self) else {
             return;
         };
         section.boolean("on", self.on);

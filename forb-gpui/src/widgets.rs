@@ -7,8 +7,8 @@ use std::{
 };
 
 use forb_core::{
-    Account, Block, Day, Flower, Frame, IncludedVersions, Instance, InstanceId, LoaderKind,
-    PlayState, flower_box,
+    Account, Block, Day, Flower, ForbResult, Frame, IncludedVersions, Instance, InstanceId,
+    LoaderKind, PlayState, flower_box,
 };
 use gpui_kit::{
     base::{LayoutDirection, LogicalStyledExt},
@@ -16,6 +16,9 @@ use gpui_kit::{
         ActiveTheme, Disableable, Icon, IconName, Selectable, Sizable,
         button::{Button, ButtonCustomVariant, ButtonVariants},
         checkbox::Checkbox,
+        input::{Input, InputState},
+        slider::{Slider, SliderState},
+        spinner::Spinner,
         window_paddings,
     },
     prelude::FluentBuilder,
@@ -326,6 +329,18 @@ pub(crate) fn hint(text: impl Into<SharedString>, cx: &App) -> Div {
 /// A paragraph that matters less than what's around it.
 pub(crate) fn quiet(text: impl Into<SharedString>, cx: &App) -> Div {
     paragraph(text, cx).text_color(cx.theme().muted_foreground)
+}
+
+/// What was loaded, or what to show in its place while it's on its way or if that failed.
+pub(crate) fn loaded<'a, T>(
+    found: &'a Option<ForbResult<T>>,
+    cx: &App,
+) -> Result<&'a T, AnyElement> {
+    match found {
+        None => Err(Spinner::new().into_any_element()),
+        Some(Err(error)) => Err(paragraph(texts(cx).error(error), cx).into_any_element()),
+        Some(Ok(found)) => Ok(found),
+    }
 }
 
 /// What went wrong while something loaded, with a button to try again.
@@ -801,6 +816,27 @@ pub(crate) fn chunky(button: Button, chunk: Chunk, height: Pixels, cx: &App) -> 
         .child(button)
 }
 
+/// The button beside a block that opens a menu, with the same colours.
+pub(crate) fn menu_beside(
+    id: &'static str,
+    name: &'static str,
+    chunk: Chunk,
+    height: Pixels,
+    cx: &App,
+) -> Button {
+    Button::new(id)
+        .custom(chunk.variant(cx))
+        .bg(chunk.face)
+        .w(px(44.))
+        .h(height)
+        .p_0()
+        .rounded(RADIUS)
+        .rounded_s(px(0.), cx)
+        .icon(Icon::new(IconName::ChevronDown).with_size(px(16.)))
+        .tooltip(name)
+        .accessibility_label(name)
+}
+
 /// The main button of a page, like New instance and Create.
 pub(crate) fn main_button(button: Button, cx: &App) -> Div {
     chunky(button.px(px(18.)), Chunk::accent(cx), px(42.), cx)
@@ -1020,6 +1056,42 @@ pub(crate) fn choices<T: Clone + PartialEq + 'static>(
             .rounded(RADIUS)
             .bg(look.card)
             .children(buttons),
+    )
+}
+
+/// Whether something is left to Forb, or chosen by the player.
+pub(crate) fn automatic_or_own(
+    id: &'static str,
+    is_own: bool,
+    choose: impl Fn(bool, &mut Window, &mut App) + Clone + 'static,
+    cx: &App,
+) -> Div {
+    let texts = texts(cx);
+    let kinds = [
+        (false, texts.automatic.into()),
+        (true, texts.own_java.into()),
+    ];
+    choices(id, kinds, is_own, choose, cx)
+}
+
+/// The slider for memory below its setting.
+pub(crate) fn memory_slider(slider: &Entity<SliderState>, cx: &App) -> Div {
+    div()
+        .pt(px(4.))
+        .pb(px(18.))
+        .child(Slider::new(slider).accessibility_label(texts(cx).memory))
+}
+
+/// The field for a search, in a box with the colour `background`.
+pub(crate) fn search_field(input: &Entity<InputState>, background: Hsla, cx: &App) -> Div {
+    let icon = Icon::new(IconName::Search)
+        .with_size(px(16.))
+        .text_color(cx.theme().muted_foreground);
+    row(cx).px(px(4.)).rounded(RADIUS).bg(background).child(
+        Input::new(input)
+            .appearance(false)
+            .cleanable(true)
+            .prefix(icon),
     )
 }
 

@@ -44,11 +44,7 @@ impl InstancePage {
         let store = self.store.read(cx);
         let ended = store.failed(&self.id)?;
         let end = ended.as_ref().ok()?;
-        let text = match (&end.crash, end.exit_code) {
-            (Some(reason), _) => texts.crash(reason),
-            (None, Some(code)) => (texts.crashed)(code),
-            (None, None) => texts.killed.into(),
-        };
+        let text = texts.crash_of(end);
         let mut buttons = match store.instances.get(&self.id) {
             Some(instance) => bad_mod::remedies(instance, end.crash.as_ref(), texts),
             None => Vec::new(),
@@ -141,11 +137,7 @@ impl InstancePage {
         let store = self.store.read(cx);
         let text = match ended {
             Err(error) => texts.error(error),
-            Ok(end) => match (&end.crash, end.exit_code) {
-                (Some(reason), _) => texts.crash(reason),
-                (None, Some(code)) => (texts.crashed)(code),
-                (None, None) => texts.killed.into(),
-            },
+            Ok(end) => texts.crash_of(end),
         };
         let button = |name: &'static str, label| Button::new((name, index)).small().label(label);
         let start = |anyway| {

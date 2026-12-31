@@ -300,17 +300,13 @@ impl VersionDialog {
     /// The mod loaders, and the versions of the chosen one.
     fn loaders(&self, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
-        let view = cx.weak_entity();
-        let choose = move |kind, window: &mut Window, cx: &mut App| {
-            let _ = view.update(cx, |this, cx| {
-                this.loader = kind;
-                this.loader_version = None;
-                this.listed = None;
-                this.wanted = None;
-                this.list(window, cx);
-                cx.notify();
-            });
-        };
+        let choose = ui::on_choice(cx, |this: &mut Self, kind, window, cx| {
+            this.loader = kind;
+            this.loader_version = None;
+            this.listed = None;
+            this.wanted = None;
+            this.list(window, cx);
+        });
         let versions = self.loader.map(|kind| {
             if self.lacks_loader(cx) {
                 let text = (texts.loader_unavailable)(&kind.to_string(), &self.version);
@@ -356,14 +352,10 @@ impl Render for VersionDialog {
     /// Draws the versions, and what the change means for the mods.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
-        let view = cx.weak_entity();
-        let include = move |included, window: &mut Window, cx: &mut App| {
-            let _ = view.update(cx, |this, cx| {
-                this.included = included;
-                this.list(window, cx);
-                cx.notify();
-            });
-        };
+        let include = ui::on_choice(cx, |this: &mut Self, included, window, cx| {
+            this.included = included;
+            this.list(window, cx);
+        });
         let included = widgets::included_versions(self.included, include, cx);
         let versions = div()
             .flex()

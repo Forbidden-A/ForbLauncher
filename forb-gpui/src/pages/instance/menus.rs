@@ -5,10 +5,9 @@ use forb_core::{
     PlayState, PreviousPack, Scenery,
 };
 use gpui_kit::{
-    base::LogicalStyledExt,
     component::{
-        Icon, IconName, Sizable, WindowExt,
-        button::{Button, ButtonVariants},
+        IconName, WindowExt,
+        button::ButtonVariants,
         menu::{DropdownMenu, PopupMenu, PopupMenuItem},
     },
     *,
@@ -234,18 +233,8 @@ pub(super) fn play_menu(
     let chosen = instance.account.clone();
     let accounts = store.accounts.accounts.clone();
     let name = texts(cx).more_ways_to_play;
-    Button::new("play-menu")
-        .custom(chunk.variant(cx))
-        .bg(chunk.face)
-        .w(px(44.))
-        .h(height)
-        .p_0()
-        .rounded(RADIUS)
-        .rounded_s(px(0.), cx)
-        .icon(Icon::new(IconName::ChevronDown).with_size(px(16.)))
-        .tooltip(name)
-        .accessibility_label(name)
-        .dropdown_menu(move |menu, window, cx| {
+    widgets::menu_beside("play-menu", name, chunk, height, cx).dropdown_menu(
+        move |menu, window, cx| {
             let texts = texts(cx);
             let is_expert = window.modifiers().alt;
             let start = |options: PlayOptions| {
@@ -286,7 +275,8 @@ pub(super) fn play_menu(
                     ..PlayOptions::default()
                 }),
             ))
-        })
+        },
+    )
 }
 
 /// Whose account plays the instance, or only the way to the accounts if there's no choice.

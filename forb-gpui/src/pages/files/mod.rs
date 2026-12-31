@@ -90,11 +90,7 @@ impl FilesPage {
                 this.was_changing = changing;
                 cx.notify();
             }),
-            cx.observe_window_activation(window, |this, window, cx| {
-                if window.is_window_active() {
-                    this.read(cx);
-                }
-            }),
+            ui::on_return(window, cx, |this: &mut Self, cx| this.read(cx)),
             cx.on_release(|this, cx| {
                 for icon in this.icons.drain().filter_map(|(_, it)| it) {
                     cx.drop_image(icon, None);
