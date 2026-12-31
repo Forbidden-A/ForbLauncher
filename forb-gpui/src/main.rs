@@ -1,3 +1,5 @@
+//! The start of Forb: its shortcuts, menus and log, and the window that it opens.
+
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 #![forbid(unsafe_code)]
 
@@ -69,9 +71,11 @@ use window::{FailedWindow, MainWindow};
 
 /// What systems know Forb by.
 const APP_ID: &str = "io.github.forbidden-a.forb";
+/// The smallest size that the player can give the window.
 const LEAST_SIZE: Size<Pixels> = size(px(760.), px(520.));
+/// The environment variable that changes what gets into the log.
 const LOG_VARIABLE: &str = "FORB_LOG";
-/// GPUI says a lot that only its authors need.
+/// What gets into the log without that variable, where GPUI says a lot that only its authors need.
 const USUAL_LOG: &str = "info,gpui=warn";
 
 actions!(
@@ -103,23 +107,25 @@ actions!(
 #[action(namespace = forb, no_json)]
 struct ShowTab(usize);
 
+/// Forb's page on GitHub.
 pub(crate) const WEBSITE: &str = "https://github.com/Forbidden-A/ForbLauncher";
 
+/// Starts Forb and runs it until it quits, or hands its files to a Forb that's already running.
 fn main() {
     #[cfg(windows)]
     forb_core::run_as_helper();
     let arguments: Vec<_> = env::args_os().skip(1).map(PathBuf::from).collect();
-    // On macOS, the system does that.
+    // On macOS, the system itself gives the files to the Forb that's already running.
     #[cfg(not(target_os = "macos"))]
     if single::hand_over(&arguments) {
         return;
     }
     start_log();
-    let (send_files, mut files) = mpsc::unbounded();
+    let (file_sender, mut file_receiver) = mpsc::unbounded();
     #[cfg(not(target_os = "macos"))]
-    let handed_over = send_files.clone();
+    let handed_over_sender = file_sender.clone();
     if !arguments.is_empty() {
-        let _ = send_files.unbounded_send(arguments);
+        let _ = file_sender.unbounded_send(arguments);
     }
     let app = application()
         .with_assets(Icons)
@@ -131,7 +137,7 @@ fn main() {
             .filter_map(|it| Url::parse(it).ok())
             .filter_map(|it| it.to_file_path().ok())
             .collect();
-        let _ = send_files.unbounded_send(paths);
+        let _ = file_sender.unbounded_send(paths);
     });
     app.on_reopen(ui::come_to_front);
     app.run(move |cx| {
@@ -186,12 +192,12 @@ fn main() {
         match open_forb() {
             Ok(forb) => {
                 #[cfg(not(target_os = "macos"))]
-                single::listen(handed_over);
+                single::listen(handed_over_sender);
                 cx.set_http_client(Arc::new(Pictures(forb.clone())));
                 Store::start(forb, cx);
                 open_main_window(cx);
                 cx.spawn(async move |cx| {
-                    while let Some(paths) = files.next().await {
+                    while let Some(paths) = file_receiver.next().await {
                         cx.update(|cx| {
                             ui::come_to_front(cx);
                             Store::global(cx).update(cx, |store, cx| store.open_files(paths, cx));
@@ -217,45 +223,49 @@ fn main() {
     });
 }
 
+/// Opens Forb's window where it was last.
 pub(crate) fn open_main_window(cx: &mut App) {
-    let last = Store::global(cx).read(cx).last_window.clone();
-    open_window(window_options(&last, cx), cx, |window, cx| {
+    let last_window = Store::global(cx).read(cx).last_window.clone();
+    open_window(window_options(&last_window, cx), cx, |window, cx| {
         cx.new(|cx| MainWindow::new(window, cx))
     })
     .detach_and_log_err(cx);
 }
 
-/// Writes what Forb does into a file and to the terminal.
+/// Writes what Forb does, and every panic, into a file and to the terminal.
 fn start_log() {
     let filter = EnvFilter::try_from_env(LOG_VARIABLE);
     let filter = filter.unwrap_or_else(|_| EnvFilter::new(USUAL_LOG));
-    let file = Dir::installed().and_then(|it| it.start_log());
-    let (file, problem) = match file {
-        Ok(file) => (Some(Arc::new(file)), None),
+    let log_file = Dir::installed().and_then(|it| it.start_log());
+    let (log_file, log_error) = match log_file {
+        Ok(log_file) => (Some(Arc::new(log_file)), None),
         Err(error) => (None, Some(error)),
     };
     tracing_subscriber::registry()
         .with(filter)
         .with(fmt::layer().with_writer(io::stderr))
-        .with(file.map(|it| fmt::layer().with_ansi(false).with_writer(it)))
+        .with(log_file.map(|it| fmt::layer().with_ansi(false).with_writer(it)))
         .init();
-    if let Some(problem) = problem {
-        warn!("can't write a log file: {problem}");
+    if let Some(log_error) = log_error {
+        warn!("can't write a log file: {log_error}");
     }
 
-    let usual = panic::take_hook();
+    let default_hook = panic::take_hook();
     panic::set_hook(Box::new(move |panic| {
         error!("bug in Forb: {panic}");
-        usual(panic);
+        default_hook(panic);
     }));
     let (version, os) = (env!("CARGO_PKG_VERSION"), env::consts::OS);
     info!("starting Forb {version} on {os}");
 }
 
+/// Starts core with the folder where Forb's files are.
 fn open_forb() -> ForbResult<Forb> {
     Forb::new(Dir::installed()?)
 }
 
+/// Binds `action` to a shortcut that works everywhere in Forb, `mac` on macOS and `other` on the
+/// other systems.
 fn key<A: Action>(mac: &'static str, other: &'static str, action: A) -> KeyBinding {
     let key = if cfg!(target_os = "macos") {
         mac
@@ -270,6 +280,7 @@ fn go_back() -> KeyBinding {
     KeyBinding::new("escape", GoBack, Some(window::CONTEXT))
 }
 
+/// How the system should make Forb's window, e.g., its place, least size and title bar.
 fn window_options(last: &LastWindow, cx: &App) -> WindowOptions {
     let (window_bounds, display_id) = window_place(last, cx);
     WindowOptions {
@@ -293,52 +304,53 @@ fn window_options(last: &LastWindow, cx: &App) -> WindowOptions {
 
 /// Where the window was last, or the middle of the main screen if that place is gone.
 fn window_place(last: &LastWindow, cx: &App) -> (WindowBounds, Option<DisplayId>) {
-    let usual = size(px(1280.), px(800.));
+    let default_size = size(px(1280.), px(800.));
     let Some(place) = &last.place else {
         return (
-            WindowBounds::Windowed(Bounds::centered(None, usual, cx)),
+            WindowBounds::Windowed(Bounds::centered(None, default_size, cx)),
             None,
         );
     };
-    let old = Bounds::new(
+    let last_bounds = Bounds::new(
         point(px(place.x), px(place.y)),
         size(px(place.width), px(place.height)).max(&LEAST_SIZE),
     );
     let screen = cx.displays().into_iter().find(|it| {
         let name = it.uuid().ok().map(|it| it.to_string());
-        (place.screen.is_none() || name == place.screen) && it.bounds().contains(&old.center())
+        (place.screen.is_none() || name == place.screen)
+            && it.bounds().contains(&last_bounds.center())
     });
-    let (bounds, id) = match screen {
-        Some(screen) => (old, Some(screen.id())),
-        None => (Bounds::centered(None, usual, cx), None),
+    let (bounds, screen_id) = match screen {
+        Some(screen) => (last_bounds, Some(screen.id())),
+        None => (Bounds::centered(None, default_size, cx), None),
     };
     if place.is_maximized {
-        (WindowBounds::Maximized(bounds), id)
+        (WindowBounds::Maximized(bounds), screen_id)
     } else {
-        (WindowBounds::Windowed(bounds), id)
+        (WindowBounds::Windowed(bounds), screen_id)
     }
 }
 
-/// The menu bar in the current language.
+/// Fills the menu bar of the system in the current language.
 pub(crate) fn set_menus(cx: &mut App) {
     let texts = texts(cx);
-    let mut forb = vec![
+    let mut forb_menu = vec![
         MenuItem::action(texts.about_forb, About),
         MenuItem::separator(),
         MenuItem::action(texts.settings, OpenSettings),
         MenuItem::separator(),
     ];
     if cfg!(target_os = "macos") {
-        forb.extend([
+        forb_menu.extend([
             MenuItem::action(texts.hide_forb, Hide),
             MenuItem::action(texts.hide_others, HideOthers),
             MenuItem::action(texts.show_others, ShowOthers),
             MenuItem::separator(),
         ]);
     }
-    forb.push(MenuItem::action(texts.quit, Quit));
+    forb_menu.push(MenuItem::action(texts.quit, Quit));
     cx.set_menus([
-        Menu::new("Forb").items(forb),
+        Menu::new("Forb").items(forb_menu),
         Menu::new(texts.home).items([
             MenuItem::action(texts.new_instance, NewInstance),
             MenuItem::action(texts.close_tab, CloseTab),
