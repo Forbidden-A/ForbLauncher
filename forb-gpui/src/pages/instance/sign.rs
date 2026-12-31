@@ -64,8 +64,8 @@ impl InstancePage {
         let state = store.play_state(&self.id);
         let frame = FrameLook::of(instance, state, cx);
         // While the player resizes the window, the old picture fills it without its edges.
-        let picture = store.window(&self.id, Place::Wide).map(|it| {
-            img(it)
+        let picture = store.window(&self.id, Place::Wide).map(|picture| {
+            img(picture)
                 .absolute()
                 .left(FRAME)
                 .top(FRAME)
@@ -259,10 +259,10 @@ fn play(
     } else {
         is_running.then(|| running_menu(&instance.id, chunk, HIGH - EDGE, cx).into_any_element())
     };
-    let other = other.map(|it| {
+    let other = other.map(|menu| {
         widgets::row(cx)
             .child(div().w(px(1.)).h(HIGH - EDGE).bg(black().opacity(0.18)))
-            .child(it)
+            .child(menu)
     });
     widgets::row(cx)
         .items_start()

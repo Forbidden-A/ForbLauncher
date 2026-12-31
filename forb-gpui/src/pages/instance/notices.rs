@@ -31,9 +31,9 @@ impl InstancePage {
             self.blocked_notice(cx).map(IntoElement::into_any_element),
         ];
         let panel = look(cx).panel;
-        let cards = notices.into_iter().flatten().chain(beside).map(|it| {
+        let cards = notices.into_iter().flatten().chain(beside).map(|notice| {
             let card = widgets::stepped(panel, NOTICE_STEP).flex_none();
-            card.child(it).into_any_element()
+            card.child(notice).into_any_element()
         });
         cards.collect()
     }

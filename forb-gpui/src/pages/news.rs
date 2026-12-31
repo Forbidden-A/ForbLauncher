@@ -116,8 +116,8 @@ impl NewsPage {
                     .rounded(RADIUS)
                     .overflow_hidden()
                     .bg(look(cx).card)
-                    .children(news.picture.clone().map(|it| {
-                        img(it)
+                    .children(news.picture.clone().map(|picture| {
+                        img(picture)
                             .size_full()
                             .rounded(RADIUS)
                             .object_fit(ObjectFit::Cover)

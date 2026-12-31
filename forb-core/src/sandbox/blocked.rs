@@ -154,8 +154,8 @@ impl Forb {
         info!("'{}' stays blocked in '{id}'", path.display());
         self.change_blocked(id, |list| {
             let mut found = list.blocked.iter_mut().filter(|it| it.path == path);
-            found.next().is_some_and(|it| {
-                it.dismissed = true;
+            found.next().is_some_and(|blocked| {
+                blocked.dismissed = true;
                 true
             })
         })

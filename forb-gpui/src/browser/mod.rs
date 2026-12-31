@@ -311,8 +311,9 @@ impl Browser {
                 .project_versions(&wanted, version_id.as_deref(), None)
                 .await?;
             // Not every author on CurseForge says which one a modpack has.
-            versions.retain(|it| {
-                it.loaders.is_empty() || loader.is_none_or(|loader| it.loaders.contains(&loader))
+            versions.retain(|version| {
+                version.loaders.is_empty()
+                    || loader.is_none_or(|loader| version.loaders.contains(&loader))
             });
             let best = ProjectVersion::best(&versions).and_then(|it| versions.into_iter().nth(it));
             let nothing = || ForbError::NothingFits(wanted.name.clone());

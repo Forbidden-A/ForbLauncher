@@ -197,9 +197,9 @@ impl Forb {
     ) -> ForbResult<Vec<Category>> {
         let path = format!("categories?gameId={GAME}&classId={}", class_of(kind));
         let answer: Answer<Vec<CategoryAnswer>> = self.curseforge(&path, ApiBody::None).await?;
-        let categories = answer.data.into_iter().map(|it| Category {
-            id: it.id.to_string(),
-            name: it.name,
+        let categories = answer.data.into_iter().map(|category| Category {
+            id: category.id.to_string(),
+            name: category.name,
         });
         let mut categories: Vec<_> = categories.collect();
         categories.sort_by(|a, b| a.name.cmp(&b.name));
@@ -230,9 +230,9 @@ impl Forb {
     /// Projects by their IDs.
     pub(super) async fn curseforge_projects(&self, ids: &[String]) -> ForbResult<Vec<Project>> {
         let mods: Vec<Mod> = self.curseforge_all("mods", "modIds", &numbers(ids)).await?;
-        let projects = mods.into_iter().map(|it| {
-            let kind = kind_of(it.class_id);
-            it.into_project(kind)
+        let projects = mods.into_iter().map(|found| {
+            let kind = kind_of(found.class_id);
+            found.into_project(kind)
         });
         Ok(projects.collect())
     }
@@ -474,9 +474,9 @@ impl Forb {
         projects
             .into_iter()
             .filter(|it| it.newest_file(version_id, Some(loader), ALPHA).is_some())
-            .map(|it| {
-                let kind = kind_of(it.class_id);
-                it.into_project(kind)
+            .map(|found| {
+                let kind = kind_of(found.class_id);
+                found.into_project(kind)
             })
             .collect()
     }

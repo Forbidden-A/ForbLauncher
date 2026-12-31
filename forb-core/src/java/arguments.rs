@@ -50,12 +50,12 @@ const NOT_TRIED: [&str; 16] = [
 
 /// The arguments that are safe to try out.
 fn safe(arguments: &[String]) -> Vec<&str> {
-    let arguments = arguments.iter().map(String::as_str).filter(|it| {
-        it.starts_with("-X")
-            && !it.contains(['/', '\\'])
+    let arguments = arguments.iter().map(String::as_str).filter(|argument| {
+        argument.starts_with("-X")
+            && !argument.contains(['/', '\\'])
             && !NOT_TRIED
                 .iter()
-                .any(|unsafe_one| it.starts_with(unsafe_one))
+                .any(|unsafe_one| argument.starts_with(unsafe_one))
     });
     arguments.collect()
 }
@@ -116,10 +116,10 @@ fn message(text: &str) -> String {
         .lines()
         .map(str::trim)
         .filter(|it| !it.is_empty())
-        .filter(|it| {
-            !it.starts_with("Error occurred during initialization of VM")
-                && !it.starts_with("Error: Could not create the Java Virtual Machine")
-                && !it.starts_with("Error: A fatal exception has occurred")
+        .filter(|line| {
+            !line.starts_with("Error occurred during initialization of VM")
+                && !line.starts_with("Error: Could not create the Java Virtual Machine")
+                && !line.starts_with("Error: A fatal exception has occurred")
         })
         .collect();
     lines.join(" ")

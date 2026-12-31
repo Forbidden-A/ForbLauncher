@@ -31,9 +31,9 @@ pub(crate) fn hand_over(arguments: &[PathBuf]) -> bool {
         return false;
     };
     // The other one can run in another folder.
-    let arguments = arguments.iter().map(|it| match it.exists() {
-        true => absolute(it).unwrap_or_else(|_| it.clone()),
-        false => it.clone(),
+    let arguments = arguments.iter().map(|argument| match argument.exists() {
+        true => absolute(argument).unwrap_or_else(|_| argument.clone()),
+        false => argument.clone(),
     });
     let arguments: Vec<_> = arguments.map(PathBuf::into_os_string).collect();
     let sent = other

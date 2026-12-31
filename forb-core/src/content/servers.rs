@@ -278,8 +278,8 @@ fn ask(address: &str) -> io::Result<ServerStatus> {
         .and_then(|()| receive(&mut stream))
         .map_or(Duration::ZERO, |_| start.elapsed());
 
-    let icon = answer.favicon.and_then(|it| {
-        let (_, bytes) = it.split_once("base64,")?;
+    let icon = answer.favicon.and_then(|address| {
+        let (_, bytes) = address.split_once("base64,")?;
         Some(bytes.replace('\n', ""))
     });
     let players = answer.players;

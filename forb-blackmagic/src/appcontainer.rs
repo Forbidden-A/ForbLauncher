@@ -196,8 +196,8 @@ pub fn run(container: &OsStr, capabilities: &[Sid], command: &[OsString]) -> io:
     let container = ContainerSid(container.map_err(failed)?);
     let mut capabilities: Vec<_> = capabilities
         .iter()
-        .map(|it| SID_AND_ATTRIBUTES {
-            Sid: it.raw(),
+        .map(|sid| SID_AND_ATTRIBUTES {
+            Sid: sid.raw(),
             Attributes: SE_GROUP_ENABLED as u32,
         })
         .collect();

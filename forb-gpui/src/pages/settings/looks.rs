@@ -214,11 +214,11 @@ impl SettingsPage {
                 let theme = theme.clone();
                 let choose = move |_: &mut Window, cx: &mut App| {
                     let theme = Some(theme.clone());
-                    change_settings(cx, |it| {
+                    change_settings(cx, |settings| {
                         if is_dark {
-                            it.appearance.dark_theme = theme;
+                            settings.appearance.dark_theme = theme;
                         } else {
-                            it.appearance.light_theme = theme;
+                            settings.appearance.light_theme = theme;
                         }
                     });
                 };
@@ -253,8 +253,8 @@ impl SettingsPage {
             .w(px(60.))
             .h(px(82.))
             .bg(frame.unwrap_or(rgb(FRAME.color(left.dark)).into()))
-            .children(picture.map(|it| {
-                img(it)
+            .children(picture.map(|picture| {
+                img(picture)
                     .absolute()
                     .top(px(5.))
                     .left(px(5.))
@@ -500,8 +500,8 @@ fn new_theme_button(index: usize, cx: &mut Context<SettingsPage>) -> Stateful<Di
 fn choose_background(cx: &mut App) {
     Store::global(cx).update(cx, |_, cx| {
         ui::choose_one(Wanted::File, cx, |store, path, cx| {
-            store.change_settings(cx, |it| {
-                it.appearance.background = Some(Background::Picture(path));
+            store.change_settings(cx, |settings| {
+                settings.appearance.background = Some(Background::Picture(path));
             });
         });
     });

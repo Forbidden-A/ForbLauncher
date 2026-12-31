@@ -72,9 +72,15 @@ impl Redactor {
         let accounts = accounts
             .iter()
             .filter(|it| it.len() == 32 && it.is_ascii())
-            .flat_map(|it| {
-                let parts = [&it[..8], &it[8..12], &it[12..16], &it[16..20], &it[20..]];
-                [(it.clone(), ACCOUNT), (parts.join("-"), ACCOUNT)]
+            .flat_map(|uuid| {
+                let parts = [
+                    &uuid[..8],
+                    &uuid[8..12],
+                    &uuid[12..16],
+                    &uuid[16..20],
+                    &uuid[20..],
+                ];
+                [(uuid.clone(), ACCOUNT), (parts.join("-"), ACCOUNT)]
             });
 
         let hidden = token.into_iter().chain(home).chain(accounts);
@@ -212,8 +218,8 @@ fn address(line: &str) -> Option<Range<usize>> {
         let run = run.start..run.start + text.len();
         let found: Ipv4Addr = text.parse().ok()?;
         let after = &line[run.end..];
-        let has_port = [":", ", "].iter().any(|it| {
-            let port = after.strip_prefix(it);
+        let has_port = [":", ", "].iter().any(|separator| {
+            let port = after.strip_prefix(separator);
             port.is_some_and(|it| it.starts_with(|it: char| it.is_ascii_digit()))
         });
         let is_one = is_about_one || has_port || line[..run.start].ends_with('/');

@@ -597,8 +597,8 @@ impl NewInstancePage {
     /// The instance like on Home, where a click opens what changes its look.
     fn small_card(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let frame = FrameLook::quiet(self.frame, cx);
-        let picture = self.pictures.get(&self.drawn(cx)).map(|it| {
-            img(it.clone())
+        let picture = self.pictures.get(&self.drawn(cx)).map(|picture| {
+            img(picture.clone())
                 .absolute()
                 .top(px(10.))
                 .left(px(10.))
@@ -666,8 +666,8 @@ impl NewInstancePage {
         let texts = texts(cx);
         let frame = FrameLook::quiet(self.frame, cx);
         let picture = self.pictures.get(&self.drawn(cx));
-        let picture = picture.map(|it| {
-            img(it.clone())
+        let picture = picture.map(|picture| {
+            img(picture.clone())
                 .absolute()
                 .top(px(17.))
                 .left(px(17.))
@@ -679,29 +679,34 @@ impl NewInstancePage {
             .top(px(360.))
             .left(px((PREVIEW - FLOWERS.0) / 2.));
         let name = self.shown_name(cx);
-        let frames = Frame::ALL.into_iter().map(|it| {
-            let color = look(cx).frame(it);
+        let frames = Frame::ALL.into_iter().map(|frame| {
+            let color = look(cx).frame(frame);
             let choose = cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.frame = it;
+                this.frame = frame;
                 this.draw(cx);
             });
-            let is_chosen = it == self.frame;
-            swatch(("frame", it as usize), texts.frame_color(it), is_chosen, cx)
-                .bg(color)
-                .on_click(choose)
+            let is_chosen = frame == self.frame;
+            swatch(
+                ("frame", frame as usize),
+                texts.frame_color(frame),
+                is_chosen,
+                cx,
+            )
+            .bg(color)
+            .on_click(choose)
         });
-        let flower_buttons = Flower::ALL.into_iter().map(|it| {
+        let flower_buttons = Flower::ALL.into_iter().map(|flower| {
             let choose = cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.flower = it;
+                this.flower = flower;
                 cx.notify();
             });
-            let is_chosen = it == self.flower;
+            let is_chosen = flower == self.flower;
             // Six parts are the side, and the flower leans to the left.
-            let drawn = one_flower(it, 4., &look(cx).flower_box);
+            let drawn = one_flower(flower, 4., &look(cx).flower_box);
             let drawn = widgets::blocks(drawn).size(px(24.)).ml(px(4.));
             swatch(
-                ("flower", it as usize),
-                texts.flower_color(it),
+                ("flower", flower as usize),
+                texts.flower_color(flower),
                 is_chosen,
                 cx,
             )

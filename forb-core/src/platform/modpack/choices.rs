@@ -64,7 +64,7 @@ impl Forb {
         let files = self.installed_files(id).await?;
         let mut wanted = HashSet::new();
         for it in &content.mods {
-            let missing = it.problems.iter().filter_map(|it| match it {
+            let missing = it.problems.iter().filter_map(|problem| match problem {
                 ModProblem::Missing(id) => Some(id),
                 _ => None,
             });

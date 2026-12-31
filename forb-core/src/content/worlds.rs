@@ -86,8 +86,8 @@ pub(super) fn list(minecraft: &Path) -> ForbResult<Vec<World>> {
             .and_then(|it| find(it, "seed"))
             .or(in_data("WorldGenSettings").and_then(|it| get(it, "seed")))
             .or(in_data("RandomSeed"));
-        let mode = in_data("GameType").and_then(number).and_then(|it| {
-            Some(match it {
+        let mode = in_data("GameType").and_then(number).and_then(|mode| {
+            Some(match mode {
                 0 => GameMode::Survival,
                 1 => GameMode::Creative,
                 2 => GameMode::Adventure,

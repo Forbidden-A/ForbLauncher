@@ -161,18 +161,18 @@ impl PlacesPage {
                     menu = menu.submenu(texts.common.data_packs, window, cx, move |menu, _, _| {
                         packs.iter().fold(menu, |menu, pack| {
                             let (path, on) = (pack.path.clone(), pack.on);
-                            let switch = files.item(pack.name.clone(), move |forb, it| {
+                            let switch = files.item(pack.name.clone(), move |forb, files| {
                                 let path = path.clone();
-                                async move { forb.switch_file(&it.id, &path, !on).await }
+                                async move { forb.switch_file(&files.id, &path, !on).await }
                             });
                             menu.item(switch.checked(on))
                         })
                     });
                 }
                 let name = (texts.common.copy_of)(&world.name);
-                let copy = files.item(texts.common.duplicate, move |forb, it| {
+                let copy = files.item(texts.common.duplicate, move |forb, files| {
                     let name = name.clone();
-                    async move { forb.copy_world(&it.id, &it.folder, &name).await }
+                    async move { forb.copy_world(&files.id, &files.folder, &name).await }
                 });
                 menu = menu
                     .item(files.add_pack_item(texts))
@@ -180,8 +180,8 @@ impl PlacesPage {
                     .item(files.rename_item(&world.name, texts))
                     .item(copy);
                 if world.icon.is_some() {
-                    let reset = files.item(texts.places.reset_icon, |forb, it| async move {
-                        forb.reset_world_icon(&it.id, &it.folder).await
+                    let reset = files.item(texts.places.reset_icon, |forb, files| async move {
+                        forb.reset_world_icon(&files.id, &files.folder).await
                     });
                     menu = menu.item(reset);
                 }
@@ -285,8 +285,8 @@ impl WorldFiles {
                 &name,
                 texts.common.rename,
                 move |name, _, cx| {
-                    files.change(cx, |forb, it| async move {
-                        forb.rename_world(&it.id, &it.folder, &name).await
+                    files.change(cx, |forb, files| async move {
+                        forb.rename_world(&files.id, &files.folder, &name).await
                     });
                 },
                 window,
@@ -306,8 +306,8 @@ impl WorldFiles {
                 texts.common.move_to_trash,
                 ui::Risk::Dangerous,
                 move |_, cx| {
-                    files.change(cx, |forb, it| async move {
-                        forb.delete_world(&it.id, &it.folder).await
+                    files.change(cx, |forb, files| async move {
+                        forb.delete_world(&files.id, &files.folder).await
                     });
                 },
                 window,

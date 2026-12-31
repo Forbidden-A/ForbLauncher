@@ -185,10 +185,10 @@ impl FullProject {
             pictures: self
                 .gallery
                 .into_iter()
-                .map(|it| Picture {
-                    full_url: it.raw_url.unwrap_or_else(|| it.url.clone()),
-                    url: it.url,
-                    title: it.title.filter(|it| !it.is_empty()),
+                .map(|picture| Picture {
+                    full_url: picture.raw_url.unwrap_or_else(|| picture.url.clone()),
+                    url: picture.url,
+                    title: picture.title.filter(|it| !it.is_empty()),
                 })
                 .collect(),
             links: links.filter_map(|(kind, url)| Some((kind, url?))).collect(),
@@ -249,10 +249,10 @@ impl Version {
                 off: false,
             },
             needs: needs
-                .map(|it| Need {
+                .map(|dependency| Need {
                     platform: Platform::Modrinth,
-                    project: it.project_id,
-                    version: it.version_id,
+                    project: dependency.project_id,
+                    version: dependency.version_id,
                 })
                 .collect(),
             version: ProjectVersion {

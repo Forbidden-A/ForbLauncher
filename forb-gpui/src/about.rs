@@ -91,11 +91,11 @@ fn show_license(window: &mut Window, cx: &mut App) {
         let rows = |range: Range<usize>, _: &mut Window, _: &mut App| {
             LICENSES[range]
                 .iter()
-                .map(|it| {
+                .map(|line| {
                     div()
                         .h(widgets::LOG_LINE_HEIGHT)
                         .whitespace_nowrap()
-                        .child(widgets::log_text(it))
+                        .child(widgets::log_text(line))
                 })
                 .collect::<Vec<_>>()
         };

@@ -322,10 +322,13 @@ impl ModInfo {
             } => Some(id),
             QuiltNeed::Full { .. } | QuiltNeed::Other(_) => None,
         });
-        let provides = it.provides.into_iter().filter_map(|it| match it {
-            QuiltProvided::Id(id) | QuiltProvided::Full { id } => Some(id),
-            QuiltProvided::Other(_) => None,
-        });
+        let provides = it
+            .provides
+            .into_iter()
+            .filter_map(|provided| match provided {
+                QuiltProvided::Id(id) | QuiltProvided::Full { id } => Some(id),
+                QuiltProvided::Other(_) => None,
+            });
         // "org.example:mod" is the mod "mod".
         let short = |id: String| id.rsplit(':').next().unwrap_or(&id).to_owned();
         Self {

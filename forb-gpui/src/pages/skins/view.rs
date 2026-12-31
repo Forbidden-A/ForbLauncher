@@ -352,9 +352,9 @@ impl SkinsPage {
         let frame = Frame::ALL[index % Frame::ALL.len()];
         let frame = FrameLook::quiet(frame, cx);
         let is_shown = self.chosen == Some(index);
-        let player = saved.picture.clone().map(|it| {
+        let player = saved.picture.clone().map(|picture| {
             // It only shows down to the waist.
-            img(it)
+            img(picture)
                 .absolute()
                 .top(px(-8.))
                 .left((PICTURE.width - px(SMALL.0)) / 2.)
@@ -549,13 +549,13 @@ impl SkinsPage {
             .child(content);
         let menu = widgets::header_button(menu, cx).px(px(8.));
         let menu = menu.dropdown_menu(move |menu, _, _| {
-            accounts.iter().fold(menu, |menu, it| {
-                let id = it.id.clone();
+            accounts.iter().fold(menu, |menu, account| {
+                let id = account.id.clone();
                 let choose = move |store: &mut Store, cx: &mut Context<Store>| {
                     store.dress(Some(id.clone()), cx);
                 };
-                let is_chosen = it.id == chosen;
-                menu.item(ui::account_item(it, choose).checked(is_chosen))
+                let is_chosen = account.id == chosen;
+                menu.item(ui::account_item(account, choose).checked(is_chosen))
             })
         });
         Some(

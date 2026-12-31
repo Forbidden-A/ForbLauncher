@@ -268,8 +268,8 @@ fn mixin(lines: &[&str], suspects: &Suspects) -> Option<NamedMod> {
         .iter()
         .rev()
         .filter(|it| it.starts_with("Caused by: "))
-        .filter_map(|it| {
-            let (before, after) = it.split_once(".json:")?;
+        .filter_map(|line| {
+            let (before, after) = line.split_once(".json:")?;
             let config = before.rsplit([' ', '[']).next()?;
             Some((format!("{config}.json"), after))
         });
@@ -353,12 +353,12 @@ fn last_error(log: &[GameLogEntry]) -> Option<String> {
     }
 
     let mut last = log.iter().rev().take(LAST_ERRORS);
-    let error = last.find(|it| {
-        let is_error = it
+    let error = last.find(|entry| {
+        let is_error = entry
             .source
             .as_ref()
             .is_some_and(|it| matches!(it.level, GameLogLevel::Error | GameLogLevel::Fatal));
-        is_error && it.text.contains("\n\tat ")
+        is_error && entry.text.contains("\n\tat ")
     });
     error.map(|it| it.text.clone())
 }

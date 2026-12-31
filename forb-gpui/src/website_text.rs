@@ -24,8 +24,8 @@ pub(crate) fn website_text(id: String, text: &PageText) -> TextView {
                 cx.open_url(link);
                 return;
             };
-            let shown = pictures.iter().map(|it| Shown {
-                source: Source::Website(it.clone()),
+            let shown = pictures.iter().map(|address| Shown {
+                source: Source::Website(address.clone()),
                 title: None,
             });
             viewer::show(shown.collect(), index, window, cx);

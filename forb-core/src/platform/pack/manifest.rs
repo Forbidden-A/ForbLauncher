@@ -73,9 +73,9 @@ pub(super) fn read(text: &str) -> ForbResult<PackContents> {
         listed_files: manifest
             .files
             .into_iter()
-            .map(|it| ListedFile {
-                id: it.file_id,
-                on: it.required,
+            .map(|file| ListedFile {
+                id: file.file_id,
+                on: file.required,
             })
             .collect(),
         overrides: vec![manifest.overrides],

@@ -191,9 +191,9 @@ impl PlayOptions {
         let (java, memory) = (GameSwitch::Warnings, GameSwitch::MemoryWarning);
         let (warnings, memory_warning) = (warns(java), warns(memory));
         GameSettings {
-            start_in: self.start_in.clone().or(settings.start_in).filter(|it| {
+            start_in: self.start_in.clone().or(settings.start_in).filter(|place| {
                 // Worlds stay with the instance's own game.
-                self.beside.is_none() || !matches!(it, StartIn::World(_))
+                self.beside.is_none() || !matches!(place, StartIn::World(_))
             }),
             debug_port: self.debug_port,
             warnings,

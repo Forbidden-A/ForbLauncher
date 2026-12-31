@@ -147,28 +147,32 @@ fn window_menu(
     let (id, frame, flower) = (instance.id.clone(), instance.frame, instance.flower);
     let menu = menu.submenu(texts.common.frame, window, cx, move |menu, _, cx| {
         let look = look(cx);
-        Frame::ALL.into_iter().fold(menu, |menu, it| {
+        Frame::ALL.into_iter().fold(menu, |menu, choice| {
             let id = id.clone();
-            let color = look.frame(it);
-            let item = color_item(texts.frame_color(it), color.into(), None).checked(it == frame);
+            let color = look.frame(choice);
+            let item =
+                color_item(texts.frame_color(choice), color.into(), None).checked(choice == frame);
             menu.item(item.on_click(move |_, _, cx| {
                 let id = id.clone();
-                ui::run_command(cx, move |forb| async move { forb.set_frame(&id, it).await });
+                ui::run_command(
+                    cx,
+                    move |forb| async move { forb.set_frame(&id, choice).await },
+                );
             }))
         })
     });
     let id = instance.id.clone();
     let menu = menu.submenu(texts.common.flower, window, cx, move |menu, _, _| {
-        Flower::ALL.into_iter().fold(menu, |menu, it| {
+        Flower::ALL.into_iter().fold(menu, |menu, choice| {
             let id = id.clone();
-            let [petals, others] = it.petals().map(rgb);
-            let item = color_item(texts.flower_color(it), petals, Some(others));
-            let item = item.checked(it == flower);
+            let [petals, others] = choice.petals().map(rgb);
+            let item = color_item(texts.flower_color(choice), petals, Some(others));
+            let item = item.checked(choice == flower);
             menu.item(item.on_click(move |_, _, cx| {
                 let id = id.clone();
                 ui::run_command(
                     cx,
-                    move |forb| async move { forb.set_flower(&id, it).await },
+                    move |forb| async move { forb.set_flower(&id, choice).await },
                 );
             }))
         })
@@ -334,10 +338,12 @@ fn account_items(
     };
     let default_item =
         ui::store_item(texts.instance.default_account, set(None)).checked(chosen.is_none());
-    let menu = accounts.iter().fold(menu.item(default_item), |menu, it| {
-        let item = ui::account_item(it, set(Some(it.id.clone())));
-        menu.item(item.checked(chosen == Some(&it.id)))
-    });
+    let menu = accounts
+        .iter()
+        .fold(menu.item(default_item), |menu, account| {
+            let item = ui::account_item(account, set(Some(account.id.clone())));
+            menu.item(item.checked(chosen == Some(&account.id)))
+        });
     menu.item(open)
 }
 
@@ -355,10 +361,10 @@ pub(super) fn beside_menu(
     let others = store.accounts.accounts.iter();
     let others: Vec<_> = others
         .filter(|it| Some(&it.id) != own.as_ref())
-        .map(|it| {
+        .map(|account| {
             (
-                it.clone(),
-                store.state_beside(id, &it.id) == PlayState::Ready,
+                account.clone(),
+                store.state_beside(id, &account.id) == PlayState::Ready,
             )
         })
         .collect();

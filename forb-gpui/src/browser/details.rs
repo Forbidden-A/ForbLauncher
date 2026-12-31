@@ -401,9 +401,9 @@ fn links(project: &Project, page: Option<&ProjectPage>, cx: &App) -> Div {
 fn pictures(page: &ProjectPage, cx: &App) -> Option<impl IntoElement + use<>> {
     let look = look(cx);
     let all = page.pictures.iter().take(PICTURES);
-    let shown = all.clone().map(|it| viewer::Shown {
-        source: viewer::Source::Website(it.full_url.clone()),
-        title: it.title.clone(),
+    let shown = all.clone().map(|picture| viewer::Shown {
+        source: viewer::Source::Website(picture.full_url.clone()),
+        title: picture.title.clone(),
     });
     let shown: Vec<_> = shown.collect();
     let pictures = all.enumerate();

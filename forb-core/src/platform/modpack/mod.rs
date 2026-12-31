@@ -209,9 +209,9 @@ impl Forb {
         }
         contents
             .files
-            .extend(found.into_iter().map(|it| ContentFile {
-                off: is_on.get(&it.version.id) == Some(&false),
-                ..it.file
+            .extend(found.into_iter().map(|release| ContentFile {
+                off: is_on.get(&release.version.id) == Some(&false),
+                ..release.file
             }));
         Ok(contents)
     }

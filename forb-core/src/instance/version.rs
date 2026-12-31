@@ -35,9 +35,9 @@ impl Forb {
     ) -> ForbResult<Option<Loader>> {
         let versions = self.loader_versions(kind, version_id).await?;
         let best = LoaderVersion::best(&versions).and_then(|it| versions.into_iter().nth(it));
-        Ok(best.map(|it| Loader {
+        Ok(best.map(|best| Loader {
             kind,
-            version: it.version,
+            version: best.version,
         }))
     }
 

@@ -174,10 +174,10 @@ impl Store {
             move |forb| async move { forb.import_theme(&path).await },
             |this, imported, cx| {
                 this.own_themes.changes += 1;
-                this.change_settings(cx, |it| {
-                    it.appearance.theme = Some(Theme::Own(imported.name));
+                this.change_settings(cx, |settings| {
+                    settings.appearance.theme = Some(Theme::Own(imported.name));
                     if let Some(picture) = imported.background {
-                        it.appearance.background = Some(Background::Picture(picture));
+                        settings.appearance.background = Some(Background::Picture(picture));
                     }
                 });
                 cx.notify();

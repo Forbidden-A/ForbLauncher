@@ -138,8 +138,8 @@ pub(super) fn listed(
     versions.sort_by_cached_key(|it| Reverse(version_key(&it.version)));
 
     let mut has_release = false;
-    versions.retain(|it| {
-        let is_beta = it.version.contains('-');
+    versions.retain(|version| {
+        let is_beta = version.version.contains('-');
         has_release |= !is_beta;
         !is_beta || !has_release
     });

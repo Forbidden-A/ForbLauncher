@@ -216,11 +216,11 @@ impl Forb {
             }),
             None => None,
         };
-        let capes = found.capes.into_iter().map(|it| Cape {
-            url: with_https(&it.url),
-            active: it.state == "ACTIVE",
-            name: it.alias,
-            id: it.id,
+        let capes = found.capes.into_iter().map(|cape| Cape {
+            url: with_https(&cape.url),
+            active: cape.state == "ACTIVE",
+            name: cape.alias,
+            id: cape.id,
         });
         Ok(Looks {
             skin,

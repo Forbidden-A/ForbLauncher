@@ -117,20 +117,20 @@ impl Forb {
     async fn save_as_kit(&self, name: &str, projects: Vec<Project>) -> ForbResult<Kit> {
         let found = projects.into_iter();
         // Data packs and worlds belong to one world.
-        let found = found.filter(|it| {
+        let found = found.filter(|project| {
             let kinds = [
                 ProjectKind::Mod,
                 ProjectKind::ResourcePack,
                 ProjectKind::Shader,
             ];
-            kinds.contains(&it.kind)
+            kinds.contains(&project.kind)
         });
         let mut projects: Vec<_> = found
-            .map(|it| KitProject {
-                platform: it.platform,
-                kind: it.kind,
-                id: it.id,
-                name: it.name,
+            .map(|project| KitProject {
+                platform: project.platform,
+                kind: project.kind,
+                id: project.id,
+                name: project.name,
             })
             .collect();
         if projects.is_empty() {

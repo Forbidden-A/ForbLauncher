@@ -218,8 +218,8 @@ pub(super) fn list_in(folder: &Path, path: &str) -> ForbResult<Vec<Pack>> {
         if !is_pack {
             continue;
         }
-        let about = inside(&file, "pack.mcmeta").and_then(|it| {
-            let text = String::from_utf8_lossy(&it);
+        let about = inside(&file, "pack.mcmeta").and_then(|bytes| {
+            let text = String::from_utf8_lossy(&bytes);
             serde_json::from_str::<PackMeta>(text.trim_start_matches('\u{feff}')).ok()
         });
         let description = about.map(|it| plain_text(&it.pack.description));

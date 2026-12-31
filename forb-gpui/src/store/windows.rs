@@ -112,12 +112,12 @@ impl Store {
     /// What the pictures of all instances depend on right now.
     fn to_draw(&self, cx: &App) -> Vec<Drawn> {
         let instances = self.instances.instances.iter();
-        let drawn = instances.map(|it| Drawn {
-            id: it.id.clone(),
-            frame: it.frame,
-            icon: it.icon.clone(),
-            scenery: it.scenery.clone(),
-            light: self.light(it, cx),
+        let drawn = instances.map(|instance| Drawn {
+            id: instance.id.clone(),
+            frame: instance.frame,
+            icon: instance.icon.clone(),
+            scenery: instance.scenery.clone(),
+            light: self.light(instance, cx),
         });
         drawn.collect()
     }

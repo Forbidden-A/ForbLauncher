@@ -479,16 +479,18 @@ impl MainWindow {
         let background = store.settings.appearance.background.clone();
         let has_gradient = background.unwrap_or_default() == Background::Gradient;
         let background_picture = store.background().filter(|_| !has_gradient);
-        let background_picture = background_picture.map(|it| {
-            let layer = |it| {
-                img(it)
+        let background_picture = background_picture.map(|picture| {
+            let layer = |picture| {
+                img(picture)
                     .absolute()
                     .inset_0()
                     .size_full()
                     .object_fit(ObjectFit::Cover)
             };
             // Blue under a yellow theme would only be grey.
-            let grey = look.is_tinted.then(|| layer(it.clone()).grayscale(true));
+            let grey = look
+                .is_tinted
+                .then(|| layer(picture.clone()).grayscale(true));
             let strength = if look.is_tinted {
                 TINTED_PICTURE_OPACITY
             } else {
@@ -498,7 +500,7 @@ impl MainWindow {
                 .absolute()
                 .inset_0()
                 .children(grey)
-                .child(layer(it).opacity(strength))
+                .child(layer(picture).opacity(strength))
         });
         let color_layers: Vec<_> = if has_gradient {
             look.gradient(window.viewport_size().width).into()

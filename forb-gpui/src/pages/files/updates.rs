@@ -130,15 +130,18 @@ impl FilesPage {
             .into_iter()
             .flat_map(|it| &it.unknown);
         // Some could be gone since the search.
-        let unknown = unknown.filter_map(|it| {
-            let file = it.path.strip_prefix(folder)?;
+        let unknown = unknown.filter_map(|unchecked| {
+            let file = unchecked.path.strip_prefix(folder)?;
             let name = if self.kind == FileKind::Mod {
                 &content.mods.iter().find(|it| it.file == file)?.name
             } else {
                 let packs = content.resource_packs.iter().chain(&content.shaders);
-                &packs.into_iter().find(|pack| pack.path == it.path)?.name
+                &packs
+                    .into_iter()
+                    .find(|pack| pack.path == unchecked.path)?
+                    .name
             };
-            let reason = match it.origin.as_ref().map(|it| it.platform) {
+            let reason = match unchecked.origin.as_ref().map(|it| it.platform) {
                 None => texts.files.came_from_nowhere.into(),
                 Some(Platform::CurseForge) if !store.forb.has_curseforge_key() => {
                     texts.errors.error_no_curseforge_key.into()
@@ -262,8 +265,8 @@ impl FilesPage {
         update: Option<&Update>,
         cx: &App,
     ) -> Div {
-        let new = update.map(|it| {
-            let new = &it.version().name;
+        let new = update.map(|update| {
+            let new = &update.version().name;
             let short = self.short_version(new, cx);
             let is_same = version
                 .as_ref()
@@ -291,11 +294,11 @@ impl FilesPage {
     /// A version without what the player knows already, e.g., the mod loader.
     fn short_version(&self, version: &str, cx: &App) -> String {
         let instance = self.store.read(cx).instances.get(&self.id);
-        let short = instance.and_then(|it| {
+        let short = instance.and_then(|instance| {
             Some(forb_texts::short_version(
                 version,
-                &it.version_id,
-                it.loader_kind()?,
+                &instance.version_id,
+                instance.loader_kind()?,
             ))
         });
         short.unwrap_or_else(|| version.to_owned())

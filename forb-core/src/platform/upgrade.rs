@@ -73,11 +73,11 @@ impl Forb {
         let record = self.content_record(&folder).await?;
         let mods = blocking::unblock(move || {
             let mods = present_mods(&folder, &record)?.into_iter();
-            let mods = mods.filter_map(|it| {
-                let file = it.path.strip_prefix("mods/").filter(|_| it.on)?;
-                let name = ModInfo::read(&folder.minecraft().join(&it.path)).name;
+            let mods = mods.filter_map(|found| {
+                let file = found.path.strip_prefix("mods/").filter(|_| found.on)?;
+                let name = ModInfo::read(&folder.minecraft().join(&found.path)).name;
                 let name = name.unwrap_or_else(|| file.trim_end_matches(".jar").to_owned());
-                Some((name, it))
+                Some((name, found))
             });
             ForbResult::Ok(mods.collect::<Vec<_>>())
         })

@@ -205,11 +205,11 @@ impl Mod {
             let loaders = loaders.as_ref();
             number == ANY || loaders.is_none_or(|it| it.contains(&number))
         };
-        let fitting = self.latest_files_indexes.iter().filter(|it| {
-            it.game_version == version_id
+        let fitting = self.latest_files_indexes.iter().filter(|file| {
+            file.game_version == version_id
                 // Resource packs and shaders have none.
-                && it.mod_loader.is_none_or(runs)
-                && it.release_type <= release_type
+                && file.mod_loader.is_none_or(runs)
+                && file.release_type <= release_type
         });
         fitting.map(|it| it.file_id).max()
     }
@@ -239,12 +239,12 @@ impl Mod {
             (LinkKind::Source, self.links.source_url),
             (LinkKind::Wiki, self.links.wiki_url),
         ];
-        let pictures = self.screenshots.into_iter().filter_map(|it| {
-            let full_url = filled(it.url)?;
+        let pictures = self.screenshots.into_iter().filter_map(|screenshot| {
+            let full_url = filled(screenshot.url)?;
             Some(Picture {
-                url: filled(it.thumbnail_url).unwrap_or_else(|| full_url.clone()),
+                url: filled(screenshot.thumbnail_url).unwrap_or_else(|| full_url.clone()),
                 full_url,
-                title: filled(it.title),
+                title: filled(screenshot.title),
             })
         });
         ProjectPage {
@@ -321,9 +321,9 @@ impl File {
                 off: false,
             },
             needs: needs
-                .map(|it| Need {
+                .map(|dependency| Need {
                     platform: Platform::CurseForge,
-                    project: Some(it.mod_id.to_string()),
+                    project: Some(dependency.mod_id.to_string()),
                     version: None,
                 })
                 .collect(),

@@ -41,8 +41,8 @@ pub(super) fn card(
 ) -> AnyElement {
     let state = store.play_state(&instance.id);
     let frame = FrameLook::of(instance, state, cx);
-    let picture = store.window(&instance.id, Place::Card).map(|it| {
-        img(it)
+    let picture = store.window(&instance.id, Place::Card).map(|picture| {
+        img(picture)
             .absolute()
             .left(PICTURE.origin.x)
             .top(PICTURE.origin.y)

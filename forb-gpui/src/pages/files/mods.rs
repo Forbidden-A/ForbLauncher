@@ -285,7 +285,7 @@ impl FilesPage {
         let problems = problems.join("\n");
         let mut kinds = found.problems.iter();
         let is_missing = kinds.any(|it| matches!(it, ModProblem::Missing(_)));
-        let off = found.problems.iter().filter_map(|it| match it {
+        let off = found.problems.iter().filter_map(|problem| match problem {
             ModProblem::Off { path, .. } => Some(path.clone()),
             _ => None,
         });

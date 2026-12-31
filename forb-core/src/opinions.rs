@@ -200,8 +200,8 @@ impl KosmicKrisp {
             };
             (found.driver.is_file() && found.loader.is_file()).then_some(found)
         });
-        sdks.max_by_key(|it| {
-            let numbers = it.version.split('.').map(|it| it.parse().unwrap_or(0));
+        sdks.max_by_key(|sdk| {
+            let numbers = sdk.version.split('.').map(|it| it.parse().unwrap_or(0));
             numbers.collect::<Vec<u32>>()
         })
     }

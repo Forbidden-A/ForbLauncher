@@ -296,8 +296,8 @@ impl ServerPage {
             .worlds
             .iter()
             .find(|it| setup.world.as_ref() == Some(&it.folder));
-        let name = chosen.map_or(texts.server.new_world.into(), |it| {
-            SharedString::from(&it.name)
+        let name = chosen.map_or(texts.server.new_world.into(), |world| {
+            SharedString::from(&world.name)
         });
         let worlds: Vec<_> = [(None, texts.server.new_world.into())]
             .into_iter()
@@ -467,10 +467,17 @@ impl Render for ServerPage {
             widgets::quiet((texts.server.server_where)(&own, &address), cx)
         });
         let hint = (!is_running).then(|| widgets::quiet(texts.server.server_hint, cx));
-        let friends = self.address.as_ref().filter(|_| !is_running).map(|it| {
-            let port = self.typed_port(cx).unwrap_or(ServerStart::DEFAULT_PORT);
-            widgets::quiet((texts.server.server_friends)(&self.at(it, cx), port), cx)
-        });
+        let friends = self
+            .address
+            .as_ref()
+            .filter(|_| !is_running)
+            .map(|address| {
+                let port = self.typed_port(cx).unwrap_or(ServerStart::DEFAULT_PORT);
+                widgets::quiet(
+                    (texts.server.server_friends)(&self.at(address, cx), port),
+                    cx,
+                )
+            });
         let log = (!self.lines.is_empty()).then(|| self.log(cx));
         let command = has_started.then(|| {
             div()

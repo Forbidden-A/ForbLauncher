@@ -341,10 +341,10 @@ fn window_place(last: &LastWindow, cx: &App) -> (WindowBounds, Option<DisplayId>
         point(px(place.x), px(place.y)),
         size(px(place.width), px(place.height)).max(&LEAST_SIZE),
     );
-    let screen = cx.displays().into_iter().find(|it| {
-        let name = it.uuid().ok().map(|it| it.to_string());
+    let screen = cx.displays().into_iter().find(|screen| {
+        let name = screen.uuid().ok().map(|it| it.to_string());
         (place.screen.is_none() || name == place.screen)
-            && it.bounds().contains(&last_bounds.center())
+            && screen.bounds().contains(&last_bounds.center())
     });
     let (bounds, screen_id) = match screen {
         Some(screen) => (last_bounds, Some(screen.id())),

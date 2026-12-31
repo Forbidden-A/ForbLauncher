@@ -37,11 +37,12 @@ impl SettingsForm {
 
     /// Takes over where the game starts.
     pub(super) fn read_place(&mut self, cx: &App) {
-        self.settings.start_in = ui::typed(&self.place, cx).and_then(|it| match self.place_kind {
-            PlaceKind::Menu => None,
-            PlaceKind::World => Some(StartIn::World(it)),
-            PlaceKind::Server => Some(StartIn::Server(it)),
-        });
+        self.settings.start_in =
+            ui::typed(&self.place, cx).and_then(|place| match self.place_kind {
+                PlaceKind::Menu => None,
+                PlaceKind::World => Some(StartIn::World(place)),
+                PlaceKind::Server => Some(StartIn::Server(place)),
+            });
     }
 
     /// Takes over the typed variables, and notes one that's wrong.

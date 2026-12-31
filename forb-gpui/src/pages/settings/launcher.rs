@@ -241,11 +241,13 @@ fn while_playing(launcher: &LauncherSettings, cx: &App) -> Div {
     };
     let menu = widgets::dropdown("while-playing", name(chosen), px(190.), cx);
     let menu = menu.dropdown_menu(move |menu, _, _| {
-        WhilePlaying::ALL.into_iter().fold(menu, |menu, it| {
+        WhilePlaying::ALL.into_iter().fold(menu, |menu, choice| {
             let choose = move |_: &mut Window, cx: &mut App| {
-                change_settings(cx, |settings| settings.launcher.while_playing = Some(it));
+                change_settings(cx, |settings| {
+                    settings.launcher.while_playing = Some(choice)
+                });
             };
-            menu.item(ui::item(name(it), choose).checked(it == chosen))
+            menu.item(ui::item(name(choice), choose).checked(choice == chosen))
         })
     });
     widgets::setting(texts.settings.forbs_window, hint, menu, cx)

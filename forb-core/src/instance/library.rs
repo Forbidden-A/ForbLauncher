@@ -67,10 +67,10 @@ impl InstancesSnapshot {
     /// The ones that run come first, then the ones played last.
     pub fn recent(&self, games: &GamesSnapshot) -> Vec<&Instance> {
         let mut instances: Vec<_> = self.instances.iter().collect();
-        instances.sort_by_key(|it| {
+        instances.sort_by_key(|instance| {
             (
-                Reverse(games.get(&it.id).is_some()),
-                Reverse(it.last_played),
+                Reverse(games.get(&instance.id).is_some()),
+                Reverse(instance.last_played),
             )
         });
         instances

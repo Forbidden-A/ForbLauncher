@@ -24,11 +24,11 @@ pub(crate) fn all_updates(store: &Store, cx: &App) -> impl IntoElement {
         .iter()
         .filter(|it| it.loader.is_some())
         .collect();
-    let is_searching = modded.iter().any(|it| {
+    let is_searching = modded.iter().any(|instance| {
         store
             .installing
             .updates
-            .get(&it.id)
+            .get(&instance.id)
             .is_some_and(ModUpdates::searching)
     });
     let count = |it: &&&Instance| {
@@ -61,9 +61,9 @@ pub(crate) fn all_updates(store: &Store, cx: &App) -> impl IntoElement {
                 let instances = store.instances.instances.iter();
                 let found: Vec<_> = instances
                     .filter(|it| it.loader.is_some())
-                    .filter_map(|it| {
-                        let updates = store.found_updates(&it.id)?.updates.clone();
-                        (!updates.is_empty()).then(|| (it.id.clone(), updates))
+                    .filter_map(|instance| {
+                        let updates = store.found_updates(&instance.id)?.updates.clone();
+                        (!updates.is_empty()).then(|| (instance.id.clone(), updates))
                     })
                     .collect();
                 for (id, updates) in found {

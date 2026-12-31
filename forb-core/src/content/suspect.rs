@@ -92,9 +92,16 @@ impl Suspects {
         let mut calls = lines.filter_map(|it| it.strip_prefix("at "));
         calls.find_map(|call| {
             let class = class_file(call);
-            self.find(|it| {
-                let has_class = class.as_ref().is_some_and(|class| it.files.contains(class));
-                has_class || it.info.id.as_ref().is_some_and(|id| mentions(call, id))
+            self.find(|suspect| {
+                let has_class = class
+                    .as_ref()
+                    .is_some_and(|class| suspect.files.contains(class));
+                has_class
+                    || suspect
+                        .info
+                        .id
+                        .as_ref()
+                        .is_some_and(|id| mentions(call, id))
             })
         })
     }

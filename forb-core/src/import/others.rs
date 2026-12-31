@@ -178,8 +178,8 @@ struct CurseForgeLoader {
 /// Reads an instance of the CurseForge app, blocking.
 fn curseforge(path: &Path, folder: String) -> Option<Candidate> {
     let found: CurseForgeInstance = json(&path.join("minecraftinstance.json"))?;
-    let loader = found.base_mod_loader.and_then(|it| {
-        let (name, version) = it.name.split_once('-')?;
+    let loader = found.base_mod_loader.and_then(|found_loader| {
+        let (name, version) = found_loader.name.split_once('-')?;
         let version = version
             .strip_suffix(&format!("-{}", found.game_version))
             .unwrap_or(version);

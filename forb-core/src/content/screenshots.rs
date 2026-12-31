@@ -57,8 +57,8 @@ pub fn arrange_screenshots(
     match sort {
         ScreenshotSort::Newest => shown.sort_by_key(|it| Reverse(taken_at(it))),
         ScreenshotSort::Oldest => shown.sort_by_key(taken_at),
-        ScreenshotSort::Name => shown.sort_by_cached_key(|it| {
-            let name = all[*it].1.path.file_name().unwrap_or_default();
+        ScreenshotSort::Name => shown.sort_by_cached_key(|index| {
+            let name = all[*index].1.path.file_name().unwrap_or_default();
             name.to_string_lossy().to_lowercase()
         }),
     }

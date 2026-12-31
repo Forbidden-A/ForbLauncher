@@ -73,7 +73,7 @@ impl SettingsForm {
         let problems: Vec<_> = self
             .argument_problems
             .iter()
-            .map(|it| match it {
+            .map(|problem| match problem {
                 ArgumentProblem::NoDash(text) => (texts.settings.argument_no_dash)(text),
                 ArgumentProblem::TooMuchMemory {
                     wanted_mb,

@@ -158,11 +158,11 @@ fn show_folders_above(profile: &Profile, who: &str) -> io::Result<()> {
     let rules = profile.rules().iter();
     let mut folders: Vec<_> = rules
         .flat_map(|it| it.path.ancestors().skip(1))
-        .filter(|it| {
+        .filter(|folder| {
             !profile
                 .rules()
                 .iter()
-                .any(|rule| it.starts_with(&rule.path))
+                .any(|rule| folder.starts_with(&rule.path))
         })
         .collect();
     folders.sort();

@@ -26,8 +26,8 @@ pub(crate) fn show(found: &Mod, content: &InstanceContent, window: &mut Window, 
             })
         };
         let lonely = is_lonely.then(|| widgets::paragraph(texts.files.needed_by_none, cx));
-        let description = description.clone().map(|it| {
-            let short: String = it.chars().take(400).collect();
+        let description = description.clone().map(|text| {
+            let short: String = text.chars().take(400).collect();
             widgets::quiet(short, cx)
         });
         let origin = pack.iter().chain([&from]).cloned();

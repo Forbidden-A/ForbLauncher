@@ -259,7 +259,7 @@ impl Store {
             instance: id.to_string(),
             is_server,
         };
-        let tabs = self.navigation.tabs.iter().filter_map(|it| match it {
+        let tabs = self.navigation.tabs.iter().filter_map(|page| match page {
             Page::Instance(id) => Some(tab(id, false)),
             Page::Server(id) => Some(tab(id, true)),
             _ => None,

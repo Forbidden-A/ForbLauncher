@@ -161,8 +161,8 @@ impl Browser {
     fn version_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let any = texts(cx).browser.any_version;
         let versions = self.store.read(cx).making.versions.as_ref();
-        let ids = versions.map(|it| {
-            let releases = it.to_choose(IncludedVersions::default(), None);
+        let ids = versions.map(|versions| {
+            let releases = versions.to_choose(IncludedVersions::default(), None);
             releases.iter().map(|it| it.id.clone()).collect::<Vec<_>>()
         });
         let ids = ids.unwrap_or_default();

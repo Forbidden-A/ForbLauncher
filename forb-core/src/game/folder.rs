@@ -31,8 +31,8 @@ pub(crate) fn is_launchers(name: &str) -> bool {
 
 /// Whether a file is the instance's own picture, e.g., "icon.png".
 fn is_icon(path: &Path) -> bool {
-    let is_named_so = path.file_stem().is_some_and(|it| {
-        let name = it.to_string_lossy();
+    let is_named_so = path.file_stem().is_some_and(|stem| {
+        let name = stem.to_string_lossy();
         name == "icon" || name.starts_with("icon-")
     });
     let kind = path.extension().map(|it| it.to_string_lossy());
@@ -444,8 +444,8 @@ impl GameFolder {
             }
         }
         let files = fs::read_dir(self.minecraft()).if_there()?;
-        let launchers = files.into_iter().flatten().flatten().filter(|it| {
-            let name = it.file_name();
+        let launchers = files.into_iter().flatten().flatten().filter(|entry| {
+            let name = entry.file_name();
             is_launchers(&name.to_string_lossy())
         });
         left_out.extend(launchers.map(|it| it.path()));

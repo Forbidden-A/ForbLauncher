@@ -94,8 +94,8 @@ pub(super) fn starts_in_worlds(dir: &Dir, version_id: &str) -> bool {
         return version.contains(STARTS_IN_WORLD);
     }
     // Nobody played it yet, but its name says enough.
-    let old = version_id.strip_prefix("1.").and_then(|it| {
-        let minor = it.split(|it: char| !it.is_ascii_digit()).next()?;
+    let old = version_id.strip_prefix("1.").and_then(|rest| {
+        let minor = rest.split(|it: char| !it.is_ascii_digit()).next()?;
         Some(minor.parse::<u32>().ok()? < 20)
     });
     !old.unwrap_or(false)
@@ -112,13 +112,13 @@ impl Forb {
                 let minecraft = instance.minecraft_folder();
                 if starts_in_worlds(&dir, &instance.version_id) {
                     let worlds = worlds::list(&minecraft)?.into_iter().take(count);
-                    places.extend(worlds.map(|it| LastPlace {
+                    places.extend(worlds.map(|world| LastPlace {
                         instance: instance.id.clone(),
-                        name: it.name,
-                        place: StartIn::World(it.folder),
-                        picture: it.icon,
+                        name: world.name,
+                        place: StartIn::World(world.folder),
+                        picture: world.icon,
                         icon: None,
-                        played_at: it.last_played,
+                        played_at: world.last_played,
                     }));
                 }
                 let visited = visited_servers(&minecraft)?;

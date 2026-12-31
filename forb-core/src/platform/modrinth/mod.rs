@@ -115,12 +115,12 @@ impl Forb {
         let tags = tags
             .into_iter()
             .filter(|it| it.project_type == wanted)
-            .map(|it| {
-                let mut name = it.name.replace('-', " ");
+            .map(|tag| {
+                let mut name = tag.name.replace('-', " ");
                 if let Some(first) = name.get_mut(..1) {
                     first.make_ascii_uppercase();
                 }
-                Category { id: it.name, name }
+                Category { id: tag.name, name }
             });
         Ok(tags.collect())
     }
@@ -153,10 +153,17 @@ impl Forb {
         loader: LoaderKind,
     ) -> ForbResult<Vec<Project>> {
         let loaders = names_of(loader);
-        let fitting = self.full_projects(ids).await?.into_iter().filter(|it| {
-            it.game_versions.iter().any(|it| it == version_id)
-                && it.loaders.iter().any(|it| loaders.contains(&it.as_str()))
-        });
+        let fitting = self
+            .full_projects(ids)
+            .await?
+            .into_iter()
+            .filter(|project| {
+                project.game_versions.iter().any(|it| it == version_id)
+                    && project
+                        .loaders
+                        .iter()
+                        .any(|it| loaders.contains(&it.as_str()))
+            });
         Ok(fitting.map(FullProject::into_project).collect())
     }
 

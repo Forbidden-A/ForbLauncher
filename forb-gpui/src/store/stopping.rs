@@ -37,14 +37,14 @@ impl Store {
                 let instances = self.instances.instances.iter();
                 let mut fitting =
                     instances.filter(|it| it.version_id == *version_id && it.loader == *loader);
-                fitting.find_map(|it| {
-                    if is_preparing(self.play_state(&it.id)) {
-                        return Some(Stopper::Play(it.id.clone()));
+                fitting.find_map(|instance| {
+                    if is_preparing(self.play_state(&instance.id)) {
+                        return Some(Stopper::Play(instance.id.clone()));
                     }
-                    let beside = self.playing_beside(&it.id).into_iter();
-                    let mut beside =
-                        beside.filter(|account| is_preparing(self.state_beside(&it.id, account)));
-                    Some(Stopper::PlayBeside(it.id.clone(), beside.next()?))
+                    let beside = self.playing_beside(&instance.id).into_iter();
+                    let mut beside = beside
+                        .filter(|account| is_preparing(self.state_beside(&instance.id, account)));
+                    Some(Stopper::PlayBeside(instance.id.clone(), beside.next()?))
                 })
             }
             TaskKind::InstallProject { name } => {

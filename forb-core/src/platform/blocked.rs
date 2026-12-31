@@ -141,9 +141,9 @@ impl Forb {
                 break;
             }
             if !arrived.is_empty() {
-                self.change_waiting(|it| {
-                    let own = it.iter_mut().filter(|(owner, _)| *owner == number);
-                    for (_, shown) in own.filter(|(_, it)| arrived.contains(&it.name)) {
+                self.change_waiting(|waiting| {
+                    let own = waiting.iter_mut().filter(|(owner, _)| *owner == number);
+                    for (_, shown) in own.filter(|(_, waiting)| arrived.contains(&waiting.name)) {
                         shown.done = true;
                     }
                 });

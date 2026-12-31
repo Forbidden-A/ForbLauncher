@@ -366,8 +366,8 @@ fn with_text(
                 .font_family(cx.theme().mono_font_family.clone())
                 .child(Textarea::new(state).h(px(92.))),
         )
-        .children(problem.map(|it| {
-            let lines: Vec<_> = it
+        .children(problem.map(|problem| {
+            let lines: Vec<_> = problem
                 .lines()
                 .map(|it| widgets::paragraph(it.to_owned(), cx))
                 .collect();

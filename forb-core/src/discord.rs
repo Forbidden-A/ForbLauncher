@@ -159,8 +159,8 @@ impl<P: Read + Write> Connection<P> {
         loop {
             let mut head = [0; 8];
             self.0.read_exact(&mut head)?;
-            let [kind, length] = [&head[..4], &head[4..]].map(|it| {
-                let bytes = it.try_into().unwrap_or_default();
+            let [kind, length] = [&head[..4], &head[4..]].map(|part| {
+                let bytes = part.try_into().unwrap_or_default();
                 u32::from_le_bytes(bytes)
             });
             if length > LONGEST_ANSWER {

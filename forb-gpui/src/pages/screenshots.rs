@@ -127,8 +127,8 @@ impl ScreenshotsPage {
                 if let SliderEvent::Change(value) = event {
                     let size = value.end() as u32;
                     this.store.update(cx, |store, cx| {
-                        store.change_settings(cx, |it| {
-                            it.appearance.screenshot_size = Some(size);
+                        store.change_settings(cx, |settings| {
+                            settings.appearance.screenshot_size = Some(size);
                         });
                     });
                 }
@@ -272,7 +272,7 @@ impl ScreenshotsPage {
             lines.extend(rows.map(|it| Line::Pictures(it.to_vec())));
         }
         self.lines = lines;
-        let heights = self.lines.iter().map(|it| match it {
+        let heights = self.lines.iter().map(|line| match line {
             Line::Title(..) => at_least(TITLE),
             Line::Pictures(_) => row,
         });
@@ -283,7 +283,7 @@ impl ScreenshotsPage {
     fn pictures_in(&self, lines: Range<usize>) -> Vec<PathBuf> {
         let all = self.all.as_deref().unwrap_or_default();
         let lines = self.lines.get(lines).unwrap_or_default().iter();
-        let pictures = lines.flat_map(|it| match it {
+        let pictures = lines.flat_map(|line| match line {
             Line::Title(..) => &[][..],
             Line::Pictures(pictures) => pictures,
         });
@@ -357,7 +357,7 @@ impl ScreenshotsPage {
         }
         let lines = self.lines.get(range).unwrap_or_default().iter();
         lines
-            .map(|it| match it {
+            .map(|line| match line {
                 Line::Title(id, count) => self.group_title(id, *count, cx),
                 Line::Pictures(pictures) => self.row(pictures, cx),
             })
@@ -511,8 +511,8 @@ impl ScreenshotsPage {
                 }
             })
             .children(broken)
-            .children(picture.map(|it| {
-                img(it)
+            .children(picture.map(|picture| {
+                img(picture)
                     .size_full()
                     .rounded(RADIUS)
                     .object_fit(ObjectFit::Cover)
@@ -554,8 +554,8 @@ impl ScreenshotsPage {
             .dropdown_menu(move |menu, _, _| {
                 let menu = ScreenshotSort::ALL.into_iter().fold(menu, |menu, choice| {
                     let item = ui::store_item(texts.screenshot_sort(choice), move |store, cx| {
-                        store.change_settings(cx, |it| {
-                            it.appearance.screenshot_sort = Some(choice);
+                        store.change_settings(cx, |settings| {
+                            settings.appearance.screenshot_sort = Some(choice);
                         });
                     });
                     menu.item(item.checked(choice == sort))
@@ -565,8 +565,8 @@ impl ScreenshotsPage {
                 }
                 let group =
                     ui::store_item(texts.screenshots.group_by_instance, move |store, cx| {
-                        store.change_settings(cx, |it| {
-                            it.appearance.screenshot_groups = Some(!is_grouped);
+                        store.change_settings(cx, |settings| {
+                            settings.appearance.screenshot_groups = Some(!is_grouped);
                         });
                     });
                 menu.separator().item(group.checked(is_grouped))
