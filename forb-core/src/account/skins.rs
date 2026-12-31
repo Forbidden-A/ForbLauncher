@@ -231,9 +231,9 @@ impl Forb {
     /// Gives an account a skin that everyone sees.
     pub async fn wear_skin(&self, account: &AccountId, skin: &Skin) -> ForbResult<()> {
         let variant = if skin.slim { "slim" } else { "classic" };
-        let body = ApiBody::Files {
+        let body = ApiBody::FormWithPng {
             fields: vec![("variant", variant.into())],
-            file: ("file", "skin.png".into(), skin.png.clone()),
+            png: ("file", "skin.png".into(), skin.png.clone()),
         };
         self.call_minecraft(account, "/skins", body).await?;
         self.keep_skin(account, &skin.png).await;

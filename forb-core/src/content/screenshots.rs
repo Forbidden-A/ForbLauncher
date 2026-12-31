@@ -161,9 +161,9 @@ impl Forb {
     pub async fn upload_screenshot(&self, path: &Path) -> ForbResult<String> {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         let picture = async_fs::read(path).await?;
-        let body = ApiBody::Files {
+        let body = ApiBody::FormWithPng {
             fields: vec![("reqtype", "fileupload".into())],
-            file: ("fileToUpload", name.into_owned(), picture),
+            png: ("fileToUpload", name.into_owned(), picture),
         };
         let answer = self.inner.network.ask(UPLOAD, body).await?;
         let address = answer.trim();
