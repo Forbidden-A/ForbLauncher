@@ -263,7 +263,7 @@ impl Forb {
         Ok(files)
     }
 
-    /// Newest first, without files that have no hash.
+    /// The releases of a project, newest first, without files that have no hash.
     pub(super) async fn curseforge_releases(
         &self,
         project: &str,

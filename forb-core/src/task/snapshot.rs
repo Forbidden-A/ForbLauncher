@@ -78,7 +78,7 @@ impl TaskPart {
         }
     }
 
-    /// From 0 to 1.
+    /// How much of the part is done, from 0 to 1.
     pub fn fraction(&self) -> f64 {
         fraction([self])
     }

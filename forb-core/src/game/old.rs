@@ -24,7 +24,7 @@ pub(crate) struct NamedAssets {
 }
 
 impl NamedAssets {
-    /// `None` for versions that find their assets with the index.
+    /// The assets that need their names, or `None` for versions that use the index.
     pub(crate) fn new(assets: &AssetObjects, dir: &Dir) -> Option<Self> {
         if !assets.by_name && !assets.map_to_resources {
             return None;

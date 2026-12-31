@@ -88,7 +88,8 @@ fn is_on(config: &Config, name: &str) -> bool {
 }
 
 impl Prism {
-    /// `None` if it isn't installed, blocking.
+    /// Looks for Prism Launcher or MultiMC in the usual places, returning `None` if it isn't
+    /// installed, blocking.
     pub(super) fn find(launcher: OtherLauncher) -> Option<Self> {
         let dirs = BaseDirs::new()?;
         let (home, data) = (dirs.home_dir(), dirs.data_dir());
@@ -109,7 +110,7 @@ impl Prism {
         Some(Self::at(root, config))
     }
 
-    /// Blocks.
+    /// The launcher whose files are in `root`, blocking.
     pub(super) fn at(root: PathBuf, config: &str) -> Self {
         let config = fs::read_to_string(root.join(config)).unwrap_or_default();
         let config = ini::parse(&config);
@@ -259,7 +260,7 @@ pub(super) fn exported_icon(folder: &Path) -> Option<PathBuf> {
     names.into_iter().find(|it| it.is_file())
 }
 
-/// Blocks.
+/// Reads an instance's name, versions and problems, blocking.
 fn read(path: &Path, folder: &str, config: &Config, launcher: OtherLauncher) -> ImportableInstance {
     let mut instance = ImportableInstance {
         launcher,

@@ -783,7 +783,7 @@ impl NewInstancePage {
         self.drawing = Some((key, task));
     }
 
-    /// Shown instead of the form until the instance is ready.
+    /// What replaces the form until the instance is ready.
     fn creating(&self, creating: &Creating, cx: &App) -> Div {
         let texts = texts(cx);
         let store = self.store.read(cx);

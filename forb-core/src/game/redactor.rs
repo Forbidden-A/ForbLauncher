@@ -86,7 +86,7 @@ impl Redactor {
         }
     }
 
-    /// For logs of games that ended.
+    /// Hides every known account, for logs of games that ended.
     pub(crate) fn for_accounts_of(forb: &Forb) -> Self {
         let accounts: Vec<_> = forb
             .accounts()

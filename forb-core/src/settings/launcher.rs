@@ -93,7 +93,7 @@ impl LauncherSettings {
         choice.unwrap_or(switch.is_on_by_default())
     }
 
-    /// Only a choice that changes something is kept.
+    /// Switches something on or off, keeping only a choice that differs from the default.
     pub fn switch(&mut self, switch: LauncherSwitch, on: bool) {
         let choice = match switch {
             LauncherSwitch::MenuBar => &mut self.menu_bar,
@@ -161,7 +161,7 @@ impl LauncherSettings {
 pub struct ApiKey(String);
 
 impl ApiKey {
-    /// `None` if `text` can't be a key.
+    /// The key in `text`, or `None` if it can't be one.
     pub fn new(text: &str) -> Option<Self> {
         let text = text.trim();
         let is_key = !text.is_empty() && text.bytes().all(|it| it.is_ascii_graphic());

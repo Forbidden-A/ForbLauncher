@@ -20,7 +20,7 @@ fn broken(error: fastnbt::error::Error) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, error.to_string())
 }
 
-/// Blocks.
+/// Reads a file that can be compressed, blocking.
 pub(super) fn read(path: &Path) -> io::Result<Value> {
     let mut bytes = Vec::new();
     File::open(path)?.take(MAX_BYTES).read_to_end(&mut bytes)?;

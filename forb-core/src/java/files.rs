@@ -159,7 +159,7 @@ fn ensure_link_stays_inside(link: &str, target: &str) -> ForbResult<()> {
     Ok(())
 }
 
-/// Returns whether or not the file had to be changed.
+/// Lets programs run, returning whether the file had to be changed.
 #[cfg(unix)]
 fn make_executable(path: &Path) -> ForbResult<bool> {
     use std::os::unix::fs::PermissionsExt;

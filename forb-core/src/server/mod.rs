@@ -143,7 +143,7 @@ impl ServerHandle {
         Ok(is_over)
     }
 
-    /// Returns `None` once the player wants to end it.
+    /// Passes commands on until the server ends, returning `None` once the player wants to end it.
     async fn watch_process(
         &self,
         child: &mut Child,

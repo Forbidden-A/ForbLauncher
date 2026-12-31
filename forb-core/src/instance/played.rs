@@ -92,7 +92,7 @@ struct PlayedFile {
 }
 
 impl Played {
-    /// Missing or broken means never, blocking.
+    /// Reads `played.json`, where a missing or broken one means never, blocking.
     pub(crate) fn load(path: &Path) -> Self {
         let Some(read) = fs::read(path).if_there().transpose() else {
             return Self::default();

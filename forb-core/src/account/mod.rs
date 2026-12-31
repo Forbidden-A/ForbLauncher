@@ -392,7 +392,7 @@ impl Forb {
         Ok(account)
     }
 
-    /// macOS can ask the player each time that the keychain is read.
+    /// Reads the tokens from the keychain once, as macOS can ask the player each time.
     async fn read_tokens<'a>(
         &self,
         lock: &'a mut Option<TokensById>,

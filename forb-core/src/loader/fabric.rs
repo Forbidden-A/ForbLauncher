@@ -160,7 +160,7 @@ fn is_missing(error: &ForbError) -> bool {
 }
 
 impl Forb {
-    /// Only the `versions` that can be installed, unlike some that Quilt lists.
+    /// Leaves out `versions` that can't be installed, which Quilt lists too.
     pub(super) async fn with_profile(
         &self,
         versions: Vec<LoaderVersion>,

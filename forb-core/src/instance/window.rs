@@ -276,7 +276,7 @@ pub enum Scenery {
 }
 
 impl Scenery {
-    /// Only takes a plain name, never a path.
+    /// A screenshot by its plain name, or `None` for a path.
     pub(super) fn from_name(name: String) -> Option<Self> {
         let is_plain = Path::new(&name).file_name() == Some(OsStr::new(&name));
         is_plain.then_some(Self::Screenshot(name))

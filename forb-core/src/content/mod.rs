@@ -235,7 +235,7 @@ fn read_mods(
     read.collect()
 }
 
-/// Blocks.
+/// Every mod with its problems, links and groups, blocking.
 fn mods(
     folder: &Path,
     cache: &ModCache,

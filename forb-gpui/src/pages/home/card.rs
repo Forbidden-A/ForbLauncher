@@ -144,7 +144,7 @@ pub(super) fn card(
         .into_any_element()
 }
 
-/// The same as `card` in a list.
+/// An instance in the list, which can replace the cards.
 pub(super) fn row(
     index: usize,
     instance: &Instance,

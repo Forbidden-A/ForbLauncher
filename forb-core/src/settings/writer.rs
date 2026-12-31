@@ -120,7 +120,7 @@ impl<'a> Section<'a> {
         self.text(name, value.map(|it| it.to_string_lossy()).as_deref());
     }
 
-    /// Without paths, the setting goes away.
+    /// Sets a list of paths, or removes an empty one.
     pub(crate) fn paths(&mut self, name: &str, paths: &[PathBuf]) {
         let texts = paths.iter().map(|it| quoted(&it.to_string_lossy()));
         self.set(name, (!paths.is_empty()).then(|| texts.collect()));

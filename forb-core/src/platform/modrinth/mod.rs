@@ -135,7 +135,7 @@ impl Forb {
         Ok(PageText::Markdown(version.changelog.unwrap_or_default()))
     }
 
-    /// By their IDs, or the names in their addresses.
+    /// Projects by their IDs, or by the names in their addresses.
     pub(super) async fn modrinth_projects(&self, ids: &[String]) -> ForbResult<Vec<Project>> {
         let projects = self.full_projects(ids).await?.into_iter();
         Ok(projects.map(FullProject::into_project).collect())
@@ -176,7 +176,7 @@ impl Forb {
         self.modrinth_all("projects", ids).await
     }
 
-    /// `None` if there's no such collection, or not everyone can see it.
+    /// A collection, or `None` if it's missing or private.
     pub(super) async fn modrinth_collection(&self, id: &str) -> ForbResult<Option<FullCollection>> {
         // Only the newer API has them.
         let api = self.inner.platforms.api.0.trim_end_matches("/v2");
@@ -187,7 +187,7 @@ impl Forb {
         }
     }
 
-    /// Newest first, like Modrinth lists them.
+    /// The releases of a project, newest first.
     pub(super) async fn modrinth_releases(
         &self,
         project: &str,

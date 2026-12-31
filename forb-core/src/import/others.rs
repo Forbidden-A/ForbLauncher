@@ -71,7 +71,7 @@ pub(super) fn candidates(launcher: OtherLauncher) -> ForbResult<Vec<Candidate>> 
     }
 }
 
-/// Blocks.
+/// The instances of a launcher whose files are in `root`, blocking.
 pub(super) fn candidates_in(launcher: OtherLauncher, root: &Path) -> ForbResult<Vec<Candidate>> {
     match launcher {
         OtherLauncher::Prism | OtherLauncher::MultiMc => Ok(Vec::new()),

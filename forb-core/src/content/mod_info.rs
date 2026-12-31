@@ -62,7 +62,7 @@ pub(super) enum Range {
 }
 
 impl Range {
-    /// `None` if Forb can't tell.
+    /// Whether the range has `version`, or `None` if Forb can't tell.
     fn has(&self, version_id: &str) -> Option<bool> {
         match self {
             Self::Fabric(range) => in_fabric_range(version_id, range),

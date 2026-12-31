@@ -38,7 +38,7 @@ pub struct ComputerLoad {
 pub(crate) struct ComputerMeter(Mutex<Option<System>>);
 
 impl ComputerMeter {
-    /// `None` if the OS doesn't say, blocking.
+    /// How busy the computer was since the last look, or `None` if the OS doesn't say, blocking.
     pub(crate) fn measure(&self) -> Option<ComputerLoad> {
         let mut system = lock(&self.0);
         if system.is_none() {

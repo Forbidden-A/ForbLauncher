@@ -46,7 +46,7 @@ pub(crate) fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
-/// Without this, a crash can undo a rename inside `folder`, blocking.
+/// Makes the disk keep a rename inside `folder`, which a crash could undo otherwise, blocking.
 #[cfg_attr(not(unix), expect(unused_variables))]
 pub(crate) fn sync_folder(folder: &Path) -> io::Result<()> {
     #[cfg(unix)]

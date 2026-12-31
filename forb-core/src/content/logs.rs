@@ -45,7 +45,7 @@ struct Uploaded {
     error: Option<String>,
 }
 
-/// Newest first, blocking.
+/// The game's logs and crash reports, newest first, blocking.
 fn list(minecraft: &Path) -> ForbResult<Vec<LogFile>> {
     let mut logs = Vec::new();
     let folders = [

@@ -163,7 +163,7 @@ fn forget_unknown(record: &mut Value) {
 }
 
 impl ContentRecord {
-    /// Missing or broken means that nothing is known, blocking.
+    /// Reads `content.json`, where a missing or broken one means that nothing is known, blocking.
     pub(super) fn load(path: &Path) -> Self {
         let Some(read) = fs::read(path).if_there().transpose() else {
             return Self::default();

@@ -78,7 +78,7 @@ type Pipe = std::os::unix::net::UnixStream;
 #[cfg(windows)]
 type Pipe = std::fs::File;
 
-/// Blocks shortly.
+/// Connects to Discord, waiting for it only as long as `PATIENCE`.
 #[cfg(unix)]
 fn connect(path: &Path) -> io::Result<Pipe> {
     let pipe = Pipe::connect(path)?;
@@ -87,7 +87,7 @@ fn connect(path: &Path) -> io::Result<Pipe> {
     Ok(pipe)
 }
 
-/// Blocks shortly.
+/// Connects to Discord, blocking shortly.
 #[cfg(windows)]
 fn connect(path: &Path) -> io::Result<Pipe> {
     std::fs::File::options().read(true).write(true).open(path)

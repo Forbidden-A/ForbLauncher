@@ -4,7 +4,7 @@ use std::io;
 
 /// For files and folders that may be missing.
 pub(crate) trait IfThere<T> {
-    /// `None` if it isn't there.
+    /// The value, or `None` if the file isn't there.
     fn if_there(self) -> io::Result<Option<T>>;
 }
 

@@ -223,7 +223,7 @@ impl Version {
         &VERSION_TYPES[..=index.unwrap_or(VERSION_TYPES.len() - 1)]
     }
 
-    /// `None` if it has no file.
+    /// The version as a release, or `None` if it has no file.
     pub(super) fn into_release(self, kind: ProjectKind) -> Option<Release> {
         let index = self.files.iter().position(|it| it.primary).unwrap_or(0);
         let file = self.files.into_iter().nth(index)?;

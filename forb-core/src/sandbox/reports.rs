@@ -60,7 +60,7 @@ pub(crate) struct Reports {
 }
 
 impl Reports {
-    /// `None` if the log can't be read.
+    /// Starts listening to the system's log, or returns `None` if that can't be read.
     pub(super) fn listen(tag: &str) -> Option<Self> {
         let mut command = Command::new("/bin/sh");
         command.args(["-c", LOG_PROGRAM, "log"]);

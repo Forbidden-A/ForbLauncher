@@ -373,7 +373,7 @@ fn updatable(content: &InstanceContent, updates: &HashMap<String, Update>) -> Ve
         .collect()
 }
 
-/// Only the number in `name`, for a panel without space.
+/// Only the number in `name`, for a panel without space for the words.
 fn updates_label(name: &str) -> String {
     name.chars().filter(char::is_ascii_digit).collect()
 }

@@ -75,7 +75,7 @@ pub fn arrange_screenshots(
     groups
 }
 
-/// Newest first, blocking.
+/// The screenshots in a `minecraft` folder, newest first, blocking.
 pub(crate) fn list(minecraft: &Path) -> ForbResult<Vec<Screenshot>> {
     let mut screenshots = Vec::new();
     for (path, name) in entries(&minecraft.join("screenshots"))? {

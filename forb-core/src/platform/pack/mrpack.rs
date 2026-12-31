@@ -88,7 +88,7 @@ pub(super) fn read(text: &str) -> ForbResult<PackContents> {
 }
 
 impl File {
-    /// `None` if only servers need it.
+    /// The file for an instance, or `None` if only servers need it.
     fn into_content(self) -> Option<ForbResult<ContentFile>> {
         let side = self.env.map(|it| it.client);
         if side == Some(Side::Unsupported) {

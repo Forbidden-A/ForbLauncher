@@ -264,7 +264,7 @@ impl Forb {
         .await
     }
 
-    /// Like `switch_file`, for several ones.
+    /// Switches several files on or off, one after the other.
     pub async fn switch_files(
         &self,
         id: &InstanceId,
@@ -277,7 +277,7 @@ impl Forb {
         Ok(())
     }
 
-    /// Like `remove_file`, for several ones.
+    /// Moves several files to the Trash, one after the other.
     pub async fn remove_files(&self, id: &InstanceId, paths: &[String]) -> ForbResult<()> {
         for path in paths {
             self.remove_file(id, path).await?;

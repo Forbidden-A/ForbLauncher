@@ -30,12 +30,12 @@ pub(super) struct Rule {
 }
 
 impl Profile {
-    /// Leaves out what isn't there, blocking.
+    /// Lets the game read these paths, leaving out what isn't there, blocking.
     pub(super) fn read(&mut self, path: &Path) {
         self.add(path, false);
     }
 
-    /// Like `read`, but the game can also change it, blocking.
+    /// Lets the game read and change these paths, leaving out what isn't there, blocking.
     pub(super) fn write(&mut self, path: &Path) {
         self.add(path, true);
     }

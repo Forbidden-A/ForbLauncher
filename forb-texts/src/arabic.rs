@@ -1115,7 +1115,7 @@ fn older_marks(text: &str) -> String {
     older.collect()
 }
 
-/// For a text that can start with a number, which only macOS shows in the right order.
+/// Fixes the order of a text that can start with a number, which only macOS shows right by itself.
 fn at_start(text: String) -> String {
     if cfg!(windows) {
         from_right(text)

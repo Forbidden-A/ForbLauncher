@@ -74,7 +74,7 @@ impl GameSettings {
         choice.or(inherited).unwrap_or(switch.is_on_by_default())
     }
 
-    /// Only a choice that changes something is kept.
+    /// Switches something on or off, keeping only a choice that differs from the default.
     pub fn switch(&mut self, switch: GameSwitch, on: bool, global: Option<&Self>) {
         let is_on_without_choice = Self::default().is_on(switch, global);
         let choice = match switch {

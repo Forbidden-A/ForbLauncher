@@ -255,7 +255,7 @@ impl OwnLibraries {
         }
     }
 
-    /// By the names that LWJGL has for them.
+    /// The libraries, by the names that LWJGL has for them.
     pub(crate) fn all(&self) -> [(&'static str, Option<&PathBuf>); 3] {
         [
             ("glfw", self.glfw.as_ref()),

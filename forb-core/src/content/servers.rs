@@ -117,7 +117,7 @@ fn save(path: &Path, servers: Vec<Value>) -> ForbResult<()> {
 }
 
 impl Server {
-    /// `None` for the game's own entries, which it hides from its list too.
+    /// Reads an entry of the list, or returns `None` for one that the game hides too.
     fn read(value: &Value) -> Option<Self> {
         if get(value, "hidden").and_then(number) == Some(1) {
             return None;

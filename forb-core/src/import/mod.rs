@@ -133,7 +133,7 @@ struct Candidate {
     details: Details,
 }
 
-/// Blocks.
+/// The instances of a launcher, sorted by name, blocking.
 fn candidates(launcher: OtherLauncher) -> ForbResult<Vec<Candidate>> {
     let mut found = match launcher {
         OtherLauncher::Prism | OtherLauncher::MultiMc => match Prism::find(launcher) {

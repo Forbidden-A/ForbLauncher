@@ -114,7 +114,7 @@ fn grow(
     }
 }
 
-/// Only one flower, in a square whose sides are six `part`s long.
+/// A flower alone, in a square whose sides are six `part`s long.
 pub fn one_flower(flower: Flower, part: f32, colors: &BoxColors) -> Vec<Block> {
     let mut blocks = Vec::new();
     let at = (part * 2., part * 2.);

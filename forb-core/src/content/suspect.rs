@@ -24,7 +24,7 @@ pub struct NamedMod {
 }
 
 impl NamedMod {
-    /// Like `Mod::path`.
+    /// The mod's path in the `minecraft` folder while it's switched on.
     pub fn path(&self) -> String {
         format!("mods/{}", self.file)
     }

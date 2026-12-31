@@ -175,7 +175,7 @@ impl ScreenshotsPage {
         page
     }
 
-    /// For a dialog where the player picks the one for the instance's window.
+    /// The page in a dialog where the player picks the picture for the instance's window.
     pub(crate) fn to_choose(
         store: &Entity<Store>,
         id: InstanceId,
