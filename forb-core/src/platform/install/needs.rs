@@ -33,7 +33,8 @@ impl<'a> Needed<'a> {
         }
     }
 
-    /// Whether nothing is left to do for something that's needed.
+    /// Whether nothing is left to do for a project that's needed, noting it as used if the instance
+    /// has it.
     fn has(&mut self, project: &ProjectKey) -> bool {
         if self.seen.contains(project) {
             return true;

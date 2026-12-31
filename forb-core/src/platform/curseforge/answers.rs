@@ -18,6 +18,7 @@ pub(super) const ALPHA: u32 = 3;
 pub(super) const OPTIONAL: u32 = 2;
 const REQUIRED: u32 = 3;
 
+/// CurseForge's number for hashes with SHA-1.
 const SHA1: u32 = 1;
 
 /// What almost every answer is wrapped in.

@@ -209,10 +209,10 @@ impl Forb {
         } = needed;
         self.download(task, needed.iter().chain(&files)).await?;
 
-        let place = |forb: &Self, folder: &GameFolder, record: &mut ContentRecord| {
+        let put_in = |forb: &Self, folder: &GameFolder, record: &mut ContentRecord| {
             place(forb, folder, record, files, needed, used)
         };
-        self.change_record(folder, place).await
+        self.change_record(folder, put_in).await
     }
 
     /// The releases of a project that work in `instance`, newest first.

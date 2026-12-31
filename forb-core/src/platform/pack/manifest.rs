@@ -5,6 +5,7 @@ use serde::Deserialize;
 use super::{ListedFile, PackContents, broken};
 use crate::{ForbError, ForbResult, Loader, LoaderKind};
 
+/// `manifest.json`.
 #[derive(Debug, Deserialize)]
 struct Manifest {
     name: Option<String>,

@@ -12,6 +12,7 @@ use crate::{
     platform::{ContentFile, InstalledProject, Platform, modrinth::Hashes},
 };
 
+/// The version of the format that Forb knows.
 const FORMAT: u32 = 1;
 /// The only places that packs on Modrinth can download from.
 const HOSTS: [&str; 4] = [
@@ -21,6 +22,7 @@ const HOSTS: [&str; 4] = [
     "gitlab.com",
 ];
 
+/// `modrinth.index.json`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Index {
@@ -115,7 +117,7 @@ impl File {
     }
 }
 
-/// Modrinth's addresses say whose file it is.
+/// The version of a project that a file from Modrinth belongs to, which its address says.
 fn origin(url: &str) -> Option<InstalledProject> {
     let path = url.strip_prefix("https://cdn.modrinth.com/data/")?;
     let mut parts = path.split('/');

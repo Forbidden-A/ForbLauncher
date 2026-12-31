@@ -25,7 +25,7 @@ struct UnknownMod {
 }
 
 /// A file that Forb only knows from one platform.
-struct Single {
+struct OnOnePlatform {
     origin: InstalledProject,
     file: PathBuf,
     sha1: String,
@@ -61,9 +61,9 @@ impl Forb {
             }
         };
 
-        let others = unknown.iter().filter(|it| !origins.contains_key(&it.sha1));
-        let others = others.map(|it| it.file.clone()).collect();
-        let curseforge = self.curseforge_origins(others).await;
+        let unfound = unknown.iter().filter(|it| !origins.contains_key(&it.sha1));
+        let unfound = unfound.map(|it| it.file.clone()).collect();
+        let curseforge = self.curseforge_origins(unfound).await;
         let asked_both = curseforge.is_ok();
         match curseforge {
             Ok(found) => origins.extend(found),
@@ -75,8 +75,8 @@ impl Forb {
                 if let Some(origin) = origins.get(&jar.sha1) {
                     record.files.insert(jar.path, origin.clone());
                 } else if asked_both {
-                    let nobodys = &forb.inner.platforms.unknown_mods;
-                    lock(nobodys).insert(jar.file, jar.changed_at);
+                    let unknown_mods = &forb.inner.platforms.unknown_mods;
+                    lock(unknown_mods).insert(jar.file, jar.changed_at);
                 }
             }
             Ok(record.clone())
@@ -116,7 +116,7 @@ impl Forb {
                     continue;
                 }
             };
-            for Single { origin, sha1, .. } in files {
+            for OnOnePlatform { origin, sha1, .. } in files {
                 if let Some(other) = found.get(&sha1).cloned() {
                     twins.push(Twin { origin, other });
                 } else {
@@ -136,7 +136,11 @@ impl Forb {
     }
 
     /// Files that could be on another platform too, without the ones that aren't, blocking.
-    fn without_twin(&self, folder: &GameFolder, record: &ContentRecord) -> ForbResult<Vec<Single>> {
+    fn without_twin(
+        &self,
+        folder: &GameFolder,
+        record: &ContentRecord,
+    ) -> ForbResult<Vec<OnOnePlatform>> {
         let has_key = self.has_curseforge_key();
         let mut found = Vec::new();
         for jar in placed_files(&folder.minecraft())? {
@@ -147,7 +151,7 @@ impl Forb {
             let is_done = record.twin_of(origin).is_some()
                 || lock(&self.inner.platforms.without_twin).contains(origin);
             if can_ask && !is_done {
-                found.push(Single {
+                found.push(OnOnePlatform {
                     origin: origin.clone(),
                     sha1: sha1_of(&jar.path)?,
                     file: jar.path,
@@ -167,9 +171,9 @@ impl Forb {
         for jar in placed_files(&folder.minecraft())? {
             let path = jar.key();
             let changed_at = fs::metadata(&jar.path)?.modified()?;
-            let nobodys = lock(&self.inner.platforms.unknown_mods);
-            let is_nobodys = nobodys.get(&jar.path) == Some(&changed_at);
-            drop(nobodys);
+            let unknown_mods = lock(&self.inner.platforms.unknown_mods);
+            let is_nobodys = unknown_mods.get(&jar.path) == Some(&changed_at);
+            drop(unknown_mods);
             if !is_nobodys && !record.files.contains_key(&path) {
                 unknown.push(UnknownMod {
                     sha1: sha1_of(&jar.path)?,

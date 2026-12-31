@@ -271,12 +271,12 @@ impl Version {
     }
 }
 
+/// What Modrinth calls a version that's neither a beta nor an alpha.
+pub(super) const RELEASE: &str = "release";
+/// What Modrinth calls a beta.
+pub(super) const BETA: &str = "beta";
 /// What Modrinth calls the types of versions, the most stable one first.
 pub(super) const VERSION_TYPES: [&str; 3] = [RELEASE, BETA, "alpha"];
-
-pub(super) const RELEASE: &str = "release";
-
-pub(super) const BETA: &str = "beta";
 
 /// What Modrinth calls a kind of project.
 pub(super) fn kind_name(kind: ProjectKind) -> &'static str {

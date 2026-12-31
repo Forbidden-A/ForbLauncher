@@ -47,7 +47,7 @@ pub use upgrade::{Readiness, Suggested, SupportLinks};
 
 use crate::{
     FileKind, Forb, ForbError, ForbResult, Hash, Instance, LoaderKind, http::NetworkResponse,
-    versions::best_place,
+    lock::lock, versions::best_place,
 };
 
 /// How many projects a search returns at once.
@@ -75,6 +75,7 @@ impl fmt::Display for Platform {
     }
 }
 
+/// What a project is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ProjectKind {
@@ -176,12 +177,13 @@ pub struct Picture {
 pub struct ProjectPage {
     pub text: PageText,
     pub pictures: Vec<Picture>,
-    /// The names of links, and where they lead.
+    /// Links with what they are and where they lead.
     pub links: Vec<(LinkKind, String)>,
     pub license: Option<String>,
     pub updated: Option<SystemTime>,
 }
 
+/// Where a link on a project's page leads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinkKind {
     Issues,
@@ -259,7 +261,7 @@ pub struct ProjectVersion {
 }
 
 impl ProjectVersion {
-    /// The place of the one that Forb would choose: the newest one that isn't a beta.
+    /// The index of the one that Forb would choose, which is the newest one that isn't a beta.
     pub fn best(versions: &[Self]) -> Option<usize> {
         best_place(versions, |it| it.stable)
     }
@@ -368,8 +370,8 @@ const PROJECT_LINKS: [&str; 7] = [
 impl Platforms {
     /// Asks again about mods that no platform knew, since there's another key.
     pub(crate) fn forget_unknown_mods(&self) {
-        crate::lock::lock(&self.unknown_mods).clear();
-        crate::lock::lock(&self.without_twin).clear();
+        lock(&self.unknown_mods).clear();
+        lock(&self.without_twin).clear();
     }
 }
 
@@ -487,35 +489,57 @@ impl Forb {
         let mut parts = path.trim_end_matches('/').split('/');
         let host = parts.next().unwrap_or_default().trim_start_matches("www.");
         let parts: Vec<_> = parts.collect();
-        match (host, parts.as_slice()) {
+        let found = match (host, parts.as_slice()) {
             ("modrinth.com", [kind, slug, rest @ ..]) if PROJECT_LINKS.contains(kind) => {
-                let found = self.modrinth_projects(&[(*slug).to_owned()]).await?;
-                let project = found.into_iter().next().ok_or_else(not_one)?;
-                let version = match rest {
-                    ["version", version, ..] => {
-                        let found = self
-                            .project_versions(&project, None, None)
-                            .await?
-                            .into_iter()
-                            .find(|it| it.id == *version || it.name == *version);
-                        found.map(|it| it.id)
-                    }
-                    _ => None,
-                };
-                Ok((project, version))
+                self.modrinth_link(slug, rest).await?
             }
             ("curseforge.com", ["minecraft", class, slug, rest @ ..]) => {
-                let kind = curseforge::kind_in_link(class).ok_or_else(not_one)?;
-                let found = self.curseforge_by_slug(kind, slug).await?;
-                let version = match rest {
-                    ["files" | "download" | "install", file, ..] => file.parse::<u64>().ok(),
-                    _ => None,
-                };
-                let project = found.ok_or_else(not_one)?;
-                Ok((project, version.map(|it| it.to_string())))
+                self.curseforge_link(class, slug, rest).await?
             }
-            _ => Err(not_one()),
-        }
+            _ => None,
+        };
+        found.ok_or_else(not_one)
+    }
+
+    /// The project on Modrinth that a link calls `slug`, and the version in the `rest` of it.
+    async fn modrinth_link(
+        &self,
+        slug: &str,
+        rest: &[&str],
+    ) -> ForbResult<Option<(Project, Option<String>)>> {
+        let found = self.modrinth_projects(&[slug.to_owned()]).await?;
+        let Some(project) = found.into_iter().next() else {
+            return Ok(None);
+        };
+        let version = match rest {
+            ["version", version, ..] => {
+                let versions = self.project_versions(&project, None, None).await?;
+                let found = versions
+                    .into_iter()
+                    .find(|it| it.id == *version || it.name == *version);
+                found.map(|it| it.id)
+            }
+            _ => None,
+        };
+        Ok(Some((project, version)))
+    }
+
+    /// The project on CurseForge that a link calls `slug`, and the file in the `rest` of it.
+    async fn curseforge_link(
+        &self,
+        class: &str,
+        slug: &str,
+        rest: &[&str],
+    ) -> ForbResult<Option<(Project, Option<String>)>> {
+        let Some(kind) = curseforge::kind_in_link(class) else {
+            return Ok(None);
+        };
+        let found = self.curseforge_by_slug(kind, slug).await?;
+        let version = match rest {
+            ["files" | "download" | "install", file, ..] => file.parse::<u64>().ok(),
+            _ => None,
+        };
+        Ok(found.map(|project| (project, version.map(|it| it.to_string()))))
     }
 
     /// The versions of `project` that work with an instance, newest first, where `None`

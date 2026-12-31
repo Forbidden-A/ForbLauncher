@@ -25,6 +25,7 @@ use crate::{
     dir::inside,
     game::GameFolder,
     instance::config::with_version,
+    platform::ProjectKey,
     walk::files_in,
 };
 
@@ -73,6 +74,35 @@ fn staged(dir: &Dir, pack: Option<&ReadyPack>) -> ForbResult<TempDir> {
     Ok(staged)
 }
 
+/// The project that a file is from, if that's known.
+fn project_of(file: &ContentFile) -> Option<ProjectKey> {
+    file.origin.as_ref().map(InstalledProject::key)
+}
+
+/// The projects of the pack's files that are the same mods as those in the `minecraft` folder, by
+/// the paths of the latter, blocking.
+fn same_mods(
+    dir: &Dir,
+    cache: &ModCache,
+    minecraft: &Path,
+    pack_files: &[ContentFile],
+) -> ForbResult<HashMap<String, ProjectKey>> {
+    let mut by_id = HashMap::new();
+    for file in pack_files.iter().filter(|it| it.path.starts_with("mods/")) {
+        if let (Some(id), Some(key)) = (mod_id(dir, file)?, project_of(file)) {
+            by_id.insert(id, key);
+        }
+    }
+    let mut same = HashMap::new();
+    for jar in jars(&minecraft.join("mods"))? {
+        let id = cache.info(&jar)?.id;
+        if let Some(key) = id.and_then(|it| by_id.get(&it)) {
+            same.insert(jar.key(), key.clone());
+        }
+    }
+    Ok(same)
+}
+
 /// Replaces the files that the old version listed, leaving off what's switched off,
 /// blocking.
 fn change_files(
@@ -83,32 +113,15 @@ fn change_files(
     old: Vec<ContentFile>,
     new: Vec<ContentFile>,
 ) -> ForbResult<()> {
-    let project = |file: &ContentFile| file.origin.as_ref().map(InstalledProject::key);
     let mut unwanted = HashSet::new();
     let mut switched_off = HashSet::new();
     // The player could have updated some of the pack's mods.
-    let packs: HashSet<_> = old.iter().chain(&new).filter_map(project).collect();
+    let packs: HashSet<_> = old.iter().chain(&new).filter_map(project_of).collect();
     // Or have chosen another platform's file of the same mod.
-    let mut by_id = HashMap::new();
-    for file in new.iter().filter(|it| it.path.starts_with("mods/")) {
-        if let (Some(id), Some(key)) = (mod_id(dir, file)?, project(file)) {
-            by_id.insert(id, key);
-        }
-    }
-    let mut same = HashMap::new();
-    for jar in jars(&minecraft.join("mods"))? {
-        let id = cache.info(&jar)?.id;
-        if let Some(key) = id.and_then(|it| by_id.get(&it)) {
-            same.insert(jar.key(), key);
-        }
-    }
+    let same = same_mods(dir, cache, minecraft, &new)?;
     for (path, origin) in &record.files {
         let twin = record.twin_of(origin).map(InstalledProject::key);
-        let keys = [
-            Some(origin.key()),
-            twin,
-            same.get(path).map(|it| (*it).clone()),
-        ];
+        let keys = [Some(origin.key()), twin, same.get(path).cloned()];
         let keys: Vec<_> = keys.into_iter().flatten().collect();
         if keys.iter().any(|it| packs.contains(it)) {
             if minecraft.join(off_path(path)).exists() {
@@ -120,7 +133,7 @@ fn change_files(
     unwanted.extend(old.into_iter().map(|it| it.path));
 
     for mut file in new {
-        file.off |= project(&file).is_some_and(|it| switched_off.contains(&it));
+        file.off |= project_of(&file).is_some_and(|it| switched_off.contains(&it));
         let other = if file.off {
             file.path.clone()
         } else {
@@ -278,11 +291,7 @@ impl Forb {
                     pack,
                     new,
                 )
-                .inspect_err(|_| {
-                    if let Err(error) = previous::go_back(folder, &before) {
-                        warn!("can't take the change back: {error}");
-                    }
-                })
+                .inspect_err(|_| previous::take_back(folder, &before))
             })
         })
         .await?;
@@ -290,11 +299,14 @@ impl Forb {
             self.change_config(id, |text| with_version(text, &version_id, loader.as_ref()));
         if let Err(error) = changed.await {
             // The new mods don't work with the old version.
-            let back =
-                blocking::unblock(move || folder.while_unused(|| previous::go_back(&folder, &was)));
-            if let Err(error) = back.await {
-                warn!("can't take the change back: {error}");
-            }
+            blocking::unblock(move || {
+                folder.while_unused(|| {
+                    previous::take_back(&folder, &was);
+                    Ok(())
+                })
+            })
+            .await
+            .unwrap_or_else(|error| warn!("can't take the change back: {error}"));
             return Err(error);
         }
         task.finish();

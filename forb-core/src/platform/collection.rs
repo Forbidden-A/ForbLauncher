@@ -3,6 +3,9 @@
 use super::{Platform, Project};
 use crate::{Forb, ForbError, ForbResult, InstanceId};
 
+/// How long Modrinth's IDs are.
+const ID_LENGTH: usize = 8;
+
 /// A list of projects that someone made.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Collection {
@@ -11,9 +14,6 @@ pub struct Collection {
     /// Sorted by name.
     pub projects: Vec<Project>,
 }
-
-/// How long Modrinth's IDs are.
-const ID_LENGTH: usize = 8;
 
 /// The ID in the link of a collection on Modrinth, once it's typed to the end.
 pub fn collection_id(link: &str) -> Option<&str> {

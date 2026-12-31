@@ -1,6 +1,9 @@
 //! Resource packs and shaders of one instance for others.
 
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use tracing::info;
 
@@ -103,32 +106,7 @@ impl Forb {
             self.change_record(&folder, move |_, folder, record| {
                 let (known, minecraft) = (load(&own), folder.minecraft());
                 for path in &paths {
-                    let file = file_of(&own.minecraft(), path)?;
-                    let origin = known.files.get(path);
-                    if has(&minecraft, record, path, &file, origin)? {
-                        continue;
-                    }
-                    let mut dest = inside(&minecraft, path)?;
-                    if dest.exists() || inside(&minecraft, &off_path(path))?.exists() {
-                        dest = free_path(&dest);
-                    }
-                    if file.is_dir() {
-                        copy_missing(&file, &dest)?;
-                    } else {
-                        copy_safe(&file, &dest)?;
-                    }
-                    let name = dest.file_name().unwrap_or_default().to_string_lossy();
-                    let folder = path.split('/').next().unwrap_or_default();
-                    let new = format!("{folder}/{name}");
-                    // What the player set in a shader.
-                    let settings = inside(&own.minecraft(), &format!("{path}.txt"))?;
-                    let is_file = fs::symlink_metadata(&settings).is_ok_and(|it| it.is_file());
-                    if is_file {
-                        copy_safe(&settings, &inside(&minecraft, &format!("{new}.txt"))?)?;
-                    }
-                    if let Some(origin) = origin {
-                        record.files.insert(new, origin.clone());
-                    }
+                    give(&own.minecraft(), &known, &minecraft, record, path)?;
                 }
                 Ok(())
             })
@@ -143,8 +121,46 @@ impl Forb {
     }
 }
 
+/// Copies the pack at `path` from one `minecraft` folder to another with what's known about it,
+/// unless it's there already, blocking.
+fn give(
+    from: &Path,
+    known: &ContentRecord,
+    minecraft: &Path,
+    record: &mut ContentRecord,
+    path: &str,
+) -> ForbResult<()> {
+    let file = file_of(from, path)?;
+    let origin = known.files.get(path);
+    if has(minecraft, record, path, &file, origin)? {
+        return Ok(());
+    }
+    let mut dest = inside(minecraft, path)?;
+    if dest.exists() || inside(minecraft, &off_path(path))?.exists() {
+        dest = free_path(&dest);
+    }
+    if file.is_dir() {
+        copy_missing(&file, &dest)?;
+    } else {
+        copy_safe(&file, &dest)?;
+    }
+    let name = dest.file_name().unwrap_or_default().to_string_lossy();
+    let folder = path.split('/').next().unwrap_or_default();
+    let new = format!("{folder}/{name}");
+    // What the player set in a shader.
+    let settings = inside(from, &format!("{path}.txt"))?;
+    let is_file = fs::symlink_metadata(&settings).is_ok_and(|it| it.is_file());
+    if is_file {
+        copy_safe(&settings, &inside(minecraft, &format!("{new}.txt"))?)?;
+    }
+    if let Some(origin) = origin {
+        record.files.insert(new, origin.clone());
+    }
+    Ok(())
+}
+
 /// The pack at `path`, whether or not it's switched on, blocking.
-fn file_of(minecraft: &Path, path: &str) -> ForbResult<std::path::PathBuf> {
+fn file_of(minecraft: &Path, path: &str) -> ForbResult<PathBuf> {
     let unsafe_path = || ForbError::UnsafePath(path.into());
     if !FOLDERS.iter().any(|it| path.starts_with(it)) {
         return Err(unsafe_path());
