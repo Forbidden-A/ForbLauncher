@@ -183,11 +183,15 @@ fn group(cx: &App) -> Div {
 /// Scrolls to the tab of the current page.
 pub(crate) fn show_current(scroll: &ScrollHandle, store: &Store, cx: &App) {
     // Home's never scrolls away.
-    let index = store.tabs.iter().position(|it| *it == store.page);
+    let index = store
+        .navigation
+        .tabs
+        .iter()
+        .position(|it| *it == store.navigation.page);
     let Some(index) = index else { return };
     let is_rtl = LayoutDirection::global(cx).is_rtl();
     scroll.scroll_to_item(if is_rtl {
-        store.tabs.len() - 1 - index
+        store.navigation.tabs.len() - 1 - index
     } else {
         index
     });
@@ -195,7 +199,7 @@ pub(crate) fn show_current(scroll: &ScrollHandle, store: &Store, cx: &App) {
 
 /// The row of tabs, which get narrower first and then scroll.
 fn tabs(store: &Store, scroll: &ScrollHandle, cx: &App) -> impl IntoElement + use<> {
-    let pages = store.tabs.iter().enumerate();
+    let pages = store.navigation.tabs.iter().enumerate();
     let mut tabs: Vec<_> = pages
         .map(|(index, page)| tab(index + 1, page, store, cx).into_any_element())
         .collect();
@@ -237,7 +241,7 @@ const PAGE_BUTTONS: [(Page, IconName); 5] = [
 /// The tab of `page`, where `index` 0 is Home's.
 fn tab(index: usize, page: &Page, store: &Store, cx: &App) -> impl IntoElement + use<> {
     let look = look(cx);
-    let is_current = store.page == *page;
+    let is_current = store.navigation.page == *page;
     let (name, icon) = name_and_icon(page, store, cx);
     let dot = match page {
         Page::Instance(id) => widgets::state_color(store, id, cx).map(widgets::dot),
@@ -367,7 +371,7 @@ fn pages(store: &Store, cx: &App) -> impl IntoElement + use<> {
             Page::News => texts.news,
             _ => texts.settings,
         };
-        let is_current = store.page == page;
+        let is_current = store.navigation.page == page;
         widgets::icon_button(name, icon, name, BUTTON_SIZE - GROUP_PADDING * 2.)
             .ghost()
             .rounded(RADIUS - GROUP_PADDING)

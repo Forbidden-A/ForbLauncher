@@ -169,7 +169,7 @@ impl NewInstancePage {
             listed: false,
             _subscriptions: subscriptions,
         };
-        if store.read(cx).versions.is_none() {
+        if store.read(cx).making.versions.is_none() {
             store.update(cx, |store, cx| store.load_versions(cx));
         }
         page.list_versions(window, cx);
@@ -179,7 +179,7 @@ impl NewInstancePage {
 
     /// Goes to the field that searches for modpacks, if they're shown.
     pub(crate) fn find(&self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.store.read(cx).new_from == NewFrom::Modpacks
+        if self.store.read(cx).navigation.new_from == NewFrom::Modpacks
             && let Some(browser) = &self.browser
         {
             browser.update(cx, |it, cx| it.find(window, cx));
@@ -198,7 +198,7 @@ impl NewInstancePage {
 
     /// Fills the list, and keeps the chosen version if it's still in there.
     fn list_versions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(versions) = &self.store.read(cx).versions else {
+        let Some(versions) = &self.store.read(cx).making.versions else {
             return;
         };
 
@@ -243,7 +243,7 @@ impl NewInstancePage {
         if key.is_none() || self.listed_loader == key {
             return;
         }
-        let loaded = &self.store.read(cx).loader_versions;
+        let loaded = &self.store.read(cx).making.loader_versions;
         let Some(Some(versions)) = key.as_ref().and_then(|key| loaded.get(key)) else {
             return;
         };
@@ -274,7 +274,7 @@ impl NewInstancePage {
         let Some(version) = self.version.clone() else {
             return;
         };
-        if self.store.read(cx).creating.is_some() {
+        if self.store.read(cx).making.creating.is_some() {
             return;
         }
 
@@ -346,7 +346,7 @@ impl NewInstancePage {
                         ),
                 )
         };
-        let chosen = self.store.read(cx).new_from;
+        let chosen = self.store.read(cx).navigation.new_from;
         let starts = [
             (NewFrom::Nothing, assets::IconName::Sprout, texts.blank),
             (NewFrom::Modpacks, assets::IconName::Package, texts.modpacks),
@@ -532,7 +532,7 @@ impl NewInstancePage {
         let texts = texts(cx);
         let version = self.version.as_deref().unwrap_or_default();
         let key = (kind, version.to_owned());
-        let known = self.store.read(cx).loader_versions.get(&key);
+        let known = self.store.read(cx).making.loader_versions.get(&key);
         if let Some(Some(versions)) = known
             && versions.is_empty()
         {
@@ -573,7 +573,7 @@ impl NewInstancePage {
 
     /// The name that the instance gets.
     fn shown_name(&self, cx: &App) -> String {
-        if let Some(creating) = &self.store.read(cx).creating {
+        if let Some(creating) = &self.store.read(cx).making.creating {
             return creating.name.clone();
         }
         ui::typed(&self.name, cx)
@@ -730,7 +730,7 @@ impl NewInstancePage {
                             })),
                     ),
             )
-            .when(self.store.read(cx).creating.is_none(), |it| {
+            .when(self.store.read(cx).making.creating.is_none(), |it| {
                 it.child(choices(texts.frame, frames.collect()))
                     .child(choices(texts.flower, flower_buttons.collect()))
             })
@@ -857,7 +857,7 @@ impl Render for NewInstancePage {
             self.draw(cx);
         }
         let store = self.store.read(cx);
-        let (from, is_creating) = (store.new_from, store.creating.is_some());
+        let (from, is_creating) = (store.navigation.new_from, store.making.creating.is_some());
         let header = widgets::header(texts.new_instance, cx);
         let card = widgets::card(cx).px(px(22.)).pt(px(17.));
         let starts = div()
@@ -874,7 +874,7 @@ impl Render for NewInstancePage {
             return widgets::fixed_page(header).child(card.child(starts).child(browser));
         }
 
-        let body = match &self.store.read(cx).creating {
+        let body = match &self.store.read(cx).making.creating {
             Some(creating) => self.creating(creating, cx),
             None => {
                 let form = match from {

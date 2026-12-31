@@ -97,7 +97,7 @@ impl PlacesPage {
     fn is_from_newer_version(&self, world: &World, cx: &App) -> bool {
         let store = self.store.read(cx);
         let (Some(versions), Some(instance), Some(version)) = (
-            &store.versions,
+            &store.making.versions,
             store.instances.get(&self.id),
             &world.version_id,
         ) else {

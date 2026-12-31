@@ -61,7 +61,7 @@ impl FilesPage {
     ) -> Div {
         let texts = texts(cx);
         let store = self.store.read(cx);
-        let state = store.updates.get(&self.id);
+        let state = store.installing.updates.get(&self.id);
         let buttons = widgets::row(cx).flex_none().gap(px(6.));
         let id = self.id.clone();
         if state.is_some_and(ModUpdates::installing) {
@@ -173,7 +173,7 @@ impl FilesPage {
             .label((texts(cx).cannot_check)(unchecked.len()))
             .tooltip(hint.clone())
             .accessibility_label(hint);
-        let updates = self.store.read(cx).updates.get(&self.id);
+        let updates = self.store.read(cx).installing.updates.get(&self.id);
         let is_searching = updates.is_some_and(ModUpdates::searching);
         let id = self.id.clone();
         let popover = Popover::new("unchecked-files")
@@ -222,7 +222,7 @@ impl FilesPage {
     ) -> Option<Button> {
         let texts = texts(cx);
         let store = self.store.read(cx);
-        let state = store.updates.get(&self.id);
+        let state = store.installing.updates.get(&self.id);
         let id = self.id.clone();
         let button = Button::new("small-updates")
             .custom(widgets::quiet_accent(cx))
@@ -298,7 +298,7 @@ impl FilesPage {
 
     /// Asks whether the player wants the beta of the mod `name`.
     pub(super) fn beta_button(&self, index: usize, name: &str, beta: &Update, cx: &App) -> Popover {
-        let updates = self.store.read(cx).updates.get(&self.id);
+        let updates = self.store.read(cx).installing.updates.get(&self.id);
         let version = self.short_version(&beta.version().name, cx);
         let question = SharedString::from((texts(cx).beta_there)(name, &version));
         let trigger = Button::new(("beta", index))
@@ -339,7 +339,7 @@ impl FilesPage {
     /// The button that updates one file and what it needs.
     pub(super) fn update_button(&self, index: usize, update: &Update, cx: &App) -> Button {
         let store = self.store.read(cx);
-        let updates = store.updates.get(&self.id);
+        let updates = store.installing.updates.get(&self.id);
         let found = store.found_updates(&self.id);
         let others = found.map_or(0, |it| it.with_needs(update).len() - 1);
         let hint = (texts(cx).update_to)(&update.version().name, others);

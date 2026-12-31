@@ -1,6 +1,9 @@
 //! Starting and stopping games and servers, and notifications about them.
 
-use std::time::{Duration, Instant};
+use std::{
+    collections::{HashMap, HashSet},
+    time::{Duration, Instant},
+};
 
 use forb_core::{
     Forb, ForbError, ForbResult, Game, GameEnd, InstanceId, LauncherSwitch, PlayOptions, PlayState,
@@ -8,7 +11,7 @@ use forb_core::{
 };
 use gpui_kit::*;
 
-use super::{Store, accounts::needs_sign_in, settings::SettingsOf};
+use super::{Store, accounts::needs_sign_in, beside::Beside, settings::SettingsOf};
 use crate::{notify, texts, ui};
 
 /// How often Forb looks whether it's time for a break.
@@ -36,12 +39,35 @@ pub(crate) fn how_it_failed(ended: &Ended, texts: &forb_texts::Texts) -> &'stati
     }
 }
 
+/// The games and servers of this Forb, and what the player knows about them.
+#[derive(Default)]
+pub(crate) struct Playing {
+    /// The games that were running at the last look.
+    pub(super) seen_games: HashSet<u64>,
+    /// The games that the player heard about once they were ready.
+    pub(super) announced: HashSet<u64>,
+    /// `file_changes` when each running game was seen first.
+    pub(super) changes_before: HashMap<InstanceId, u64>,
+    /// Whether the window was hidden for a game.
+    pub(crate) wants_hidden: bool,
+    /// Dropping one cancels the preparation, or asks the game to quit.
+    pub(super) plays: HashMap<InstanceId, Task<()>>,
+    /// The same for games of other accounts.
+    pub(super) plays_beside: HashMap<Beside, Task<()>>,
+    /// Those that start again once their game has quit.
+    pub(super) restarting: HashSet<InstanceId>,
+    /// The servers that Forb runs until they're dropped.
+    pub(super) servers: HashMap<InstanceId, Task<()>>,
+    pub(super) ended: HashMap<InstanceId, Ended>,
+    pub(super) ended_beside: HashMap<Beside, Ended>,
+}
+
 impl Store {
     /// What the instance's own game is doing.
     pub(crate) fn play_state(&self, id: &InstanceId) -> PlayState {
         match self.games.state_of(id, &self.tasks) {
             // Core hears about it in a moment.
-            PlayState::Ready if self.plays.contains_key(id) => {
+            PlayState::Ready if self.playing.plays.contains_key(id) => {
                 PlayState::Preparing(TaskPhase::Starting, None)
             }
             state => state,
@@ -54,16 +80,16 @@ impl Store {
         match &game.beside {
             Some(account) => {
                 let beside = (id.clone(), account.clone());
-                self.plays_beside.contains_key(&beside)
+                self.playing.plays_beside.contains_key(&beside)
             }
-            None => self.plays.contains_key(id),
+            None => self.playing.plays.contains_key(id),
         }
     }
 
     /// Whether files changed since the running game of `id` was seen first.
     pub(crate) fn has_changed_while_playing(&self, id: &InstanceId) -> bool {
         let running = self.play_state(id) == PlayState::Running;
-        let before = self.changes_before.get(id);
+        let before = self.playing.changes_before.get(id);
         running && before.is_some_and(|it| *it != self.file_changes)
     }
 
@@ -76,15 +102,20 @@ impl Store {
             .filter(|it| it.beside.is_none())
             .map(|it| it.instance_id.clone())
             .collect();
-        self.changes_before.retain(|id, _| running.contains(id));
+        self.playing
+            .changes_before
+            .retain(|id, _| running.contains(id));
         for id in running {
-            self.changes_before.entry(id).or_insert(self.file_changes);
+            self.playing
+                .changes_before
+                .entry(id)
+                .or_insert(self.file_changes);
         }
     }
 
     /// How the instance's last game ended, or `None` if there's nothing to show about it.
     pub(crate) fn ended(&self, id: &InstanceId) -> Option<&Ended> {
-        self.ended.get(id)
+        self.playing.ended.get(id)
     }
 
     /// Like `ended`, if the game crashed or didn't start.
@@ -94,7 +125,7 @@ impl Store {
 
     /// Doesn't show anymore how the last game ended.
     pub(crate) fn forget_end(&mut self, id: &InstanceId) {
-        self.ended.remove(id);
+        self.playing.ended.remove(id);
     }
 
     /// Starts the instance's game.
@@ -118,27 +149,27 @@ impl Store {
         options: PlayOptions,
         cx: &mut Context<Self>,
     ) {
-        if self.plays.contains_key(id) {
+        if self.playing.plays.contains_key(id) {
             return;
         }
 
-        self.ended.remove(id);
+        self.playing.ended.remove(id);
         let same_options = options.clone();
         let command = self.save_and_play(id, options);
         let task = ui::run(cx, command, {
             let id = id.clone();
             move |this, result, cx| {
-                this.plays.remove(&id);
-                if this.restarting.remove(&id) {
+                this.playing.plays.remove(&id);
+                if this.playing.restarting.remove(&id) {
                     this.files_changed(cx);
                     this.play_with(&id, same_options, cx);
                     return;
                 }
                 this.game_ended(&id, &result, cx);
-                this.ended.insert(id, result);
+                this.playing.ended.insert(id, result);
             }
         });
-        self.plays.insert(id.clone(), task);
+        self.playing.plays.insert(id.clone(), task);
         cx.notify();
     }
 
@@ -206,7 +237,7 @@ impl Store {
         let launcher = &self.settings.launcher;
         let is_wanted = launcher.is_on(LauncherSwitch::ReadyNotification);
         for game in self.games.games.iter().filter(|it| it.ready_at.is_some()) {
-            if self.announced.insert(game.id)
+            if self.playing.announced.insert(game.id)
                 && is_wanted
                 && game.started_slowly()
                 && let Some(instance) = self.instances.get(&game.instance_id)
@@ -240,8 +271,8 @@ impl Store {
 
     /// Shows Forb again if it was hidden for games and the last one ended.
     fn come_back(&mut self, cx: &mut Context<Self>) {
-        if self.wants_hidden && self.forb.games().games.is_empty() {
-            self.wants_hidden = false;
+        if self.playing.wants_hidden && self.forb.games().games.is_empty() {
+            self.playing.wants_hidden = false;
             ui::come_to_front(cx);
             self.show_menu_bar(cx);
         }
@@ -274,19 +305,19 @@ impl Store {
 
     /// Cancels the preparation, or asks the game to save and quit.
     pub(crate) fn stop(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
-        self.restarting.remove(id);
+        self.playing.restarting.remove(id);
         match self.games.get(id) {
             Some(game) if game.started_at.is_some() => self.forb.quit_game(game.id),
-            _ => drop(self.plays.remove(id)),
+            _ => drop(self.playing.plays.remove(id)),
         }
         cx.notify();
     }
 
     /// Asks the game to save and quit, then starts it the same way again.
     pub(crate) fn restart(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
-        if self.play_state(id) == PlayState::Running && self.plays.contains_key(id) {
+        if self.play_state(id) == PlayState::Running && self.playing.plays.contains_key(id) {
             self.stop(id, cx);
-            self.restarting.insert(id.clone());
+            self.playing.restarting.insert(id.clone());
         }
     }
 }
@@ -295,12 +326,12 @@ impl Store {
 impl Store {
     /// Whether this Forb runs any server.
     pub(crate) fn has_servers(&self) -> bool {
-        !self.servers.is_empty()
+        !self.playing.servers.is_empty()
     }
 
     /// Stops every server, running `then` once they saved their worlds, or after a while.
     pub(crate) fn stop_servers_and(&mut self, then: fn(&mut App), cx: &mut Context<Self>) {
-        let servers: Vec<_> = self.servers.keys().cloned().collect();
+        let servers: Vec<_> = self.playing.servers.keys().cloned().collect();
         for id in servers {
             self.stop_server(&id, cx);
         }
@@ -320,7 +351,7 @@ impl Store {
 
     /// Whether this Forb runs the instance's server.
     pub(crate) fn runs_server(&self, id: &InstanceId) -> bool {
-        self.servers.contains_key(id)
+        self.playing.servers.contains_key(id)
     }
 
     /// Starts the instance's server unless it already runs.
@@ -341,12 +372,12 @@ impl Store {
         let server = ui::run(cx, command, {
             let id = id.clone();
             move |this, result, _| {
-                this.servers.remove(&id);
+                this.playing.servers.remove(&id);
                 this.show_problem(result.err());
             }
         });
         self.problem = None;
-        self.servers.insert(id, server);
+        self.playing.servers.insert(id, server);
         cx.notify();
     }
 
@@ -355,7 +386,7 @@ impl Store {
         if self.forb.running_server(id).is_some_and(|it| it.started) {
             self.forb.stop_server(id);
         } else {
-            self.servers.remove(id);
+            self.playing.servers.remove(id);
         }
         cx.notify();
     }

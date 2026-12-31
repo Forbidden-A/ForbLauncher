@@ -252,7 +252,7 @@ fn open_failed_window(error: ForbError, cx: &mut App) {
 
 /// Opens Forb's window where it was last.
 pub(crate) fn open_main_window(cx: &mut App) {
-    let last_window = Store::global(cx).read(cx).last_window.clone();
+    let last_window = Store::global(cx).read(cx).navigation.last_window.clone();
     open_window(window_options(&last_window, cx), cx, |window, cx| {
         cx.new(|cx| MainWindow::new(window, cx))
     })

@@ -375,7 +375,7 @@ fn empty(store: &Store, cx: &App) -> impl IntoElement + use<> {
         .on_click(on_store(|store, cx| {
             store.make_instance(NewFrom::Launchers, cx);
         }));
-    let can_import = !store.importable.is_empty();
+    let can_import = !store.importing.importable.is_empty();
     let card = widgets::card(cx).child(
         div()
             .relative()

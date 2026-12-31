@@ -1,6 +1,6 @@
 //! Accounts, signing in and out, and the pictures of heads.
 
-use std::{mem, sync::Arc};
+use std::{collections::HashMap, mem, sync::Arc};
 
 use forb_core::{Account, AccountId, Forb, ForbError, ForbResult, Instance, SignInError, Skin};
 use gpui_kit::*;
@@ -25,6 +25,16 @@ pub(crate) fn needs_sign_in(error: &ForbError) -> bool {
     )
 }
 
+/// A sign-in, and how the accounts look.
+#[derive(Default)]
+pub(crate) struct SigningIn {
+    pub(super) heads: HashMap<AccountId, Head>,
+    /// The account that the player chose to dress, where `None` is the default one.
+    pub(crate) dressed: Option<AccountId>,
+    /// Dropping it cancels the sign-in.
+    pub(super) running: Option<Task<()>>,
+}
+
 impl Store {
     /// Reads the accounts again, whose snapshot then arrives through `watch`.
     pub(super) fn reload_accounts(&mut self, cx: &mut Context<Self>) {
@@ -38,7 +48,11 @@ impl Store {
 
     /// Whether the last start failed because the session of an account ended.
     pub(crate) fn has_ended_session(&self, account: &AccountId) -> bool {
-        let ended = self.ended.values().chain(self.ended_beside.values());
+        let ended = self
+            .playing
+            .ended
+            .values()
+            .chain(self.playing.ended_beside.values());
         let mut errors = ended.filter_map(|it| it.as_ref().err());
         errors.any(|it| matches!(it, ForbError::SessionEnded { id, .. } if id == account))
     }
@@ -55,13 +69,14 @@ impl Store {
 
     /// The head of an account, once it's there.
     pub(crate) fn head(&self, account: &AccountId) -> Option<Arc<RenderImage>> {
-        self.heads.get(account)?.picture.clone()
+        self.signing_in.heads.get(account)?.picture.clone()
     }
 
     /// Gets the heads of new accounts: the one that Forb knows, then the current one.
     pub(super) fn look_at_heads(&mut self, cx: &mut Context<Self>) {
         let accounts = &self.accounts.accounts;
         let removed_heads = self
+            .signing_in
             .heads
             .extract_if(|id, _| !accounts.iter().any(|it| it.id == *id));
         for old_picture in removed_heads.filter_map(|(_, it)| it.picture) {
@@ -69,10 +84,12 @@ impl Store {
         }
         for account in accounts {
             let id = &account.id;
-            if !self.heads.contains_key(id) {
+            if !self.signing_in.heads.contains_key(id) {
                 let _loading = Self::load_head(self.forb.clone(), id.clone(), cx);
                 let picture = None;
-                self.heads.insert(id.clone(), Head { picture, _loading });
+                self.signing_in
+                    .heads
+                    .insert(id.clone(), Head { picture, _loading });
             }
         }
     }
@@ -109,7 +126,7 @@ impl Store {
         picture: Option<Arc<RenderImage>>,
         cx: &mut Context<Self>,
     ) {
-        let Some(head) = self.heads.get_mut(account) else {
+        let Some(head) = self.signing_in.heads.get_mut(account) else {
             return;
         };
         if let Some(old_picture) = mem::replace(&mut head.picture, picture) {
@@ -125,7 +142,7 @@ impl Store {
         skin: &Skin,
         cx: &mut Context<Self>,
     ) {
-        if let Some(head) = self.heads.get_mut(account) {
+        if let Some(head) = self.signing_in.heads.get_mut(account) {
             head._loading = Task::ready(());
             self.show_head(account, skin.head().and_then(pictures::drawn), cx);
         }
@@ -133,12 +150,12 @@ impl Store {
 
     /// The account that the skins page is about.
     pub(crate) fn account_to_dress(&self) -> Option<&AccountId> {
-        Some(&self.accounts.choose(self.dressed.as_ref())?.id)
+        Some(&self.accounts.choose(self.signing_in.dressed.as_ref())?.id)
     }
 
     /// Chooses the account that the skins page is about, where `None` is the default one.
     pub(crate) fn dress(&mut self, account: Option<AccountId>, cx: &mut Context<Self>) {
-        self.dressed = account;
+        self.signing_in.dressed = account;
         cx.notify();
     }
 
@@ -147,8 +164,8 @@ impl Store {
         let forb = self.forb.clone();
         let command = async move { forb.sign_in().await };
         self.problem = None;
-        self.sign_in = Some(ui::run(cx, command, |this, result, _| {
-            this.sign_in = None;
+        self.signing_in.running = Some(ui::run(cx, command, |this, result, _| {
+            this.signing_in.running = None;
             if let Ok(account) = &result {
                 let is_solved = |ended: &Ended| match ended {
                     // The player can also have signed in with another account.
@@ -156,8 +173,10 @@ impl Store {
                     Err(error) => needs_sign_in(error),
                     Ok(_) => false,
                 };
-                this.ended.retain(|_, ended| !is_solved(ended));
-                this.ended_beside.retain(|_, ended| !is_solved(ended));
+                this.playing.ended.retain(|_, ended| !is_solved(ended));
+                this.playing
+                    .ended_beside
+                    .retain(|_, ended| !is_solved(ended));
             }
             this.show_problem(result.err());
         }));
@@ -166,14 +185,14 @@ impl Store {
     /// Opens the accounts and starts a sign-in there, unless one is going on.
     pub(crate) fn go_to_sign_in(&mut self, cx: &mut Context<Self>) {
         self.open(Page::Accounts, cx);
-        if self.sign_in.is_none() {
+        if self.signing_in.running.is_none() {
             self.sign_in(cx);
         }
     }
 
     /// Stops waiting for the player to sign in.
     pub(crate) fn cancel_sign_in(&mut self, cx: &mut Context<Self>) {
-        self.sign_in = None;
+        self.signing_in.running = None;
         cx.notify();
     }
 

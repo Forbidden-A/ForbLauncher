@@ -160,7 +160,7 @@ impl Browser {
     /// Chooses the version of Minecraft that modpacks should be for.
     fn version_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let any = texts(cx).any_version;
-        let versions = self.store.read(cx).versions.as_ref();
+        let versions = self.store.read(cx).making.versions.as_ref();
         let ids = versions.map(|it| {
             let releases = it.to_choose(IncludedVersions::default(), None);
             releases.iter().map(|it| it.id.clone()).collect::<Vec<_>>()

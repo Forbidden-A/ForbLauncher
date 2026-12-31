@@ -50,7 +50,11 @@ impl ModUpdates {
 impl Store {
     /// Searches for updates unless the last search is newer than `UPDATES_AGE`.
     pub(crate) fn search_updates_sometimes(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
-        let searched_at = self.updates.get(id).and_then(|it| it.searched_at);
+        let searched_at = self
+            .installing
+            .updates
+            .get(id)
+            .and_then(|it| it.searched_at);
         if searched_at.is_none_or(|it| it.elapsed() > UPDATES_AGE) {
             self.search_updates(id, SearchedBy::Forb, cx);
         }
@@ -60,17 +64,22 @@ impl Store {
     pub(super) fn count_updates(&mut self, cx: &mut Context<Self>) {
         let instances = self.instances.instances.iter();
         let modded = instances.filter(|it| it.loader.is_some());
-        self.uncounted = modded.map(|it| it.id.clone()).collect();
-        if !self.updates.values().any(ModUpdates::searching) {
+        self.installing.uncounted = modded.map(|it| it.id.clone()).collect();
+        if !self.installing.updates.values().any(ModUpdates::searching) {
             self.count_next(cx);
         }
     }
 
     /// Searches in the next waiting instance whose last search is too old.
     fn count_next(&mut self, cx: &mut Context<Self>) {
-        while let Some(id) = self.uncounted.pop() {
+        while let Some(id) = self.installing.uncounted.pop() {
             self.search_updates_sometimes(&id, cx);
-            if self.updates.get(&id).is_some_and(ModUpdates::searching) {
+            if self
+                .installing
+                .updates
+                .get(&id)
+                .is_some_and(ModUpdates::searching)
+            {
                 return;
             }
         }
@@ -91,7 +100,7 @@ impl Store {
         let search = ui::run(cx, command, {
             let id = id.clone();
             move |this, result, cx| {
-                let updates = this.updates.entry(id).or_default();
+                let updates = this.installing.updates.entry(id).or_default();
                 updates.search = None;
                 match result {
                     Ok(found) => updates.found = Some(found),
@@ -106,7 +115,7 @@ impl Store {
                 this.count_next(cx);
             }
         });
-        let updates = self.updates.entry(id).or_default();
+        let updates = self.installing.updates.entry(id).or_default();
         updates.searched_at = Some(Instant::now());
         updates.search = Some(search);
         cx.notify();
@@ -114,7 +123,7 @@ impl Store {
 
     /// What the last search found, or `None` if none worked.
     pub(crate) fn found_updates(&self, id: &InstanceId) -> Option<&FoundUpdates> {
-        self.updates.get(id)?.found.as_ref()
+        self.installing.updates.get(id)?.found.as_ref()
     }
 
     /// Installs `update` with the updates of what it needs.
@@ -156,7 +165,12 @@ impl Store {
         command: impl Future<Output = ForbResult<()>> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
-        if self.updates.get(&id).is_some_and(ModUpdates::installing) {
+        if self
+            .installing
+            .updates
+            .get(&id)
+            .is_some_and(ModUpdates::installing)
+        {
             return;
         }
 
@@ -164,7 +178,11 @@ impl Store {
         let install = ui::run(cx, command, {
             let id = id.clone();
             move |this, result, cx| {
-                this.updates.entry(id.clone()).or_default().install = None;
+                this.installing
+                    .updates
+                    .entry(id.clone())
+                    .or_default()
+                    .install = None;
                 this.reload_installed(&id, cx);
                 this.search_updates(&id, SearchedBy::Forb, cx);
                 if let Some(instance) = this.instances.get(&id) {
@@ -173,13 +191,13 @@ impl Store {
                 this.show_problem(result.err());
             }
         });
-        self.updates.entry(id).or_default().install = Some(install);
+        self.installing.updates.entry(id).or_default().install = Some(install);
         cx.notify();
     }
 
     /// Cancels the update of an instance by dropping its task.
     pub(crate) fn cancel_updates(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
-        if let Some(updates) = self.updates.get_mut(id) {
+        if let Some(updates) = self.installing.updates.get_mut(id) {
             updates.install = None;
         }
         cx.notify();

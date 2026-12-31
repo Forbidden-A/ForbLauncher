@@ -70,60 +70,103 @@ impl Page {
     }
 }
 
+/// Which page is shown, and the ways to others.
+pub(crate) struct Navigation {
+    pub(crate) page: Page,
+    /// What `Page::NewInstance` shows.
+    pub(crate) new_from: NewFrom,
+    /// The pages that were shown before `page`, with the last one at the end.
+    pub(super) before: Vec<Page>,
+    /// The pages with a tab after Home's.
+    pub(crate) tabs: Vec<Page>,
+    /// The tabs that were closed, the last one at the end.
+    pub(super) closed: Vec<Page>,
+    /// The tabs of the last start that weren't opened again yet.
+    pub(super) last_tabs: Vec<LastTab>,
+    /// How the window looks, as it was saved last.
+    pub(crate) last_window: LastWindow,
+    /// A new look takes the place of the one before.
+    pub(super) saving_window: Task<()>,
+}
+
+impl Navigation {
+    /// Home, with the tabs of the last start waiting for their instances.
+    pub(super) fn new(last_window: LastWindow) -> Self {
+        Self {
+            page: Page::Home,
+            new_from: NewFrom::default(),
+            before: Vec::new(),
+            tabs: Vec::new(),
+            closed: Vec::new(),
+            last_tabs: last_window.tabs.clone(),
+            last_window,
+            saving_window: Task::ready(()),
+        }
+    }
+}
+
 impl Store {
     /// Shows `page`, in a tab if it's one that has one.
     pub(crate) fn open(&mut self, page: Page, cx: &mut Context<Self>) {
         if page.has_tab() {
-            self.closed.retain(|it| *it != page);
-            if !self.tabs.contains(&page) {
-                self.tabs.push(page.clone());
+            self.navigation.closed.retain(|it| *it != page);
+            if !self.navigation.tabs.contains(&page) {
+                self.navigation.tabs.push(page.clone());
             }
         }
-        if self.page != page {
+        if self.navigation.page != page {
             // It was about the page before.
             self.problem = None;
-            let before = mem::replace(&mut self.page, page);
-            if self.before.len() == MOST_BEFORE {
-                self.before.remove(0);
+            let before = mem::replace(&mut self.navigation.page, page);
+            if self.navigation.before.len() == MOST_BEFORE {
+                self.navigation.before.remove(0);
             }
-            self.before.push(before);
+            self.navigation.before.push(before);
         }
         cx.notify();
     }
 
     /// Shows the page that makes an instance, where it comes `from` there.
     pub(crate) fn make_instance(&mut self, from: NewFrom, cx: &mut Context<Self>) {
-        self.new_from = from;
+        self.navigation.new_from = from;
         self.open(Page::NewInstance, cx);
     }
 
     /// Closes the tab of `page`, or leaves it if it has none, while a game keeps running.
     pub(crate) fn close(&mut self, page: &Page, cx: &mut Context<Self>) {
-        let index = self.tabs.iter().position(|tab| tab == page);
+        let index = self.navigation.tabs.iter().position(|tab| tab == page);
         if let Some(index) = index {
-            self.tabs.remove(index);
-            self.closed.push(page.clone());
+            self.navigation.tabs.remove(index);
+            self.navigation.closed.push(page.clone());
         }
         if *page == Page::NewInstance {
-            self.new_from = NewFrom::default();
+            self.navigation.new_from = NewFrom::default();
         }
-        if self.page == *page {
+        if self.navigation.page == *page {
             let next_page = match index {
-                Some(index) => self.tabs.get(index).or(self.tabs.last()),
-                None => self.before.last().filter(|it| self.tabs.contains(it)),
+                Some(index) => self
+                    .navigation
+                    .tabs
+                    .get(index)
+                    .or(self.navigation.tabs.last()),
+                None => self
+                    .navigation
+                    .before
+                    .last()
+                    .filter(|it| self.navigation.tabs.contains(it)),
             };
-            self.page = next_page.cloned().unwrap_or(Page::Home);
+            self.navigation.page = next_page.cloned().unwrap_or(Page::Home);
         }
         cx.notify();
     }
 
     /// Shows the page from before the current one, but no tab that was closed since then.
     pub(crate) fn open_before(&mut self, cx: &mut Context<Self>) {
-        while let Some(page) = self.before.pop() {
-            let is_open = !page.has_tab() || self.tabs.contains(&page);
-            if is_open && page != self.page {
+        while let Some(page) = self.navigation.before.pop() {
+            let is_open = !page.has_tab() || self.navigation.tabs.contains(&page);
+            if is_open && page != self.navigation.page {
                 self.problem = None;
-                self.page = page;
+                self.navigation.page = page;
                 cx.notify();
                 return;
             }
@@ -132,7 +175,7 @@ impl Store {
 
     /// Opens the tab again that was closed last.
     pub(crate) fn open_closed(&mut self, cx: &mut Context<Self>) {
-        while let Some(page) = self.closed.pop() {
+        while let Some(page) = self.navigation.closed.pop() {
             if self.is_known(&page) {
                 self.open(page, cx);
                 return;
@@ -143,17 +186,21 @@ impl Store {
     /// Shows the tab at `index`, where Home is the first one, and any big number means the
     /// last one.
     pub(crate) fn show_tab(&mut self, index: usize, cx: &mut Context<Self>) {
-        let page = match index.min(self.tabs.len()) {
+        let page = match index.min(self.navigation.tabs.len()) {
             0 => Page::Home,
-            index => self.tabs[index - 1].clone(),
+            index => self.navigation.tabs[index - 1].clone(),
         };
         self.open(page, cx);
     }
 
     /// Shows the tab after the current one, or the one before it, going around at the ends.
     pub(crate) fn show_neighbor(&mut self, neighbor: Neighbor, cx: &mut Context<Self>) {
-        let count = self.tabs.len() + 1;
-        let current_index = self.tabs.iter().position(|it| *it == self.page);
+        let count = self.navigation.tabs.len() + 1;
+        let current_index = self
+            .navigation
+            .tabs
+            .iter()
+            .position(|it| *it == self.navigation.page);
         let current_index = current_index.map_or(0, |it| it + 1);
         let step = match neighbor {
             Neighbor::Next => 1,
@@ -172,11 +219,11 @@ impl Store {
 
     /// Closes the tabs of instances that are gone.
     pub(super) fn close_missing_tabs(&mut self) {
-        let mut tabs = mem::take(&mut self.tabs);
+        let mut tabs = mem::take(&mut self.navigation.tabs);
         tabs.retain(|it| self.is_known(it));
-        self.tabs = tabs;
-        if !self.is_known(&self.page) {
-            self.page = Page::Home;
+        self.navigation.tabs = tabs;
+        if !self.is_known(&self.navigation.page) {
+            self.navigation.page = Page::Home;
         }
     }
 
@@ -185,7 +232,7 @@ impl Store {
         if self.instances.instances.is_empty() {
             return;
         }
-        for tab in mem::take(&mut self.last_tabs) {
+        for tab in mem::take(&mut self.navigation.last_tabs) {
             let mut instances = self.instances.instances.iter();
             let Some(instance) = instances.find(|it| it.id.to_string() == tab.instance) else {
                 continue;
@@ -196,8 +243,8 @@ impl Store {
             } else {
                 Page::Instance(id)
             };
-            if !self.tabs.contains(&page) {
-                self.tabs.push(page);
+            if !self.navigation.tabs.contains(&page) {
+                self.navigation.tabs.push(page);
             }
         }
     }
@@ -205,14 +252,14 @@ impl Store {
     /// Remembers the tabs and where the window is, for the next start.
     pub(crate) fn remember_window(&mut self, place: Option<WindowPlace>, cx: &mut Context<Self>) {
         // They would be lost before they were opened again.
-        if !self.last_tabs.is_empty() {
+        if !self.navigation.last_tabs.is_empty() {
             return;
         }
         let tab = |id: &InstanceId, is_server| LastTab {
             instance: id.to_string(),
             is_server,
         };
-        let tabs = self.tabs.iter().filter_map(|it| match it {
+        let tabs = self.navigation.tabs.iter().filter_map(|it| match it {
             Page::Instance(id) => Some(tab(id, false)),
             Page::Server(id) => Some(tab(id, true)),
             _ => None,
@@ -221,13 +268,13 @@ impl Store {
             place,
             tabs: tabs.collect(),
         };
-        if self.last_window == window {
+        if self.navigation.last_window == window {
             return;
         }
-        self.last_window = window.clone();
+        self.navigation.last_window = window.clone();
         let forb = self.forb.clone();
         let timer = cx.background_executor().timer(WINDOW_DELAY);
-        self.saving_window = cx.background_spawn(async move {
+        self.navigation.saving_window = cx.background_spawn(async move {
             timer.await;
             forb.save_last_window(&window).await;
         });

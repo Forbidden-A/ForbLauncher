@@ -74,8 +74,8 @@ impl MainWindow {
                 this.change_language(window, cx);
             }
             let store = store.read(cx);
-            if this.last_page != store.page {
-                this.last_page = store.page.clone();
+            if this.last_page != store.navigation.page {
+                this.last_page = store.navigation.page.clone();
                 show_current(&this.tab_scroll, store, cx);
                 // Otherwise Return would still press the tab that was clicked.
                 if !window.last_input_was_keyboard() {
@@ -118,7 +118,7 @@ impl MainWindow {
             load_chip: cx.new(|_| LoadChip::default()),
             progress_bar: cx.new(|cx| ProgressBar::new(&store, cx)),
             home: cx.new(|cx| HomePage::new(&store, window, cx)),
-            last_page: store.read(cx).page.clone(),
+            last_page: store.read(cx).navigation.page.clone(),
             texts: texts(cx),
             tab_scroll: ScrollHandle::new(),
             store,
@@ -145,12 +145,14 @@ impl MainWindow {
     /// Drops the pages whose tabs were closed, and those that load anew each time they're opened.
     fn forget_closed_pages(&mut self, store: &Entity<Store>, cx: &App) {
         let store = store.read(cx);
-        let tabs = &store.tabs;
+        let tabs = &store.navigation.tabs;
         self.new_instance
             .take_if(|_| !tabs.contains(&Page::NewInstance));
-        self.accounts.take_if(|_| store.page != Page::Accounts);
-        self.news.take_if(|_| store.page != Page::News);
-        self.support.take_if(|_| store.page != Page::Support);
+        self.accounts
+            .take_if(|_| store.navigation.page != Page::Accounts);
+        self.news.take_if(|_| store.navigation.page != Page::News);
+        self.support
+            .take_if(|_| store.navigation.page != Page::Support);
         self.servers
             .retain(|id, _| tabs.contains(&Page::Server(id.clone())));
         self.instances
@@ -192,7 +194,7 @@ impl MainWindow {
     /// The current page, created when it's first shown.
     fn page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let store = &self.store;
-        match store.read(cx).page.clone() {
+        match store.read(cx).navigation.page.clone() {
             Page::Home => self.home.clone().into_any_element(),
             Page::Accounts => self
                 .accounts
@@ -341,12 +343,12 @@ impl MainWindow {
 
     /// What the player has to do so that Forb can update itself.
     fn copy_hint(&self, cx: &App) -> Option<impl IntoElement> {
-        if !self.store.read(cx).says_that_its_a_copy {
+        if !self.store.read(cx).own_update.says_that_its_a_copy {
             return None;
         }
         let close = widgets::close_button("close-copy-hint", texts(cx).close).on_click(on_store(
             |store, cx| {
-                store.says_that_its_a_copy = false;
+                store.own_update.says_that_its_a_copy = false;
                 cx.notify();
             },
         ));
@@ -363,8 +365,8 @@ impl MainWindow {
     fn forb_update(&self, cx: &App) -> Option<impl IntoElement + use<>> {
         let texts = texts(cx);
         let store = self.store.read(cx);
-        let update = store.forb_update.as_ref()?;
-        let (text, button) = match store.forb_update_state {
+        let update = store.own_update.found.as_ref()?;
+        let (text, button) = match store.own_update.state {
             ForbUpdateState::Hidden => return None,
             ForbUpdateState::Installed => {
                 let restart = Button::new("restart-forb")
@@ -398,7 +400,7 @@ impl MainWindow {
             .on_click(move |_, _, cx| cx.open_url(&page));
         let close = widgets::close_button("hide-forb-update", texts.close).on_click(on_store(
             |store, cx| {
-                store.forb_update_state = ForbUpdateState::Hidden;
+                store.own_update.state = ForbUpdateState::Hidden;
                 cx.notify();
             },
         ));
@@ -413,7 +415,7 @@ impl MainWindow {
 
     /// The instance that's shown.
     fn instance(&self, cx: &App) -> Option<Entity<InstancePage>> {
-        match &self.store.read(cx).page {
+        match &self.store.read(cx).navigation.page {
             Page::Instance(id) => self.instances.get(id).cloned(),
             _ => None,
         }
@@ -427,7 +429,7 @@ impl MainWindow {
 
     /// Focuses the search field of the page, if it has one.
     fn find(&self, window: &mut Window, cx: &mut Context<Self>) {
-        match &self.store.read(cx).page {
+        match &self.store.read(cx).navigation.page {
             Page::Home => self.home.update(cx, |it, cx| it.find(window, cx)),
             Page::Screenshots => {
                 if let Some(screenshots) = &self.screenshots {
@@ -551,7 +553,7 @@ impl MainWindow {
         .on_action(|_: &Zoom, window, _| window.zoom_window())
         .on_action(cx.listener(|this, _: &CloseTab, _, cx| {
             this.store.update(cx, |store, cx| {
-                let page = store.page.clone();
+                let page = store.navigation.page.clone();
                 store.close(&page, cx);
             });
         }))

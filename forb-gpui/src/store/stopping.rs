@@ -20,12 +20,13 @@ impl Store {
     pub(crate) fn stopper(&self, task: &Task) -> Option<Stopper> {
         match &task.kind {
             TaskKind::UpdateMods { instance_id, .. } => {
-                let updates = self.updates.get(instance_id);
+                let updates = self.installing.updates.get(instance_id);
                 let is_ours = updates.is_some_and(|it| it.installing());
                 is_ours.then(|| Stopper::Updates(instance_id.clone()))
             }
             TaskKind::PrepareVersion { version_id, loader } => {
                 let is_new = self
+                    .making
                     .creating
                     .as_ref()
                     .is_some_and(|it| it.version_id == *version_id && it.loader == *loader);
@@ -47,7 +48,7 @@ impl Store {
                 })
             }
             TaskKind::InstallProject { name } => {
-                let mut fitting = self.installs.iter().filter(
+                let mut fitting = self.installing.installs.iter().filter(
                     |(_, it)| matches!(it, Install::Running { name: its, .. } if its == name),
                 );
                 Some(Stopper::Install(fitting.next()?.0.clone()))

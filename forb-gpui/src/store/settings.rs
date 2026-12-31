@@ -1,6 +1,6 @@
 //! Settings, used right away and saved a moment after the last change.
 
-use std::{future::Future, io::ErrorKind, path::PathBuf, time::Duration};
+use std::{collections::HashMap, future::Future, io::ErrorKind, path::PathBuf, time::Duration};
 
 use forb_core::{
     Background, Forb, ForbError, ForbResult, GameSettings, InstanceId, OwnTheme, Settings, Theme,
@@ -22,10 +22,29 @@ pub(super) enum SettingsOf {
 /// How long to wait for the next key press before saving.
 pub(super) const SAVE_DELAY: Duration = Duration::from_millis(400);
 
+/// What Forb remembers about the player's own themes.
+#[derive(Default)]
+pub(crate) struct OwnThemes {
+    /// Counts changes of the player's own themes.
+    pub(crate) changes: u64,
+    /// The own theme that was shown last, which stays while its file has a mistake.
+    pub(super) last_shown: Option<(String, OwnTheme)>,
+    /// The own theme whose mistake the player was told about, and the mistake.
+    pub(super) mistake: Option<(String, String)>,
+}
+
+/// What's saved a moment after the last change.
+#[derive(Default)]
+pub(crate) struct Unsaved {
+    pub(super) settings: HashMap<SettingsOf, (GameSettings, Task<()>)>,
+    /// The notes that are saved soon, where new ones take the place of those before.
+    pub(super) notes: HashMap<InstanceId, (String, Task<()>)>,
+}
+
 impl Store {
     /// Reads `settings.kdl` again, unless something's about to be saved.
     pub(crate) fn reload_settings(&mut self, cx: &mut Context<Self>) {
-        if !self.saves.is_empty() {
+        if !self.unsaved.settings.is_empty() {
             return;
         }
 
@@ -83,7 +102,7 @@ impl Store {
         match self.forb.own_theme(name) {
             Ok(theme) => {
                 self.forget_mistake(name);
-                self.last_own_theme = Some((name.to_owned(), theme.clone()));
+                self.own_themes.last_shown = Some((name.to_owned(), theme.clone()));
                 return Some(theme);
             }
             Err(ForbError::Io(error)) if error.kind() == ErrorKind::NotFound => {
@@ -92,22 +111,22 @@ impl Store {
             }
             Err(error) => self.show_mistake(name, error),
         }
-        let last_shown = self.last_own_theme.as_ref();
+        let last_shown = self.own_themes.last_shown.as_ref();
         last_shown.filter(|it| it.0 == name).map(|it| it.1.clone())
     }
 
     /// Shows a mistake in a theme's file, once.
     fn show_mistake(&mut self, name: &str, error: ForbError) {
         let mistake = Some((name.to_owned(), error.to_string()));
-        if self.theme_mistake != mistake {
-            self.theme_mistake = mistake;
+        if self.own_themes.mistake != mistake {
+            self.own_themes.mistake = mistake;
             self.show_problem(error);
         }
     }
 
     /// Stops showing the mistake in a theme's file, which is gone.
     fn forget_mistake(&mut self, name: &str) {
-        let Some((_, mistake)) = self.theme_mistake.take_if(|it| it.0 == name) else {
+        let Some((_, mistake)) = self.own_themes.mistake.take_if(|it| it.0 == name) else {
             return;
         };
         if self
@@ -137,7 +156,7 @@ impl Store {
                             _ => this.forget_mistake(&name),
                         }
                     }
-                    this.theme_changes += 1;
+                    this.own_themes.changes += 1;
                     this.show_appearance(cx);
                     cx.notify();
                 });
@@ -154,7 +173,7 @@ impl Store {
             cx,
             move |forb| async move { forb.import_theme(&path).await },
             |this, imported, cx| {
-                this.theme_changes += 1;
+                this.own_themes.changes += 1;
                 this.change_settings(cx, |it| {
                     it.appearance.theme = Some(Theme::Own(imported.name));
                     if let Some(picture) = imported.background {
@@ -249,7 +268,7 @@ impl Store {
                 let _ = this.update(cx, |this, cx| this.save_now(&scope, cx));
             }
         });
-        self.saves.insert(scope, (game_settings, task));
+        self.unsaved.settings.insert(scope, (game_settings, task));
         cx.notify();
     }
 
@@ -266,7 +285,7 @@ impl Store {
         &mut self,
         scope: &SettingsOf,
     ) -> Option<impl Future<Output = ForbResult<()>> + Send + use<>> {
-        let (game_settings, waiting_task) = self.saves.remove(scope)?;
+        let (game_settings, waiting_task) = self.unsaved.settings.remove(scope)?;
         // It can be the task that called this.
         waiting_task.detach();
 

@@ -30,7 +30,7 @@ pub(super) fn import(store: &Store, cx: &App) -> Div {
         .flex_col()
         .gap(px(16.))
         .child(widgets::quiet(
-            if store.importable.is_empty() {
+            if store.importing.importable.is_empty() {
                 texts.nothing_to_import
             } else {
                 texts.import_hint
@@ -43,6 +43,7 @@ pub(super) fn import(store: &Store, cx: &App) -> Div {
 /// The instances of one launcher, or `None` if it has none.
 fn group(index: usize, launcher: OtherLauncher, store: &Store, cx: &App) -> Option<Div> {
     let instances: Vec<_> = store
+        .importing
         .importable
         .iter()
         .enumerate()
@@ -80,7 +81,7 @@ fn group(index: usize, launcher: OtherLauncher, store: &Store, cx: &App) -> Opti
 fn row(index: usize, instance: &ImportableInstance, store: &Store, cx: &App) -> impl IntoElement {
     let texts = texts(cx);
     let key = import_key(instance);
-    let state = store.imports.get(&key);
+    let state = store.importing.imports.get(&key);
     let problem = match (&instance.problem, state) {
         (Some(ImportProblem::Loader(loader)), _) => Some((texts.import_no_loader)(loader)),
         (Some(ImportProblem::OwnPart(part)), _) => Some((texts.import_own_part)(part)),

@@ -53,7 +53,7 @@ pub(crate) fn instance_menu(
     };
     let folders = store.instances.folders();
     let is_modpack = instance.is_modpack;
-    let has_others = !store.importable.is_empty();
+    let has_others = !store.importing.importable.is_empty();
     let (folder, server, shortcut) = (id.clone(), id.clone(), id.clone());
     if let Some(previous) = instance.previous_pack {
         let name = match previous {

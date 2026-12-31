@@ -251,6 +251,7 @@ impl Browser {
             return None;
         }
         let found = store
+            .installing
             .installed
             .get(self.instance.as_ref()?)?
             .iter()

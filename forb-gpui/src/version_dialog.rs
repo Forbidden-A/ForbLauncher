@@ -61,7 +61,7 @@ pub(crate) fn show(id: &InstanceId, window: &mut Window, cx: &mut App) {
     let Some(instance) = store.read(cx).instances.get(id).cloned() else {
         return;
     };
-    if store.read(cx).versions.is_none() {
+    if store.read(cx).making.versions.is_none() {
         store.update(cx, |store, cx| store.load_versions(cx));
     }
 
@@ -210,7 +210,7 @@ impl VersionDialog {
     fn list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.look_at_mods(cx);
         let store = Store::global(cx);
-        if let Some(versions) = &store.read(cx).versions {
+        if let Some(versions) = &store.read(cx).making.versions {
             let wanted = versions.to_choose(self.included, Some(&self.version));
             let wanted = wanted.into_iter();
             let ids: Vec<SharedString> = wanted.map(|it| (&it.id).into()).collect();
@@ -232,7 +232,7 @@ impl VersionDialog {
         if self.listed.as_ref() == Some(&key) {
             return;
         }
-        let known = store.read(cx).loader_versions.get(&key).cloned();
+        let known = store.read(cx).making.loader_versions.get(&key).cloned();
         match known {
             None if self.wanted.as_ref() == Some(&key) => {}
             None => {
@@ -290,7 +290,7 @@ impl VersionDialog {
 
     /// Whether the chosen loader has nothing for the chosen version.
     fn lacks_loader(&self, cx: &App) -> bool {
-        let known = &Store::global(cx).read(cx).loader_versions;
+        let known = &Store::global(cx).read(cx).making.loader_versions;
         let found = self
             .loader
             .and_then(|kind| known.get(&(kind, self.version.clone())));

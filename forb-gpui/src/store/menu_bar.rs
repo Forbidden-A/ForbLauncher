@@ -52,7 +52,7 @@ impl Store {
             }
             let _ = this.update(cx, |this, cx| {
                 // The game can be over by now.
-                if !this.wants_hidden {
+                if !this.playing.wants_hidden {
                     return;
                 }
                 if this.can_stay_in_menu_bar() {

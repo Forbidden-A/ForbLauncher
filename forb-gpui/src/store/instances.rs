@@ -1,9 +1,10 @@
 //! Making, changing and deleting instances, and what the sandbox blocked in them.
 
-use std::{future::Future, path::PathBuf};
+use std::{collections::HashMap, future::Future, path::PathBuf};
 
 use forb_core::{
-    Collection, CopyParts, Flower, ForbResult, Frame, Instance, InstanceId, Kit, Loader, LoaderKind,
+    Collection, CopyParts, Flower, ForbResult, Frame, GameVersions, Instance, InstanceId, Kit,
+    Loader, LoaderKind, LoaderVersion,
 };
 use gpui_kit::*;
 
@@ -31,6 +32,15 @@ pub(crate) struct NewDetails {
     pub(crate) memory_mb: Option<u32>,
 }
 
+/// What a new instance can have, and the one that's being made.
+#[derive(Default)]
+pub(crate) struct Making {
+    pub(crate) versions: Option<GameVersions>,
+    /// By loader and version of Minecraft, or `None` while they're being loaded.
+    pub(crate) loader_versions: HashMap<(LoaderKind, String), Option<Vec<LoaderVersion>>>,
+    pub(crate) creating: Option<Creating>,
+}
+
 impl Store {
     /// The name of an instance, with its folder if another one has the same name.
     pub(crate) fn tab_name(&self, instance: &Instance) -> String {
@@ -46,7 +56,7 @@ impl Store {
     /// Every instance in the order that the player chose.
     pub(crate) fn sorted(&self) -> Vec<&Instance> {
         let sort = self.settings.appearance.sort.unwrap_or_default();
-        self.instances.sorted(sort, self.versions.as_ref())
+        self.instances.sorted(sort, self.making.versions.as_ref())
     }
 
     /// Whether the offer to bring back the deleted instance `name` is hidden.
@@ -82,7 +92,7 @@ impl Store {
         let forb = self.forb.clone();
         let command = async move { forb.game_versions().await };
         Self::run_or_show(cx, command, |this, versions, _| {
-            this.versions = Some(versions);
+            this.making.versions = Some(versions);
         });
     }
 
@@ -94,22 +104,22 @@ impl Store {
         cx: &mut Context<Self>,
     ) {
         let key = (kind, version_id.to_owned());
-        if self.loader_versions.contains_key(&key) {
+        if self.making.loader_versions.contains_key(&key) {
             return;
         }
 
-        self.loader_versions.insert(key.clone(), None);
+        self.making.loader_versions.insert(key.clone(), None);
         let command = {
             let (forb, version_id) = (self.forb.clone(), key.1.clone());
             async move { forb.loader_versions(kind, &version_id).await }
         };
         ui::run(cx, command, move |this, result, _| match result {
             Ok(versions) => {
-                this.loader_versions.insert(key, Some(versions));
+                this.making.loader_versions.insert(key, Some(versions));
             }
             Err(error) => {
                 // Without an entry, choosing the loader again tries again.
-                this.loader_versions.remove(&key);
+                this.making.loader_versions.remove(&key);
                 this.show_problem(error);
             }
         })
@@ -151,13 +161,13 @@ impl Store {
             }
         };
         let task = ui::run(cx, command, |this, result: ForbResult<Instance>, cx| {
-            this.creating = None;
+            this.making.creating = None;
             match result {
                 Ok(instance) => {
                     if let Some(kit) = kit {
                         this.install_kit(&instance, kit, cx);
                     }
-                    let has_waited = this.page == Page::NewInstance;
+                    let has_waited = this.navigation.page == Page::NewInstance;
                     this.close(&Page::NewInstance, cx);
                     if has_waited {
                         this.open(Page::Instance(instance.id), cx);
@@ -167,7 +177,7 @@ impl Store {
             }
         });
         self.problem = None;
-        self.creating = Some(Creating {
+        self.making.creating = Some(Creating {
             name,
             version_id,
             loader,
@@ -216,7 +226,7 @@ impl Store {
 
     /// Cancels the instance that's being made by dropping its task.
     pub(crate) fn cancel_creating(&mut self, cx: &mut Context<Self>) {
-        self.creating = None;
+        self.making.creating = None;
         cx.notify();
     }
 
@@ -268,12 +278,12 @@ impl Store {
                 let _ = this.update(cx, |this, cx| this.save_notes_now(id, cx));
             }
         });
-        self.notes.insert(id.clone(), (notes, task));
+        self.unsaved.notes.insert(id.clone(), (notes, task));
     }
 
     /// Saves the notes that are waiting, if there are any.
     fn save_notes_now(&mut self, id: InstanceId, cx: &mut Context<Self>) {
-        let Some((notes, waiting_task)) = self.notes.remove(&id) else {
+        let Some((notes, waiting_task)) = self.unsaved.notes.remove(&id) else {
             return;
         };
         // It's the task that called this.

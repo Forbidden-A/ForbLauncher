@@ -14,28 +14,24 @@ mod tabs;
 mod updates;
 mod windows;
 
-use std::{
-    collections::{HashMap, HashSet},
-    future::Future,
-    mem,
-    rc::Rc,
-    time::Duration,
-};
+use std::{future::Future, mem, rc::Rc, time::Duration};
 
 use forb_core::{
-    AccountId, AccountsSnapshot, BlockedDownload, Forb, ForbError, ForbResult, ForbUpdate,
-    GameLink, GameSettings, GameVersions, GamesSnapshot, ImportableInstance, InstalledProject,
-    InstanceId, InstancesSnapshot, LastTab, LastWindow, LoaderKind, LoaderVersion, OwnTheme,
-    Settings, TasksSnapshot, runs_as_copy,
+    AccountsSnapshot, BlockedDownload, Forb, ForbError, ForbResult, GameLink, GamesSnapshot,
+    InstanceId, InstancesSnapshot, Settings, TasksSnapshot,
 };
 use gpui_kit::*;
 use tracing::error;
 
 use crate::{texts::texts, ui};
-use accounts::Head;
-use beside::Beside;
-use imports::ImportKey;
-use settings::{SettingsOf, save};
+use accounts::SigningIn;
+use games::Playing;
+use imports::Importing;
+use installs::Installing;
+use instances::Making;
+use itself::OwnUpdate;
+use settings::{OwnThemes, Unsaved, save};
+use tabs::Navigation;
 use windows::Windows;
 
 pub(crate) use accounts::needs_sign_in;
@@ -56,98 +52,39 @@ const STOP_DELAY: Duration = Duration::from_millis(60);
 /// What every page shares, with core's snapshots and commands.
 pub(crate) struct Store {
     pub(crate) forb: Forb,
-    pub(crate) page: Page,
-    /// What `Page::NewInstance` shows.
-    pub(crate) new_from: NewFrom,
-    /// The pages that were shown before `page`, with the last one at the end.
-    before: Vec<Page>,
-    /// The pages with a tab after Home's.
-    pub(crate) tabs: Vec<Page>,
-    /// The tabs that were closed, the last one at the end.
-    closed: Vec<Page>,
-    /// The tabs of the last start that weren't opened again yet.
-    last_tabs: Vec<LastTab>,
-    /// How the window looks, as it was saved last.
-    pub(crate) last_window: LastWindow,
-    /// A new look takes the place of the one before.
-    saving_window: Task<()>,
+    // The newest snapshots of core.
     pub(crate) instances: InstancesSnapshot,
     pub(crate) games: GamesSnapshot,
     pub(crate) tasks: TasksSnapshot,
     pub(crate) settings: Settings,
     pub(crate) accounts: AccountsSnapshot,
-    windows: Windows,
-    heads: HashMap<AccountId, Head>,
-    /// The account that the player chose to dress, where `None` is the default one.
-    pub(crate) dressed: Option<AccountId>,
-    pub(crate) versions: Option<GameVersions>,
-    /// By loader and version of Minecraft, or `None` while they're being loaded.
-    pub(crate) loader_versions: HashMap<(LoaderKind, String), Option<Vec<LoaderVersion>>>,
-    pub(crate) creating: Option<Creating>,
-    /// The instances of other launchers.
-    pub(crate) importable: Vec<ImportableInstance>,
-    /// By launcher, and the name of the instance's folder there.
-    pub(crate) imports: HashMap<ImportKey, Import>,
-    /// Whether an import worked since the player was last told.
-    has_imported: bool,
-    /// The deleted instance that the player doesn't want back.
-    hidden_deleted: Option<String>,
-    /// A newer version of Forb.
-    pub(crate) forb_update: Option<ForbUpdate>,
-    pub(crate) forb_update_state: ForbUpdateState,
-    /// What the lines in the menu bar's menu do.
-    menu_bar_items: Vec<Option<menu_bar::MenuBarItem>>,
-    /// The games that were running at the last look.
-    seen_games: HashSet<u64>,
-    /// The games that the player heard about once they were ready.
-    announced: HashSet<u64>,
-    /// Counts changes of files in instances, for pages that show them.
-    pub(crate) file_changes: u64,
-    /// Counts changes of the player's own themes.
-    pub(crate) theme_changes: u64,
-    /// The own theme that was shown last, which stays while its file has a mistake.
-    last_own_theme: Option<(String, OwnTheme)>,
-    /// The own theme whose mistake the player was told about, and the mistake.
-    theme_mistake: Option<(String, String)>,
-    /// `file_changes` when each running game was seen first.
-    changes_before: HashMap<InstanceId, u64>,
-    /// Whether the window was hidden for a game.
-    pub(crate) wants_hidden: bool,
-    /// Whether the player sees Forb's window.
-    pub(crate) is_in_front: bool,
-    /// By project, and the instance that gets it.
-    pub(crate) installs: HashMap<InstallKey, Install>,
-    /// What's already in an instance, for each one whose projects were looked at.
-    pub(crate) installed: HashMap<InstanceId, Vec<InstalledProject>>,
-    /// By instance, for each one that was opened.
-    pub(crate) updates: HashMap<InstanceId, ModUpdates>,
-    /// The instances whose updates are searched next.
-    uncounted: Vec<InstanceId>,
     /// What Forb waits for until the player downloaded it in a browser.
     pub(crate) blocked_downloads: Vec<BlockedDownload>,
+    // What the window itself knows, each part with its methods in a file of its own.
+    pub(crate) navigation: Navigation,
+    pub(crate) signing_in: SigningIn,
+    pub(crate) making: Making,
+    pub(crate) importing: Importing,
+    pub(crate) installing: Installing,
+    pub(crate) playing: Playing,
+    pub(crate) own_themes: OwnThemes,
+    pub(crate) own_update: OwnUpdate,
+    pub(crate) unsaved: Unsaved,
+    windows: Windows,
     /// What went wrong last, shown until the player closes it.
     pub(crate) problem: Option<ForbError>,
     /// What tries again, if that can solve the problem.
     pub(crate) retry: Option<Retry>,
-    /// Whether macOS runs a copy of Forb that can't update itself, until the player closes it.
-    pub(crate) says_that_its_a_copy: bool,
+    /// Counts changes of files in instances, for pages that show them.
+    pub(crate) file_changes: u64,
+    /// Whether the player sees Forb's window.
+    pub(crate) is_in_front: bool,
+    /// The deleted instance that the player doesn't want back.
+    hidden_deleted: Option<String>,
+    /// What the lines in the menu bar's menu do.
+    menu_bar_items: Vec<Option<menu_bar::MenuBarItem>>,
     /// In bytes, on the disk with Forb's files.
     pub(crate) free_space: Option<u64>,
-    /// Dropping one cancels the preparation, or asks the game to quit.
-    plays: HashMap<InstanceId, Task<()>>,
-    /// The same for games of other accounts.
-    plays_beside: HashMap<Beside, Task<()>>,
-    /// Those that start again once their game has quit.
-    restarting: HashSet<InstanceId>,
-    /// The servers that Forb runs until they're dropped.
-    servers: HashMap<InstanceId, Task<()>>,
-    /// Dropping it cancels the sign-in.
-    sign_in: Option<Task<()>>,
-    ended: HashMap<InstanceId, Ended>,
-    ended_beside: HashMap<Beside, Ended>,
-    saves: HashMap<SettingsOf, (GameSettings, Task<()>)>,
-    /// The notes that are saved soon, where new ones take the place of those before.
-    notes: HashMap<InstanceId, (String, Task<()>)>,
     _watch: Task<()>,
     _theme_watch: Task<()>,
     _reminder: Task<()>,
@@ -169,59 +106,29 @@ impl Store {
         let last_window = forb.last_window();
         let store = cx.new(|cx| {
             let mut store = Self {
-                page: Page::Home,
-                new_from: NewFrom::default(),
-                before: Vec::new(),
-                tabs: Vec::new(),
-                closed: Vec::new(),
-                last_tabs: last_window.tabs.clone(),
-                last_window,
-                saving_window: Task::ready(()),
+                navigation: Navigation::new(last_window),
                 instances: InstancesSnapshot::default(),
                 games: GamesSnapshot::default(),
                 tasks: forb.tasks(),
                 settings: Settings::default(),
                 accounts: AccountsSnapshot::default(),
                 windows: Windows::default(),
-                heads: HashMap::new(),
-                dressed: None,
-                sign_in: None,
-                versions: None,
-                loader_versions: HashMap::new(),
-                creating: None,
-                importable: Vec::new(),
-                imports: HashMap::new(),
-                has_imported: false,
+                signing_in: SigningIn::default(),
+                making: Making::default(),
+                importing: Importing::default(),
                 hidden_deleted: None,
-                forb_update: None,
-                forb_update_state: ForbUpdateState::Found,
+                own_update: OwnUpdate::new(),
                 menu_bar_items: Vec::new(),
-                seen_games: HashSet::new(),
-                announced: HashSet::new(),
+                playing: Playing::default(),
                 file_changes: 0,
-                theme_changes: 0,
-                last_own_theme: None,
-                theme_mistake: None,
-                changes_before: HashMap::new(),
-                wants_hidden: false,
+                own_themes: OwnThemes::default(),
                 is_in_front: true,
-                installs: HashMap::new(),
-                installed: HashMap::new(),
-                updates: HashMap::new(),
-                uncounted: Vec::new(),
+                installing: Installing::default(),
                 blocked_downloads: Vec::new(),
                 problem: None,
                 retry: None,
-                says_that_its_a_copy: runs_as_copy(),
                 free_space: None,
-                plays: HashMap::new(),
-                plays_beside: HashMap::new(),
-                restarting: HashSet::new(),
-                servers: HashMap::new(),
-                ended: HashMap::new(),
-                ended_beside: HashMap::new(),
-                saves: HashMap::new(),
-                notes: HashMap::new(),
+                unsaved: Unsaved::default(),
                 _watch: Self::watch(forb.clone(), cx),
                 _theme_watch: Self::watch_themes(forb.clone(), cx),
                 _reminder: Self::remind(cx),
@@ -290,14 +197,14 @@ impl Store {
 
     /// Saves what's waiting, and lets running games go on without Forb.
     fn before_quitting(&mut self, cx: &mut Context<Self>) -> impl Future<Output = ()> + use<> {
-        for (_, play) in self.plays.drain() {
+        for (_, play) in self.playing.plays.drain() {
             play.detach();
         }
-        for (_, play) in self.plays_beside.drain() {
+        for (_, play) in self.playing.plays_beside.drain() {
             play.detach();
         }
-        let has_servers = !self.servers.is_empty();
-        for (id, server) in self.servers.drain() {
+        let has_servers = !self.playing.servers.is_empty();
+        for (id, server) in self.playing.servers.drain() {
             self.forb.stop_server(&id);
             server.detach();
         }
@@ -305,8 +212,8 @@ impl Store {
         let timer = cx.background_executor().timer(STOP_DELAY);
         let forb = self.forb.clone();
         let settings = self.settings.clone();
-        let saves = mem::take(&mut self.saves);
-        let notes = mem::take(&mut self.notes);
+        let saves = mem::take(&mut self.unsaved.settings);
+        let notes = mem::take(&mut self.unsaved.notes);
         async move {
             for (scope, (game_settings, _)) in saves {
                 let _ = save(&forb, &scope, &settings, &game_settings).await;

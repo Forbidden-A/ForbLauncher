@@ -24,9 +24,13 @@ pub(crate) fn all_updates(store: &Store, cx: &App) -> impl IntoElement {
         .iter()
         .filter(|it| it.loader.is_some())
         .collect();
-    let is_searching = modded
-        .iter()
-        .any(|it| store.updates.get(&it.id).is_some_and(ModUpdates::searching));
+    let is_searching = modded.iter().any(|it| {
+        store
+            .installing
+            .updates
+            .get(&it.id)
+            .is_some_and(ModUpdates::searching)
+    });
     let count = |it: &&&Instance| {
         let found = store.found_updates(&it.id);
         found.is_some_and(|it| !it.updates.is_empty())
@@ -88,7 +92,7 @@ pub(crate) fn all_updates(store: &Store, cx: &App) -> impl IntoElement {
 /// One instance, with how many updates it has.
 fn row(index: usize, instance: &Instance, store: &Store, cx: &App) -> impl IntoElement {
     let texts = texts(cx);
-    let updates = store.updates.get(&instance.id);
+    let updates = store.installing.updates.get(&instance.id);
     let found = store.found_updates(&instance.id);
     let count = found.map(|it| it.updates.len());
     let is_installing = updates.is_some_and(ModUpdates::installing);

@@ -1,11 +1,11 @@
 //! Installing mods, modpacks and other files.
 
-use std::path::PathBuf;
+use std::{collections::HashMap, path::PathBuf};
 
-use forb_core::{FileKind, Forb, ForbResult, InstanceId, Platform, Project};
+use forb_core::{FileKind, Forb, ForbResult, InstalledProject, InstanceId, Platform, Project};
 use gpui_kit::*;
 
-use super::{NewFrom, Page, SearchedBy, Store};
+use super::{ModUpdates, NewFrom, Page, SearchedBy, Store};
 use crate::{
     texts,
     ui::{self, Wanted},
@@ -29,6 +29,19 @@ pub(crate) enum Install {
     },
     /// The instance that a modpack became.
     Made(InstanceId),
+}
+
+/// What instances have from platforms, get, and could update.
+#[derive(Default)]
+pub(crate) struct Installing {
+    /// By project, and the instance that gets it.
+    pub(crate) installs: HashMap<InstallKey, Install>,
+    /// What's already in an instance, for each one whose projects were looked at.
+    pub(crate) installed: HashMap<InstanceId, Vec<InstalledProject>>,
+    /// By instance, for each one that was opened.
+    pub(crate) updates: HashMap<InstanceId, ModUpdates>,
+    /// The instances whose updates are searched next.
+    pub(super) uncounted: Vec<InstanceId>,
 }
 
 impl Store {
@@ -88,14 +101,16 @@ impl Store {
                     this.files_changed(cx);
                 }
                 // This runs in that task and can't drop it.
-                if let Some(Install::Running { task, .. }) = this.installs.remove(&key) {
+                if let Some(Install::Running { task, .. }) = this.installing.installs.remove(&key) {
                     task.detach();
                 }
                 this.notify_if_ok(&name, texts::texts(cx).now_installed, &result, cx);
                 match result {
                     Ok(Some(made)) => {
                         this.say_what_is_off(&made, cx);
-                        this.installs.insert(key, Install::Made(made.clone()));
+                        this.installing
+                            .installs
+                            .insert(key, Install::Made(made.clone()));
                         this.leave_modpacks(made, cx);
                     }
                     Ok(None) => {}
@@ -104,22 +119,25 @@ impl Store {
             }
         });
         self.problem = None;
-        self.installs.insert(key, Install::Running { name, task });
+        self.installing
+            .installs
+            .insert(key, Install::Running { name, task });
         cx.notify();
     }
 
     /// Closes the page that led to a new modpack and opens it if the player waited there,
     /// unless another one is still being installed.
     fn leave_modpacks(&mut self, made: InstanceId, cx: &mut Context<Self>) {
-        let is_busy = self.installs.iter().any(|(key, install)| {
+        let is_busy = self.installing.installs.iter().any(|(key, install)| {
             key.instance.is_none() && matches!(install, Install::Running { .. })
         });
         // The player can be making another instance there.
-        let is_left = self.new_from != NewFrom::Modpacks || self.creating.is_some();
-        if is_busy || is_left || !self.tabs.contains(&Page::NewInstance) {
+        let is_left =
+            self.navigation.new_from != NewFrom::Modpacks || self.making.creating.is_some();
+        if is_busy || is_left || !self.navigation.tabs.contains(&Page::NewInstance) {
             return;
         }
-        let has_waited = self.page == Page::NewInstance;
+        let has_waited = self.navigation.page == Page::NewInstance;
         self.close(&Page::NewInstance, cx);
         if has_waited {
             self.open(Page::Instance(made), cx);
@@ -186,7 +204,7 @@ impl Store {
 
     /// Cancels an install by dropping its task.
     pub(crate) fn cancel_install(&mut self, key: &InstallKey, cx: &mut Context<Self>) {
-        self.installs.remove(key);
+        self.installing.installs.remove(key);
         cx.notify();
     }
 
@@ -198,14 +216,14 @@ impl Store {
             async move { forb.installed_projects(&id).await }
         };
         Self::run_or_show(cx, command, |this, installed, cx| {
-            this.installed.insert(id.clone(), installed);
+            this.installing.installed.insert(id.clone(), installed);
             let forb = this.forb.clone();
             let command = {
                 let id = id.clone();
                 async move { forb.find_twins(&id).await }
             };
             Self::run_or_show(cx, command, |this, installed, _| {
-                this.installed.insert(id, installed);
+                this.installing.installed.insert(id, installed);
             });
         });
     }

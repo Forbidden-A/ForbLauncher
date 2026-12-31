@@ -180,7 +180,7 @@ impl SettingsPage {
                 this.network_changed(event, cx);
             }),
             cx.observe_in(store, window, |this, store, window, cx| {
-                let theme_changes = store.read(cx).theme_changes;
+                let theme_changes = store.read(cx).own_themes.changes;
                 if this.theme_changes != theme_changes {
                     this.theme_changes = theme_changes;
                     this.read_lists(cx);
@@ -224,7 +224,7 @@ impl SettingsPage {
             freeing: None,
             is_moving: false,
             file_changes: store.read(cx).file_changes,
-            theme_changes: store.read(cx).theme_changes,
+            theme_changes: store.read(cx).own_themes.changes,
             _subscriptions: subscriptions,
         };
         page.read_lists(cx);

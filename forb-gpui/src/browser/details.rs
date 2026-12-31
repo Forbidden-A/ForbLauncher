@@ -186,7 +186,7 @@ impl Browser {
         let store = self.store.read(cx);
         let key = self.key(project);
         let button = Button::new(("install", index)).flex_none();
-        match store.installs.get(&key) {
+        match store.installing.installs.get(&key) {
             Some(Install::Running { .. }) => {
                 let percent = store.install_fraction(project).map(|it| (it * 100.) as u32);
                 let label = match percent {
@@ -218,7 +218,7 @@ impl Browser {
                 && let Some(update) = self.update(project, store) =>
             {
                 let (id, update) = (id.clone(), update.clone());
-                let updates = store.updates.get(&id);
+                let updates = store.installing.updates.get(&id);
                 button
                     .label(texts.update)
                     .loading(updates.is_some_and(ModUpdates::installing))
@@ -261,7 +261,7 @@ impl Browser {
             .map(|it| it.id.clone());
         let installed = self.installed(project, store);
         let running = matches!(
-            store.installs.get(&self.key(project)),
+            store.installing.installs.get(&self.key(project)),
             Some(Install::Running { .. })
         );
         let pointless = running || chosen.is_none() || installed == chosen.as_deref();

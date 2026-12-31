@@ -79,7 +79,7 @@ impl FilesPage {
             }),
             cx.observe(store, |this, store, cx| {
                 let store = store.read(cx);
-                let updates = store.updates.get(&this.id);
+                let updates = store.installing.updates.get(&this.id);
                 let changing = store.play_state(&this.id) != PlayState::Ready
                     || updates.is_some_and(ModUpdates::installing);
                 let has_changed = this.file_changes != store.file_changes;

@@ -1,6 +1,6 @@
 //! Imports from other launchers and files, one after the other.
 
-use std::{mem, path::PathBuf};
+use std::{collections::HashMap, mem, path::PathBuf};
 
 use forb_core::{
     Forb, ForbError, ImportableInstance, InstanceId, OtherLauncher, PackAbout, ProjectKind,
@@ -71,6 +71,17 @@ fn ask_to_import(path: PathBuf, about: &PackAbout, cx: &mut App) {
     });
 }
 
+/// What other launchers have, and how far each import is.
+#[derive(Default)]
+pub(crate) struct Importing {
+    /// The instances of other launchers.
+    pub(crate) importable: Vec<ImportableInstance>,
+    /// By launcher, and the name of the instance's folder there.
+    pub(crate) imports: HashMap<ImportKey, Import>,
+    /// Whether an import worked since the player was last told.
+    pub(super) has_imported: bool,
+}
+
 impl Store {
     /// Tells the player if a new instance has mods that are switched off, which packs do
     /// with optional ones.
@@ -90,12 +101,15 @@ impl Store {
     pub(crate) fn reload_importable(&mut self, cx: &mut Context<Self>) {
         let forb = self.forb.clone();
         let command = async move { forb.all_importable().await };
-        ui::run(cx, command, |this, found, _| this.importable = found).detach();
+        ui::run(cx, command, |this, found, _| {
+            this.importing.importable = found
+        })
+        .detach();
     }
 
     /// Whether `instance` has no problem and isn't imported.
     pub(crate) fn can_import(&self, instance: &ImportableInstance) -> bool {
-        let is_open = match self.imports.get(&import_key(instance)) {
+        let is_open = match self.importing.imports.get(&import_key(instance)) {
             None | Some(Import::Failed(_)) => true,
             // The player can have deleted it since.
             Some(Import::Done(id)) => self.instances.get(id).is_none(),
@@ -106,19 +120,20 @@ impl Store {
 
     /// Imports an instance of another launcher once those before it are done.
     pub(crate) fn import(&mut self, key: ImportKey, cx: &mut Context<Self>) {
-        self.imports.insert(key, Import::Waiting);
+        self.importing.imports.insert(key, Import::Waiting);
         self.import_next(cx);
     }
 
     /// Imports every instance of a launcher that can be imported.
     pub(crate) fn import_all(&mut self, from: OtherLauncher, cx: &mut Context<Self>) {
         let instances = self
+            .importing
             .importable
             .iter()
             .filter(|it| it.launcher == from && self.can_import(it));
         let keys: Vec<_> = instances.map(import_key).collect();
         for key in keys {
-            self.imports.insert(key, Import::Waiting);
+            self.importing.imports.insert(key, Import::Waiting);
         }
         self.import_next(cx);
     }
@@ -154,7 +169,9 @@ impl Store {
                 this.notify_player(&made.name, texts::texts(cx).now_installed, cx);
                 this.say_what_is_off(&made.id, cx);
                 // The player is done there.
-                if this.page == Page::NewInstance && this.new_from == NewFrom::File {
+                if this.navigation.page == Page::NewInstance
+                    && this.navigation.new_from == NewFrom::File
+                {
                     this.close(&Page::NewInstance, cx);
                 }
                 this.open(Page::Instance(made.id), cx);
@@ -180,17 +197,17 @@ impl Store {
     /// Starts the next waiting import, unless one is running.
     fn import_next(&mut self, cx: &mut Context<Self>) {
         cx.notify();
-        let mut states = self.imports.values();
+        let mut states = self.importing.imports.values();
         if states.any(|state| matches!(state, Import::Running(_))) {
             return;
         }
         let waiting = |instance: &&ImportableInstance| {
-            let state = self.imports.get(&import_key(instance));
+            let state = self.importing.imports.get(&import_key(instance));
             matches!(state, Some(Import::Waiting))
         };
-        let Some(next) = self.importable.iter().find(waiting) else {
+        let Some(next) = self.importing.importable.iter().find(waiting) else {
             // The page has what went wrong with the others.
-            if mem::take(&mut self.has_imported) {
+            if mem::take(&mut self.importing.has_imported) {
                 self.notify_player("Forb", texts::texts(cx).import_done, cx);
             }
             return;
@@ -206,18 +223,18 @@ impl Store {
             move |this, result, cx| {
                 let state = match result {
                     Ok(instance) => {
-                        this.has_imported = true;
+                        this.importing.has_imported = true;
                         Import::Done(instance.id)
                     }
                     Err(error) => Import::Failed(error),
                 };
                 // The task that's replaced here is the one running this.
-                if let Some(Import::Running(task)) = this.imports.insert(key, state) {
+                if let Some(Import::Running(task)) = this.importing.imports.insert(key, state) {
                     task.detach();
                 }
                 this.import_next(cx);
             }
         });
-        self.imports.insert(key, Import::Running(task));
+        self.importing.imports.insert(key, Import::Running(task));
     }
 }
