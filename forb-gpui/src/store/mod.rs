@@ -172,7 +172,7 @@ impl Store {
                     this.accounts = this.forb.accounts();
                     this.blocked_downloads = this.forb.blocked_downloads();
                     this.note_changes();
-                    this.look_at_heads(cx);
+                    this.load_new_heads(cx);
                     this.close_missing_tabs();
                     this.open_last_tabs();
                     this.draw_changed_windows(cx);
@@ -195,7 +195,7 @@ impl Store {
         })
     }
 
-    /// Saves what's waiting, and lets running games go on without Forb.
+    /// Saves what's waiting and stops the servers, while running games go on without Forb.
     fn before_quitting(&mut self, cx: &mut Context<Self>) -> impl Future<Output = ()> + use<> {
         for (_, play) in self.playing.plays.drain() {
             play.detach();

@@ -72,8 +72,8 @@ impl Store {
         self.signing_in.heads.get(account)?.picture.clone()
     }
 
-    /// Gets the heads of new accounts: the one that Forb knows, then the current one.
-    pub(super) fn look_at_heads(&mut self, cx: &mut Context<Self>) {
+    /// Loads the heads of new accounts, and drops those of accounts that are gone.
+    pub(super) fn load_new_heads(&mut self, cx: &mut Context<Self>) {
         let accounts = &self.accounts.accounts;
         let removed_heads = self
             .signing_in

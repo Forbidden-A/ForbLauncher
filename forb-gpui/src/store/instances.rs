@@ -77,7 +77,7 @@ impl Store {
         Self::run_or_show(cx, command, |this, (), cx| {
             // The snapshot that the store has can be older.
             this.instances = this.forb.instances();
-            this.count_updates(cx);
+            this.search_all_updates(cx);
         });
         let forb = self.forb.clone();
         let command = async move { forb.free_space().await };

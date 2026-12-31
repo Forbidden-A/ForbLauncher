@@ -35,14 +35,14 @@ impl From<WindowShape> for Place {
 }
 
 /// A picture on the screen, with the key that says what it was drawn from.
-struct Shown {
+struct ShownPicture {
     key: String,
     picture: Arc<RenderImage>,
 }
 
 /// What an instance's pictures depend on.
 #[derive(Clone, PartialEq)]
-struct Drawn {
+struct PictureSource {
     id: InstanceId,
     frame: Frame,
     icon: Option<PathBuf>,
@@ -52,10 +52,10 @@ struct Drawn {
 
 /// Every picture that's shown right now.
 pub(crate) struct Windows {
-    background: Option<Shown>,
-    pictures: HashMap<(InstanceId, Place), Shown>,
-    /// The instances as they were drawn last.
-    drawn: Vec<Drawn>,
+    background: Option<ShownPicture>,
+    pictures: HashMap<(InstanceId, Place), ShownPicture>,
+    /// What the pictures were drawn from last.
+    sources: Vec<PictureSource>,
     drawing: Task<()>,
     /// The width of each wide window that a page shows.
     widths: HashMap<InstanceId, u32>,
@@ -68,7 +68,7 @@ impl Default for Windows {
         Self {
             background: None,
             pictures: HashMap::new(),
-            drawn: Vec::new(),
+            sources: Vec::new(),
             drawing: Task::ready(()),
             widths: HashMap::new(),
             drawing_wide: Task::ready(()),
@@ -103,30 +103,30 @@ impl Store {
 
     /// Draws every window again if something about the instances changed.
     pub(super) fn draw_changed_windows(&mut self, cx: &mut Context<Self>) {
-        let drawn = self.to_draw(cx);
-        if drawn != self.windows.drawn {
+        let sources = self.picture_sources(cx);
+        if sources != self.windows.sources {
             self.draw_windows(cx);
         }
     }
 
     /// What the pictures of all instances depend on right now.
-    fn to_draw(&self, cx: &App) -> Vec<Drawn> {
+    fn picture_sources(&self, cx: &App) -> Vec<PictureSource> {
         let instances = self.instances.instances.iter();
-        let drawn = instances.map(|instance| Drawn {
+        let sources = instances.map(|instance| PictureSource {
             id: instance.id.clone(),
             frame: instance.frame,
             icon: instance.icon.clone(),
             scenery: instance.scenery.clone(),
             light: self.light(instance, cx),
         });
-        drawn.collect()
+        sources.collect()
     }
 
     /// Looks whether any picture should be another one now, e.g., for a new screenshot.
     pub(super) fn draw_windows(&mut self, cx: &mut Context<Self>) {
-        self.windows.drawn = self.to_draw(cx);
-        let drawn = self.windows.drawn.clone();
-        let is_there = |id: &InstanceId| drawn.iter().any(|it| it.id == *id);
+        self.windows.sources = self.picture_sources(cx);
+        let sources = self.windows.sources.clone();
+        let is_there = |id: &InstanceId| sources.iter().any(|it| it.id == *id);
         self.windows.widths.retain(|id, _| is_there(id));
         let picture_keys: Vec<_> = self.windows.pictures.keys().cloned().collect();
         for key in picture_keys.into_iter().filter(|(id, _)| !is_there(id)) {
@@ -150,13 +150,13 @@ impl Store {
             }
             // Cards first, which Home shows.
             for shape in [WindowShape::Card, WindowShape::Tile] {
-                for it in &drawn {
+                for source in &sources {
                     let light = if shape == WindowShape::Tile {
                         Daylight::Day
                     } else {
-                        it.light
+                        source.light
                     };
-                    Self::draw(&this, &it.id, shape, light, cx).await;
+                    Self::draw(&this, &source.id, shape, light, cx).await;
                 }
             }
         });
@@ -183,7 +183,7 @@ impl Store {
             Ok(None) => {}
             Ok(Some(new)) => {
                 let _ = this.update(cx, |this, cx| {
-                    let Some(new) = shown(new) else {
+                    let Some(new) = ready_to_show(new) else {
                         return;
                     };
                     if let Some(old) = this.windows.pictures.insert(key, new) {
@@ -198,7 +198,7 @@ impl Store {
 
     /// Replaces the background, if there's a new one.
     fn show_background(&mut self, new_picture: Option<WindowPicture>, cx: &mut Context<Self>) {
-        let Some(new_picture) = new_picture.and_then(shown) else {
+        let Some(new_picture) = new_picture.and_then(ready_to_show) else {
             return;
         };
         if let Some(old) = self.windows.background.replace(new_picture) {
@@ -235,9 +235,9 @@ impl Store {
 }
 
 /// Prepares a picture from core for GPUI, or `None` if that fails.
-fn shown(new: WindowPicture) -> Option<Shown> {
+fn ready_to_show(new: WindowPicture) -> Option<ShownPicture> {
     let picture = pictures::drawn(new.drawing)?;
-    Some(Shown {
+    Some(ShownPicture {
         key: new.key,
         picture,
     })

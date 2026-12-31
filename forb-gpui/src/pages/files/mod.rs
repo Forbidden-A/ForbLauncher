@@ -135,7 +135,7 @@ impl FilesPage {
     /// Looks at the instance's folder again.
     pub(crate) fn read(&mut self, cx: &mut Context<Self>) {
         self.store
-            .update(cx, |store, cx| store.search_updates_sometimes(&self.id, cx));
+            .update(cx, |store, cx| store.search_updates_if_old(&self.id, cx));
         let (forb, id) = (self.store.read(cx).forb.clone(), self.id.clone());
         let read = async move { forb.instance_content(&id).await };
         self._reading = ui::run(cx, read, |this, content, cx| match content {

@@ -49,7 +49,7 @@ impl ModUpdates {
 
 impl Store {
     /// Searches for updates unless the last search is newer than `UPDATES_AGE`.
-    pub(crate) fn search_updates_sometimes(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
+    pub(crate) fn search_updates_if_old(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
         let searched_at = self
             .installing
             .updates
@@ -61,19 +61,19 @@ impl Store {
     }
 
     /// Searches for updates in every instance with a mod loader, one after the other.
-    pub(super) fn count_updates(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn search_all_updates(&mut self, cx: &mut Context<Self>) {
         let instances = self.instances.instances.iter();
         let modded = instances.filter(|it| it.loader.is_some());
-        self.installing.uncounted = modded.map(|it| it.id.clone()).collect();
+        self.installing.unsearched = modded.map(|it| it.id.clone()).collect();
         if !self.installing.updates.values().any(ModUpdates::searching) {
-            self.count_next(cx);
+            self.search_next(cx);
         }
     }
 
     /// Searches in the next waiting instance whose last search is too old.
-    fn count_next(&mut self, cx: &mut Context<Self>) {
-        while let Some(id) = self.installing.uncounted.pop() {
-            self.search_updates_sometimes(&id, cx);
+    fn search_next(&mut self, cx: &mut Context<Self>) {
+        while let Some(id) = self.installing.unsearched.pop() {
+            self.search_updates_if_old(&id, cx);
             if self
                 .installing
                 .updates
@@ -112,7 +112,7 @@ impl Store {
                         }
                     }
                 }
-                this.count_next(cx);
+                this.search_next(cx);
             }
         });
         let updates = self.installing.updates.entry(id).or_default();

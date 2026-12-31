@@ -278,7 +278,7 @@ impl Store {
         }
     }
 
-    /// Tells the player about a game that crashed while Forb wasn't in front.
+    /// Shows what a game changed and Forb itself again, notifying the player if the game failed.
     pub(super) fn game_ended(&mut self, id: &InstanceId, ended: &Ended, cx: &mut Context<Self>) {
         self.files_changed(cx);
         self.come_back(cx);

@@ -41,7 +41,7 @@ pub(crate) struct Installing {
     /// By instance, for each one that was opened.
     pub(crate) updates: HashMap<InstanceId, ModUpdates>,
     /// The instances whose updates are searched next.
-    pub(super) uncounted: Vec<InstanceId>,
+    pub(super) unsearched: Vec<InstanceId>,
 }
 
 impl Store {

@@ -20,7 +20,7 @@ pub(crate) enum ForbUpdateState {
     Hidden,
 }
 
-/// A newer version of Forb.
+/// The update of Forb itself, and what the player sees of it.
 pub(crate) struct OwnUpdate {
     /// A newer version of Forb.
     pub(crate) found: Option<ForbUpdate>,
@@ -46,8 +46,8 @@ impl Store {
         let games = self.games.games.iter();
         let running = games.filter(|it| it.started_at.is_some());
         // The player opened Forb while a game from before was already running.
-        let mut own = running.clone().filter(|it| self.has_started(it));
-        let has_new = own.any(|it| !self.playing.seen_games.contains(&it.id));
+        let mut started_here = running.clone().filter(|it| self.has_started(it));
+        let has_new = started_here.any(|it| !self.playing.seen_games.contains(&it.id));
         self.playing.seen_games = running.map(|it| it.id).collect();
         if !has_new {
             return;

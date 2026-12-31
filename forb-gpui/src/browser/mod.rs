@@ -165,7 +165,7 @@ impl Browser {
         if let Some(id) = &self.instance {
             self.store.update(cx, |store, cx| {
                 store.reload_installed(id, cx);
-                store.search_updates_sometimes(id, cx);
+                store.search_updates_if_old(id, cx);
             });
         }
     }
