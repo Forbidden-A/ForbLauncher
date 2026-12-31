@@ -5,6 +5,7 @@ use image::{RgbImage, Rgba, RgbaImage};
 
 use super::{Daylight, SCALE, WindowShape, blur::blurred};
 
+/// Red, green and blue, from 0 to 255.
 type Color = [f32; 3];
 
 const WHITE: Color = [255.; 3];

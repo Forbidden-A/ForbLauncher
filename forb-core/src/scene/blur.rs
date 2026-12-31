@@ -2,7 +2,7 @@
 
 use image::{RgbImage, imageops};
 
-/// `blur` is compared to the width of `picture`.
+/// `picture` out of focus, where `blur` says how far, compared to its width.
 pub(super) fn blurred(picture: &RgbImage, blur: f32) -> RgbImage {
     // Otherwise the edges would keep more of their shape than the middle.
     let border = (picture.width() as f32 * blur * 2.).ceil() as u32;

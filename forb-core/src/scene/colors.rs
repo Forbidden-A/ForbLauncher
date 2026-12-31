@@ -5,8 +5,9 @@ use image::{Rgb, RgbImage};
 use super::blur::blurred;
 use crate::Frame;
 
-/// Enough for something without edges.
+/// How big a landscape is, which is enough for something without edges.
 const SIZE: (u32, u32) = (208, 160);
+/// How far out of focus a landscape is, compared to its width.
 const BLUR: f32 = 0.075;
 /// How much of each colour is left at night.
 const NIGHT: [f32; 3] = [0.5, 0.52, 0.7];
@@ -18,6 +19,7 @@ const MOST_LIGHT: f32 = 4.;
 /// dull.
 const STRENGTH: f32 = 1.5;
 
+/// Red, green and blue, from 0 to 255.
 type Color = [f32; 3];
 
 /// The parts of a colour like 0xRRGGBB.
@@ -30,7 +32,7 @@ fn mixed(one: Color, other: Color, share: f32) -> Color {
     [0, 1, 2].map(|it| one[it] * (1. - share) + other[it] * share)
 }
 
-/// Makes it night.
+/// Makes it night in `picture`.
 pub(super) fn darken(picture: &mut RgbImage) {
     for pixel in picture.pixels_mut() {
         for (part, share) in pixel.0.iter_mut().zip(NIGHT) {
