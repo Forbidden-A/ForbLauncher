@@ -7,7 +7,7 @@ use std::{
 };
 
 use crate::{
-    Dir, ForbError, ForbResult,
+    ForbError, ForbResult,
     dir::inside,
     download::{Hash, RemoteFile},
     if_there::IfThere,
@@ -15,24 +15,21 @@ use crate::{
     write::create_link,
 };
 
-/// A runtime's file list as paths on disk, every path checked.
+/// A runtime's file list as paths on disk, where none of them leaves the runtime's folder.
 #[derive(Debug, Clone, Default)]
 pub(super) struct RuntimeFiles {
     root: PathBuf,
     folders: HashSet<PathBuf>,
     files: HashSet<PathBuf>,
     executables: Vec<PathBuf>,
-    /// Links and their targets.
+    /// Links and their targets, which are relative to the link's own folder.
     links: Vec<(PathBuf, String)>,
 }
 
 impl RuntimeFiles {
-    /// Splits `list` into what to download and what to put in place.
-    pub(super) fn new(
-        _dir: &Dir,
-        root: PathBuf,
-        list: JavaFiles,
-    ) -> ForbResult<(Self, Vec<RemoteFile>)> {
+    /// Splits `list` into what to put in place and what to download, failing if a path in it
+    /// leaves `root`.
+    pub(super) fn new(root: PathBuf, list: JavaFiles) -> ForbResult<(Self, Vec<RemoteFile>)> {
         let mut on_disk = Self {
             root,
             ..Self::default()
@@ -159,7 +156,7 @@ fn ensure_link_stays_inside(link: &str, target: &str) -> ForbResult<()> {
     Ok(())
 }
 
-/// Lets programs run, returning whether the file had to be changed.
+/// Lets the program at `path` run, returning whether the file had to be changed, blocking.
 #[cfg(unix)]
 fn make_executable(path: &Path) -> ForbResult<bool> {
     use std::os::unix::fs::PermissionsExt;
@@ -173,7 +170,7 @@ fn make_executable(path: &Path) -> ForbResult<bool> {
     Ok(true)
 }
 
-/// Does nothing, as Windows has no such permission.
+/// Changes nothing, as Windows has no such permission.
 #[cfg(not(unix))]
 fn make_executable(_path: &Path) -> ForbResult<bool> {
     Ok(false)
@@ -187,7 +184,7 @@ mod test_files {
     use tempfile::TempDir;
 
     use super::{RuntimeFiles, ensure_link_stays_inside};
-    use crate::{Dir, ForbError, ForbResult, mojang::models::JavaFiles};
+    use crate::{ForbError, ForbResult, mojang::models::JavaFiles};
 
     fn raw() -> serde_json::Value {
         json!({ "raw": { "sha1": "aa", "size": 4, "url": "https://forb.invalid" } })
@@ -204,9 +201,8 @@ mod test_files {
     }
 
     fn runtime(root: &TempDir, list: serde_json::Value) -> ForbResult<RuntimeFiles> {
-        let dir = Dir::at(root.path()).unwrap();
         let list: JavaFiles = serde_json::from_value(list).unwrap();
-        RuntimeFiles::new(&dir, root.path().join("runtime"), list).map(|(files, _)| files)
+        RuntimeFiles::new(root.path().join("runtime"), list).map(|(files, _)| files)
     }
 
     /// Writes the listed files, as the downloader would.

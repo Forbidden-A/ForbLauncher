@@ -1,4 +1,4 @@
-//! Javas on this computer that Forb didn't choose.
+//! The Javas on this computer: where they can be, and what each one says that it is.
 
 use std::{
     collections::HashSet,
@@ -10,11 +10,12 @@ use directories::BaseDirs;
 use futures::future::join_all;
 use tracing::debug;
 
-use super::check::{broken, major_of, run};
+use super::check::{answer, broken, major_of};
 use crate::{Forb, ForbResult};
 
-/// How deep a Java can be in a folder that has several.
+/// How many folders deep Forb looks for a Java.
 const MAX_DEPTH: usize = 6;
+/// The file name of the program that starts Java.
 const PROGRAM: &str = if cfg!(windows) { "java.exe" } else { "java" };
 
 /// A Java on this computer.
@@ -32,7 +33,7 @@ pub struct FoundJava {
 }
 
 impl FoundJava {
-    /// Whether Minecraft versions that were made for `wanted` run on it.
+    /// Whether a game that was made for Java `wanted` runs on it.
     pub(crate) fn fits(&self, wanted: u32) -> bool {
         // Old versions and their mods use parts of Java that were removed later.
         let runs_on_newer = wanted > 8;
@@ -41,23 +42,24 @@ impl FoundJava {
 }
 
 impl Forb {
-    /// Every Java on this computer with the ones that Forb downloaded, the newest first.
+    /// The Javas that are in the usual places on this computer and run, the newest first.
     pub async fn find_javas(&self) -> ForbResult<Vec<FoundJava>> {
-        let own = self.inner.dir.java();
-        let programs = blocking::unblock(move || programs(&own)).await;
-        let asked = programs.into_iter().map(|program| {
+        let forbs_folder = self.inner.dir.java();
+        let programs = blocking::unblock(move || programs(&forbs_folder)).await;
+        let identified = programs.into_iter().map(|program| {
             blocking::unblock(move || {
-                let found = ask(&program);
-                if let Err(error) = &found {
+                let java = identify(&program);
+                if let Err(error) = &java {
                     debug!("can't use one of the Javas: {error}");
                 }
-                found.ok()
+                java.ok()
             })
         });
-        let mut javas: Vec<_> = join_all(asked).await.into_iter().flatten().collect();
+        let mut javas: Vec<_> = join_all(identified).await.into_iter().flatten().collect();
 
-        let mut seen = HashSet::new();
-        javas.retain(|java| seen.insert(java.path.clone()));
+        // Links and variables often lead to the same one.
+        let mut seen_paths = HashSet::new();
+        javas.retain(|java| seen_paths.insert(java.path.clone()));
         javas.sort_by(|a, b| {
             let order = b.major_version.cmp(&a.major_version);
             order.then_with(|| a.path.cmp(&b.path))
@@ -65,24 +67,45 @@ impl Forb {
         Ok(javas)
     }
 
-    /// What the Java at `path` is, which can also be the folder that it's in.
+    /// What the Java at `path` is, which can be its program or a folder that it's in.
     pub async fn look_at_java(&self, path: &Path) -> ForbResult<FoundJava> {
         let path = path.to_path_buf();
         blocking::unblock(move || {
             let program = if path.is_dir() {
-                in_folder(&path).ok_or_else(|| broken(&path, "there's no Java in it"))?
+                java_in_folder(&path).ok_or_else(|| broken(&path, "there's no Java in it"))?
             } else {
                 path
             };
-            ask(&program)
+            identify(&program)
         })
         .await
     }
 }
 
-/// Every `java` program in the usual places, blocking.
-fn programs(own: &Path) -> Vec<PathBuf> {
-    let mut folders = vec![own.to_path_buf()];
+/// The `java` programs in the usual places and in `forbs_folder`, where one can be there more
+/// than once, blocking.
+fn programs(forbs_folder: &Path) -> Vec<PathBuf> {
+    let mut programs = Vec::new();
+    #[cfg(windows)]
+    programs.extend(
+        windows::registered()
+            .iter()
+            .filter_map(|it| java_in_folder(it)),
+    );
+    for folder in usual_folders(forbs_folder) {
+        for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
+            if can_be_java(&folder, &entry.file_name().to_string_lossy()) {
+                programs.extend(java_in_folder(&entry.path()));
+            }
+        }
+    }
+    programs.extend(programs_in_variables());
+    programs
+}
+
+/// The folders where Javas usually are, each in its own folder, and `forbs_folder`.
+fn usual_folders(forbs_folder: &Path) -> Vec<PathBuf> {
+    let mut folders = vec![forbs_folder.to_path_buf()];
     if let Some(dirs) = BaseDirs::new() {
         let (home, data) = (dirs.home_dir(), dirs.data_dir());
         folders.extend([
@@ -117,25 +140,21 @@ fn programs(own: &Path) -> Vec<PathBuf> {
         ]
         .map(PathBuf::from),
     );
+    folders
+}
 
-    let mut programs = Vec::new();
-    #[cfg(windows)]
-    programs.extend(windows::registered().iter().filter_map(|it| in_folder(it)));
-    for folder in folders {
-        for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
-            if is_java(&folder, &entry.file_name().to_string_lossy()) {
-                programs.extend(in_folder(&entry.path()));
-            }
-        }
-    }
-    let home = env::var_os("JAVA_HOME").map(|home| PathBuf::from(home).join("bin"));
+/// The `java` programs that `JAVA_HOME` and `PATH` lead to, blocking.
+fn programs_in_variables() -> Vec<PathBuf> {
+    let java_home = env::var_os("JAVA_HOME").map(|home| PathBuf::from(home).join("bin"));
     let path = env::var_os("PATH").unwrap_or_default();
-    let folders = home.into_iter().chain(env::split_paths(&path));
+    let folders = java_home.into_iter().chain(env::split_paths(&path));
     // macOS has one that only says that there's no Java.
-    let folders =
-        folders.filter(|folder| folder != Path::new("/usr/bin") || cfg!(not(target_os = "macos")));
-    programs.extend(folders.map(|it| it.join(PROGRAM)).filter(|it| it.is_file()));
-    programs
+    let is_real = |folder: &PathBuf| !cfg!(target_os = "macos") || folder != Path::new("/usr/bin");
+    folders
+        .filter(is_real)
+        .map(|folder| folder.join(PROGRAM))
+        .filter(|program| program.is_file())
+        .collect()
 }
 
 /// Where installers put Javas on Windows.
@@ -146,8 +165,8 @@ mod windows {
     use directories::BaseDirs;
     use windows_registry::{CURRENT_USER, Key, LOCAL_MACHINE};
 
-    /// Keys with one key for each version, what's inside of that one, and the value with the
-    /// Java's folder.
+    /// The registry's keys that have a key for each version, then the key inside of that one, and
+    /// the name of the value with the Java's folder.
     const KEYS: [(&str, &str, &str); 15] = [
         (r"JavaSoft\Java Runtime Environment", "", "JavaHome"),
         (r"JavaSoft\Java Development Kit", "", "JavaHome"),
@@ -165,9 +184,9 @@ mod windows {
         (r"BellSoft\Liberica", "", "InstallationPath"),
         (r"Amazon Corretto", "", "Path"),
     ];
-    /// Where programs for 64 bit are, and those for 32 bit.
+    /// The registry's keys for programs with 64 bit, and for those with 32 bit.
     const ROOTS: [&str; 2] = ["SOFTWARE", r"SOFTWARE\WOW6432Node"];
-    /// The folders of vendors in the ones for programs.
+    /// The folders of vendors inside of a folder for programs, e.g., `Program Files`.
     const VENDORS: [&str; 10] = [
         "Java",
         "Eclipse Adoptium",
@@ -187,8 +206,9 @@ mod windows {
     /// The folders of every Java that its installer registered, blocking.
     pub(super) fn registered() -> Vec<PathBuf> {
         let mut found = Vec::new();
-        for (root, player) in [(LOCAL_MACHINE, false), (CURRENT_USER, true)] {
-            for software in ROOTS.iter().take(if player { 1 } else { ROOTS.len() }) {
+        // Programs of a single account are all in the first one.
+        for (root, software_keys) in [(LOCAL_MACHINE, &ROOTS[..]), (CURRENT_USER, &ROOTS[..1])] {
+            for software in software_keys {
                 for (key, inside, value) in KEYS {
                     let Ok(versions) = root.open(format!(r"{software}\{key}")) else {
                         continue;
@@ -200,7 +220,7 @@ mod windows {
         found
     }
 
-    /// The folders of the Javas that a key in the registry lists.
+    /// The folders of the Javas that the key `versions` lists, blocking.
     fn homes(versions: &Key, inside: &str, value: &str) -> Vec<PathBuf> {
         let names = versions.keys().into_iter().flatten();
         let homes = names.filter_map(|name| {
@@ -214,7 +234,7 @@ mod windows {
         homes.collect()
     }
 
-    /// Folders with several Javas.
+    /// The folders where installers put Javas, each in its own folder.
     pub(super) fn folders() -> Vec<PathBuf> {
         let variables = ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"];
         let mut programs: Vec<PathBuf> = variables
@@ -236,9 +256,9 @@ mod windows {
     }
 }
 
-/// Whether what's called `name` in `folder` can be a Java, as some have everything else in
-/// there too.
-fn is_java(folder: &Path, name: &str) -> bool {
+/// Whether what's called `name` in `folder` can be a Java, as some of the usual folders have
+/// other things too.
+fn can_be_java(folder: &Path, name: &str) -> bool {
     #[cfg(windows)]
     if folder.ends_with(r"Program Files\Microsoft") {
         return name.starts_with("jdk");
@@ -248,19 +268,24 @@ fn is_java(folder: &Path, name: &str) -> bool {
         "/opt/homebrew/opt" | "/usr/local/opt" => name.starts_with("openjdk"),
         "/opt" | "/usr/lib" => ["java-", "jdk", "jre", "openj"]
             .iter()
-            .any(|it| name.starts_with(it)),
+            .any(|start| name.starts_with(start)),
         _ => true,
     }
 }
 
-/// The first `java` program in `folder`, blocking.
-pub(super) fn in_folder(folder: &Path) -> Option<PathBuf> {
-    // Every folder of the player would take too long.
-    let home = BaseDirs::new().map(|it| it.home_dir().to_path_buf());
-    let is_home = home.is_some_and(|it| it.starts_with(folder));
-    let depth = if is_home { MAX_DEPTH } else { 0 };
-    let mut folders = vec![(folder.to_path_buf(), depth)];
-    while let Some((folder, depth)) = folders.pop() {
+/// The folders in `folder`, with links to folders, or none if it can't be read, blocking.
+pub(super) fn folders_in(folder: &Path) -> impl Iterator<Item = PathBuf> + use<> {
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+    entries.map(|it| it.path()).filter(|it| it.is_dir())
+}
+
+/// The first `java` program that's found in `folder` or the folders inside, blocking.
+pub(super) fn java_in_folder(folder: &Path) -> Option<PathBuf> {
+    // Looking into every folder of the player would take too long.
+    let has_home = BaseDirs::new().is_some_and(|it| it.home_dir().starts_with(folder));
+    let first_depth = if has_home { MAX_DEPTH } else { 0 };
+    let mut to_visit = vec![(folder.to_path_buf(), first_depth)];
+    while let Some((folder, depth)) = to_visit.pop() {
         for bin in ["bin", "Contents/Home/bin", "jre.bundle/Contents/Home/bin"] {
             let program = folder.join(bin).join(PROGRAM);
             if program.is_file() {
@@ -268,42 +293,33 @@ pub(super) fn in_folder(folder: &Path) -> Option<PathBuf> {
             }
         }
         if depth < MAX_DEPTH {
-            let inside = fs::read_dir(&folder)
-                .into_iter()
-                .flatten()
-                .flatten()
-                .map(|entry| entry.path())
-                .filter(|it| it.is_dir());
-            folders.extend(inside.map(|path| (path, depth + 1)));
+            to_visit.extend(folders_in(&folder).map(|inside| (inside, depth + 1)));
         }
     }
     None
 }
 
 /// Starts `java` to hear what it is, blocking.
-fn ask(java: &Path) -> ForbResult<FoundJava> {
-    let output = run(java, &["-XshowSettings:properties", "-version"])
-        .map_err(|error| broken(java, error.to_string()))?;
-    let text = String::from_utf8_lossy(&output.stderr);
-    if !output.status.success() {
-        return Err(broken(java, format!("{}: {}", output.status, text.trim())));
-    }
-    read(java, &text).ok_or_else(|| broken(java, "it doesn't say what it is"))
+fn identify(java: &Path) -> ForbResult<FoundJava> {
+    let properties = answer(java, &["-XshowSettings:properties", "-version"])?;
+    read_properties(java, &properties).ok_or_else(|| broken(java, "it doesn't say what it is"))
 }
 
-/// Reads lines like "    java.vendor = Azul Systems, Inc.".
-fn read(java: &Path, text: &str) -> Option<FoundJava> {
-    let property = |name: &str| {
-        let mut lines = text
+/// What `java` is by its `properties`, lines like "    java.vendor = Azul Systems, Inc.", or
+/// `None` if an important one is missing, blocking.
+fn read_properties(java: &Path, properties: &str) -> Option<FoundJava> {
+    let property = |wanted: &str| {
+        let mut pairs = properties
             .lines()
             .filter_map(|line| line.trim().split_once(" = "));
-        lines.find(|(found, _)| *found == name).map(|(_, it)| it)
+        pairs
+            .find(|(name, _)| *name == wanted)
+            .map(|(_, value)| value)
     };
     let version = property("java.version")?;
     // The program can be a link, or something that finds the real one.
-    let home = property("java.home").map(Path::new);
-    let real = home
-        .map(|home| home.join("bin").join(PROGRAM))
+    let real_program = property("java.home")
+        .map(|home| Path::new(home).join("bin").join(PROGRAM))
         .filter(|it| it.is_file());
     let arch = match property("os.arch")? {
         "arm64" => "aarch64",
@@ -311,7 +327,7 @@ fn read(java: &Path, text: &str) -> Option<FoundJava> {
         arch => arch,
     };
     Some(FoundJava {
-        path: real.unwrap_or_else(|| java.to_path_buf()),
+        path: real_program.unwrap_or_else(|| java.to_path_buf()),
         version: version.into(),
         major_version: major_of(version)?,
         vendor: property("java.vendor").unwrap_or_default().into(),
@@ -325,7 +341,7 @@ mod test_found {
 
     use futures::executor::block_on;
 
-    use super::{FoundJava, in_folder, is_java, read};
+    use super::{FoundJava, can_be_java, java_in_folder, read_properties};
     use crate::ForbError;
 
     const ANSWER: &str = "Property settings:
@@ -339,12 +355,15 @@ openjdk version \"1.8.0_472\"";
 
     #[test]
     fn reads_what_java_says() {
-        let java = read(Path::new("/a/java"), ANSWER).unwrap();
+        let java = read_properties(Path::new("/a/java"), ANSWER).unwrap();
         assert_eq!(java.path, Path::new("/a/java"));
         assert_eq!((java.major_version, java.native), (8, false));
         assert_eq!(java.vendor, "Azul Systems, Inc.");
         assert_eq!(java.version, "1.8.0_472");
-        assert_eq!(read(Path::new("/a"), "Unrecognized option"), None);
+        assert_eq!(
+            read_properties(Path::new("/a"), "Unrecognized option"),
+            None
+        );
     }
 
     #[test]
@@ -357,7 +376,7 @@ openjdk version \"1.8.0_472\"";
             ("/opt/homebrew/opt", "jdkman", false),
         ] {
             assert_eq!(
-                is_java(Path::new(folder), name),
+                can_be_java(Path::new(folder), name),
                 expected,
                 "{folder}/{name}"
             );
@@ -387,7 +406,7 @@ openjdk version \"1.8.0_472\"";
         fs::write(&program, format!("#!/bin/sh\ncat >&2 <<'E'\n{ANSWER}\nE\n")).unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
 
-        assert_eq!(in_folder(root.path()), Some(program.clone()));
+        assert_eq!(java_in_folder(root.path()), Some(program.clone()));
         let found = block_on(forb.look_at_java(&folder)).unwrap();
         assert_eq!(found.path, program);
         assert!(block_on(forb.find_javas()).unwrap().contains(&found));
