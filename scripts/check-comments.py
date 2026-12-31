@@ -23,11 +23,17 @@ def missing(path: str) -> list[str]:
         found.append(f"{path}:1: the file has no header")
     if Path(path).name.startswith("test_"):
         return found
+    end_of_tests = None
     for index, line in enumerate(lines):
+        # The names of tests say what they're about.
+        if end_of_tests is not None:
+            if line == end_of_tests:
+                end_of_tests = None
+            continue
         after = lines[index + 1] if index + 1 < len(lines) else ""
-        # Tests are at the end, and their names say what they're about.
         if TEST.match(line) and TEST_MODULE.match(after):
-            break
+            end_of_tests = line[: line.index("#")] + "}"
+            continue
         function = FUNCTION.match(line)
         if not function:
             continue
