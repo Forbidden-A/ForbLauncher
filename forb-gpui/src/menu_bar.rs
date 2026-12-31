@@ -1,56 +1,18 @@
 //! The icon in macOS's menu bar, with the games to start or stop.
 
-use std::cell::RefCell;
+use std::{cell::RefCell, io};
 
-use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
-use objc2::{
-    AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
-    rc::Retained, sel,
-};
-use objc2_app_kit::{
-    NSAccessibility, NSApplication, NSImage, NSMenu, NSMenuItem, NSStatusBar, NSStatusItem,
-    NSVariableStatusItemLength,
-};
-use objc2_foundation::{NSData, NSObject, NSObjectProtocol, NSSize, NSString, ns_string};
+use forb_blackmagic::menu_bar::Icon;
+use futures::channel::mpsc::{UnboundedReceiver, unbounded};
+use tracing::warn;
 
 use crate::menu_bar_icon::{Line, MenuBarIcon};
 
-/// Tells which line of the menu was clicked.
-struct TargetState {
-    clicked: UnboundedSender<usize>,
-}
-
-define_class!(
-    // SAFETY: NSObject has no rules for subclasses, and this doesn't implement Drop.
-    #[unsafe(super(NSObject))]
-    #[thread_kind = MainThreadOnly]
-    #[name = "ForbMenuBarTarget"]
-    #[ivars = TargetState]
-    struct Target;
-
-    // SAFETY: NSObjectProtocol has no rules.
-    unsafe impl NSObjectProtocol for Target {}
-
-    impl Target {
-        // SAFETY: AppKit calls it with the item that was clicked.
-        #[unsafe(method(clicked:))]
-        fn clicked(&self, item: &NSMenuItem) {
-            let _ = self.ivars().clicked.unbounded_send(item.tag() as usize);
-        }
-    }
-);
-
-impl Target {
-    fn new(clicked: UnboundedSender<usize>, main: MainThreadMarker) -> Retained<Self> {
-        let this = Self::alloc(main).set_ivars(TargetState { clicked });
-        // SAFETY: It's the initializer of NSObject.
-        unsafe { msg_send![super(this), init] }
-    }
-}
+/// What the icon is called, and what it says without a picture.
+const NAME: &str = "Forb";
 
 struct Shown {
-    item: Retained<NSStatusItem>,
-    target: Retained<Target>,
+    item: Icon,
     lines: Vec<Line>,
     icon: MenuBarIcon,
 }
@@ -61,36 +23,34 @@ thread_local! {
 
 /// Whether macOS shows the icon, which the player can forbid in the system's settings.
 pub(crate) fn is_there() -> bool {
-    let Some(main) = MainThreadMarker::new() else {
-        return false;
-    };
-    // Only icons that macOS really shows are listed here.
-    let listed = NSApplication::sharedApplication(main).accessibilityExtrasMenuBar();
-    SHOWN.with_borrow(Option::is_some) && listed.is_some()
+    SHOWN.with_borrow(|shown| shown.as_ref().is_some_and(|it| it.item.is_there()))
 }
 
 /// Shows the icon on the main thread, returning the numbers of the lines that get clicked,
 /// or `None` if it's already there.
 pub(crate) fn show() -> Option<UnboundedReceiver<usize>> {
-    let main = MainThreadMarker::new()?;
     SHOWN.with_borrow_mut(|shown| {
         if shown.is_some() {
             return None;
         }
-        let bar = NSStatusBar::systemStatusBar();
-        let item = bar.statusItemWithLength(NSVariableStatusItemLength);
-        if let Some(button) = item.button(main) {
-            match picture(MenuBarIcon::default()) {
-                Some(picture) => button.setImage(Some(&picture)),
-                None => button.setTitle(ns_string!("Forb")),
-            }
-        }
         let (clicked, clicks) = unbounded();
+        let item = Icon::new(move |line| match line {
+            Ok(line) => {
+                let _ = clicked.unbounded_send(line);
+            }
+            Err(error) => warn!("a click in the menu bar didn't work: {error}"),
+        });
+        let item = item
+            .inspect_err(|error| warn!("can't show an icon in the menu bar: {error}"))
+            .ok()?;
+        let icon = MenuBarIcon::default();
+        if let Err(error) = draw(&item, icon).or_else(|_| item.set_title(NAME)) {
+            warn!("the icon in the menu bar stays empty: {error}");
+        }
         *shown = Some(Shown {
             item,
-            target: Target::new(clicked, main),
             lines: Vec::new(),
-            icon: MenuBarIcon::default(),
+            icon,
         });
         Some(clicks)
     })
@@ -98,9 +58,6 @@ pub(crate) fn show() -> Option<UnboundedReceiver<usize>> {
 
 /// Changes what the icon says about games and downloads.
 pub(crate) fn set_icon(icon: MenuBarIcon) {
-    let Some(main) = MainThreadMarker::new() else {
-        return;
-    };
     SHOWN.with_borrow_mut(|shown| {
         let Some(shown) = shown else {
             return;
@@ -109,61 +66,32 @@ pub(crate) fn set_icon(icon: MenuBarIcon) {
             return;
         }
         shown.icon = icon;
-        if let (Some(button), Some(picture)) = (shown.item.button(main), picture(icon)) {
-            button.setImage(Some(&picture));
+        if let Err(error) = draw(&shown.item, icon) {
+            warn!("can't change the icon in the menu bar: {error}");
         }
     });
 }
 
-/// The picture of an icon, which macOS draws black or white.
-fn picture(icon: MenuBarIcon) -> Option<Retained<NSImage>> {
-    let drawn = icon.draw()?;
-    let data = NSData::with_bytes(&drawn.png);
-    let picture = NSImage::initWithData(NSImage::alloc(), &data)?;
-    picture.setSize(NSSize::new(drawn.width.into(), drawn.height.into()));
-    picture.setTemplate(true);
-    picture.setAccessibilityDescription(Some(ns_string!("Forb")));
-    Some(picture)
+fn draw(item: &Icon, icon: MenuBarIcon) -> io::Result<()> {
+    let drawn = icon.draw().ok_or(io::ErrorKind::InvalidData)?;
+    item.set_picture(&drawn.png, (drawn.width, drawn.height), NAME)
 }
 
 pub(crate) fn hide() {
-    let shown = SHOWN.with_borrow_mut(Option::take);
-    if let Some(shown) = shown {
-        NSStatusBar::systemStatusBar().removeStatusItem(&shown.item);
+    if let Some(shown) = SHOWN.with_borrow_mut(Option::take) {
+        shown.item.remove();
     }
 }
 
 /// Changes what's in the menu.
 pub(crate) fn set_lines(lines: Vec<Line>) {
-    let Some(main) = MainThreadMarker::new() else {
-        return;
-    };
     SHOWN.with_borrow_mut(|shown| {
         let Some(shown) = shown else {
             return;
         };
-        if shown.lines == lines {
-            return;
+        if shown.lines != lines {
+            shown.item.set_lines(&lines);
+            shown.lines = lines;
         }
-        let menu = NSMenu::new(main);
-        for (index, line) in lines.iter().enumerate() {
-            let item = match line {
-                Line::Separator => NSMenuItem::separatorItem(main),
-                Line::Item(name) => {
-                    let item = NSMenuItem::new(main);
-                    item.setTitle(&NSString::from_str(name));
-                    item.setTag(index as isize);
-                    // SAFETY: The target has this method, and lives as long as the icon.
-                    unsafe {
-                        item.setTarget(Some(&shown.target));
-                        item.setAction(Some(sel!(clicked:)));
-                    }
-                    item
-                }
-            };
-            menu.addItem(&item);
-        }
-        shown.item.setMenu(Some(&menu));
-        shown.lines = lines;
     });
 }

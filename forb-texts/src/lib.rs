@@ -1,5 +1,7 @@
 //! What Forb says in every language that it speaks, for any interface.
 
+#![forbid(unsafe_code)]
+
 use std::time::Duration;
 
 use forb_core::{Day, Language, SpikeCause};

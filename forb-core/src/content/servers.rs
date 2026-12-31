@@ -11,9 +11,10 @@ use std::{
 };
 
 use fastnbt::Value;
+use forb_blackmagic::dns;
 use futures::future::select;
 use serde::Deserialize;
-use tracing::info;
+use tracing::{info, warn};
 
 use super::{
     nbt::{self, get, number, text},
@@ -333,86 +334,28 @@ fn receive(stream: &mut TcpStream) -> io::Result<Vec<u8>> {
 }
 
 /// Where the name `host` says that its Minecraft server is (an SRV record), blocking.
+fn service(host: &str) -> Option<(String, u16)> {
+    match first_service(&format!("_minecraft._tcp.{host}")) {
+        Ok(found) => found,
+        // Most servers have none.
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => {
+            warn!("can't ask the DNS about '{host}': {error}");
+            None
+        }
+    }
+}
+
 #[cfg(windows)]
-fn service(host: &str) -> Option<(String, u16)> {
-    use std::ptr;
-
-    use windows::{
-        Win32::NetworkManagement::Dns::{
-            DNS_QUERY_STANDARD, DNS_RECORDA, DNS_RECORDW, DNS_TYPE_SRV, DnsFree, DnsFreeRecordList,
-            DnsQuery_W,
-        },
-        core::HSTRING,
-    };
-
-    let name = HSTRING::from(format!("_minecraft._tcp.{host}"));
-    let mut records: *mut DNS_RECORDA = ptr::null_mut();
-    // SAFETY: The system makes a list of records, which ends with null and gets freed once,
-    // and the type of a record says what's in it.
-    unsafe {
-        let options = DNS_QUERY_STANDARD;
-        let result = DnsQuery_W(&name, DNS_TYPE_SRV, options, None, &raw mut records, None);
-        if result.is_err() {
-            return None;
-        }
-        // The function with a W returns these, against its own type.
-        let mut next = records.cast::<DNS_RECORDW>();
-        let mut found = None;
-        while let Some(record) = next.as_ref() {
-            if record.wType == DNS_TYPE_SRV.0 {
-                let service = record.Data.SRV;
-                let host = service.pNameTarget.to_string().ok();
-                found = host.map(|it| (it.trim_end_matches('.').to_owned(), service.wPort));
-                break;
-            }
-            next = record.pNext;
-        }
-        DnsFree(Some(records.cast_const().cast()), DnsFreeRecordList);
-        found.filter(|(host, _)| !host.is_empty())
-    }
+fn first_service(name: &str) -> io::Result<Option<(String, u16)>> {
+    let first = dns::services(name)?.into_iter().next();
+    let first = first.map(|(host, port)| (host.trim_end_matches('.').to_owned(), port));
+    Ok(first.filter(|(host, _)| !host.is_empty()))
 }
 
-/// Where the name `host` says that its Minecraft server is (an SRV record), blocking.
 #[cfg(unix)]
-fn service(host: &str) -> Option<(String, u16)> {
-    let answer = dns_answer(&format!("_minecraft._tcp.{host}"))?;
-    service_in(&answer)
-}
-
-/// What the system's DNS says about the services of `name`, blocking.
-#[cfg(unix)]
-fn dns_answer(name: &str) -> Option<Vec<u8>> {
-    use std::ffi::{CString, c_char, c_int};
-
-    const INTERNET: c_int = 1;
-
-    #[link(name = "resolv")]
-    unsafe extern "C" {
-        #[cfg_attr(target_vendor = "apple", link_name = "res_9_query")]
-        fn res_query(
-            name: *const c_char,
-            class: c_int,
-            kind: c_int,
-            answer: *mut u8,
-            size: c_int,
-        ) -> c_int;
-    }
-
-    let name = CString::new(name).ok()?;
-    let mut answer = vec![0; 4096];
-    let size = answer.len() as c_int;
-    // SAFETY: `name` ends with a zero, and `answer` has space for `size` bytes.
-    let length = unsafe {
-        res_query(
-            name.as_ptr(),
-            INTERNET,
-            c_int::from(SRV),
-            answer.as_mut_ptr(),
-            size,
-        )
-    };
-    answer.truncate(usize::try_from(length).ok()?);
-    Some(answer)
+fn first_service(name: &str) -> io::Result<Option<(String, u16)>> {
+    Ok(service_in(&dns::answer(name, SRV)?))
 }
 
 /// The first service in a DNS answer: <https://www.rfc-editor.org/rfc/rfc1035#section-4>.

@@ -109,18 +109,10 @@ mod system {
 /// Windows' Credential Manager, whose entries are so small that the secret needs several.
 #[cfg(windows)]
 mod system {
-    use std::{ptr, slice};
+    use std::io;
 
-    use windows::{
-        Win32::{
-            Foundation::ERROR_NOT_FOUND,
-            Security::Credentials::{
-                CRED_MAX_CREDENTIAL_BLOB_SIZE, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC,
-                CREDENTIALW, CredDeleteW, CredFree, CredReadW, CredWriteW,
-            },
-        },
-        core::{Error, HSTRING, PWSTR},
-    };
+    use forb_blackmagic::credentials;
+    use tracing::warn;
 
     use super::{ACCOUNT, SERVICE};
     use crate::{ForbError, ForbResult};
@@ -181,8 +173,11 @@ mod system {
     /// Saves `secret` so that a crash leaves either the old one or the new one.
     fn write_to(target: &str, secret: &[u8]) -> ForbResult<()> {
         // A broken one gets replaced.
-        let old = Parts::read(target).ok().flatten();
-        let chunks = secret.chunks(CRED_MAX_CREDENTIAL_BLOB_SIZE as usize);
+        let old = Parts::read(target).unwrap_or_else(|error| {
+            warn!("can't find the parts of the old login, which stay: {error}");
+            None
+        });
+        let chunks = secret.chunks(credentials::MOST_BYTES);
         let new = Parts {
             save: format!("{:016x}", fastrand::u64(..)),
             count: chunks.len(),
@@ -200,54 +195,22 @@ mod system {
     }
 
     fn read_entry(name: &str) -> ForbResult<Option<Vec<u8>>> {
-        let mut entry: *mut CREDENTIALW = ptr::null_mut();
-        // SAFETY: The system makes the entry with as many bytes as it says, and it's freed
-        // once after they were copied.
-        unsafe {
-            match CredReadW(
-                &HSTRING::from(name),
-                CRED_TYPE_GENERIC,
-                None,
-                &raw mut entry,
-            ) {
-                Ok(()) => {}
-                Err(error) if error.code() == ERROR_NOT_FOUND.to_hresult() => return Ok(None),
-                Err(error) => return Err(failed(&error)),
-            }
-            let (bytes, size) = ((*entry).CredentialBlob, (*entry).CredentialBlobSize);
-            let secret = match size {
-                0 => Vec::new(),
-                size => slice::from_raw_parts(bytes, size as usize).to_vec(),
-            };
-            CredFree(entry.cast_const().cast());
-            Ok(Some(secret))
-        }
+        credentials::read(name).map_err(failed)
     }
 
     fn write_entry(name: &str, secret: &[u8]) -> ForbResult<()> {
-        let mut name: Vec<u16> = name.encode_utf16().chain([0]).collect();
-        let mut user: Vec<u16> = SERVICE.encode_utf16().chain([0]).collect();
-        let entry = CREDENTIALW {
-            Type: CRED_TYPE_GENERIC,
-            TargetName: PWSTR(name.as_mut_ptr()),
-            CredentialBlobSize: secret.len() as u32,
-            CredentialBlob: secret.as_ptr().cast_mut(),
-            Persist: CRED_PERSIST_LOCAL_MACHINE,
-            UserName: PWSTR(user.as_mut_ptr()),
-            ..CREDENTIALW::default()
-        };
-        // SAFETY: The system only reads the entry, whose texts end with a zero.
-        unsafe { CredWriteW(&raw const entry, 0) }.map_err(|error| failed(&error))
+        credentials::write(name, SERVICE, secret).map_err(failed)
     }
 
     /// An entry that stays is only a leftover.
     fn delete_entry(name: &str) {
-        // SAFETY: The system only reads the name.
-        let _ = unsafe { CredDeleteW(&HSTRING::from(name), CRED_TYPE_GENERIC, None) };
+        if let Err(error) = credentials::delete(name) {
+            warn!("can't delete a part of an old login: {error}");
+        }
     }
 
-    fn failed(error: &Error) -> ForbError {
-        ForbError::Keychain(error.message())
+    fn failed(error: io::Error) -> ForbError {
+        ForbError::Keychain(error.to_string())
     }
 
     #[cfg(test)]

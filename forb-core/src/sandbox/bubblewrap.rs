@@ -4,15 +4,13 @@ use std::{
     env,
     ffi::{OsStr, OsString},
     fs, io,
-    os::{fd::AsRawFd, unix::process::CommandExt},
+    os::fd::AsRawFd,
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
 
-use rustix::{
-    io::{FdFlags, fcntl_setfd},
-    process::{Pid, Signal, getuid, kill_process},
-};
+use command_fds::CommandFdExt;
+use rustix::process::{Pid, Signal, getuid, kill_process};
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
 use tracing::{debug, warn};
 
@@ -176,11 +174,8 @@ impl Confinement {
             .arg("--seccomp")
             .arg(filter.as_raw_fd().to_string())
             .arg("--")
-            .arg(program);
-        let keep = move || Ok(fcntl_setfd(&filter, FdFlags::empty())?);
-        // SAFETY: Between fork and exec, `keep` only makes a system call, neither
-        // allocating nor locking.
-        unsafe { command.pre_exec(keep) };
+            .arg(program)
+            .preserved_fds(vec![filter.into()]);
         Ok(command)
     }
 

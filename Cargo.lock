@@ -964,6 +964,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b"
 
 [[package]]
+name = "command-fds"
+version = "0.3.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f7cac61f94c3dde1a995a8819fa609572d309118648f02d166c21ed1bdfd977"
+dependencies = [
+ "nix",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "concurrent-queue"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1764,6 +1774,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "forb-blackmagic"
+version = "0.1.0-beta.5"
+dependencies = [
+ "libc",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "tempfile",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
+]
+
+[[package]]
 name = "forb-core"
 version = "0.1.0-beta.5"
 dependencies = [
@@ -1774,11 +1797,13 @@ dependencies = [
  "base64 0.23.1",
  "blocking",
  "chrono",
+ "command-fds",
  "directories",
  "event-listener",
  "fastnbt",
  "fastrand",
  "flate2",
+ "forb-blackmagic",
  "futures",
  "hex",
  "httpdate",
@@ -1811,7 +1836,6 @@ dependencies = [
  "ureq",
  "url",
  "windows 0.62.2",
- "windows-core 0.62.2",
  "windows-registry",
  "zip",
 ]
@@ -1822,6 +1846,7 @@ version = "0.1.0-beta.5"
 dependencies = [
  "base64 0.23.1",
  "embed-resource",
+ "forb-blackmagic",
  "forb-core",
  "forb-texts",
  "futures",
@@ -1830,13 +1855,10 @@ dependencies = [
  "image",
  "jiff 1.1.1",
  "ksni",
- "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
  "tracing",
  "tracing-subscriber",
  "uds_windows",
- "windows 0.62.2",
 ]
 
 [[package]]

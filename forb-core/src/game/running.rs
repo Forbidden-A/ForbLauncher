@@ -425,40 +425,15 @@ pub(super) fn ask_to_quit(process: u32) -> bool {
 /// saves its worlds, returning whether it has any, blocking shortly.
 #[cfg(windows)]
 pub(super) fn ask_to_quit(process: u32) -> bool {
-    use windows::{
-        Win32::{
-            Foundation::{HWND, LPARAM, WPARAM},
-            UI::WindowsAndMessaging::{
-                EnumWindows, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, WM_CLOSE,
-            },
-        },
-        core::BOOL,
-    };
+    use forb_blackmagic::window::{self, Closing};
 
-    struct Search {
-        process: u32,
-        found: bool,
+    let process = game_in(process).unwrap_or(process);
+    let closing = window::close_all_of(process).unwrap_or_else(|error| {
+        warn!("can't look for the windows of process {process}: {error}");
+        Closing::default()
+    });
+    for error in closing.failed {
+        warn!("can't close a window of process {process}: {error}");
     }
-
-    unsafe extern "system" fn close(window: HWND, search: LPARAM) -> BOOL {
-        // SAFETY: `EnumWindows` hands over the search that it got, which nothing else uses.
-        unsafe {
-            let search = &mut *(search.0 as *mut Search);
-            let mut process = 0;
-            GetWindowThreadProcessId(window, Some(&raw mut process));
-            if process == search.process && IsWindowVisible(window).as_bool() {
-                let closed = PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0));
-                search.found |= closed.is_ok();
-            }
-        }
-        true.into()
-    }
-
-    let mut search = Search {
-        process: game_in(process).unwrap_or(process),
-        found: false,
-    };
-    // SAFETY: The search lives until every window was looked at.
-    let _ = unsafe { EnumWindows(Some(close), LPARAM(&raw mut search as isize)) };
-    search.found
+    closing.asked > 0
 }
