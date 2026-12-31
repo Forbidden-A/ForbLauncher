@@ -48,11 +48,13 @@ impl SettingsPage {
         .detach();
     }
 
+    /// Saves a preset and reads the lists again.
     fn save_preset(&self, preset: Preset, cx: &mut Context<Self>) {
         let forb = self.store.read(cx).forb.clone();
         self.change_list(async move { forb.save_preset(&preset).await }, cx);
     }
 
+    /// One preset, with what it shares and who uses it.
     fn preset(&self, index: usize, preset: &Preset, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let store = self.store.read(cx);
@@ -171,6 +173,7 @@ impl SettingsPage {
         Some(widgets::setting(texts.own_defaults_on, None, buttons, cx))
     }
 
+    /// The starter kits, with a button that deletes each.
     fn kits(&self, cx: &mut Context<Self>) -> Vec<Div> {
         let texts = texts(cx);
         self.kits
@@ -256,6 +259,7 @@ impl SettingsPage {
         Some(div().child(widgets::row(cx).pt(px(4.)).child(button)))
     }
 
+    /// The sections with presets, starter kits and defaults.
     pub(super) fn presets_part(&self, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let new = Button::new("new-preset")

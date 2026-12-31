@@ -1,3 +1,5 @@
+//! The page of an instance's server.
+
 use std::{collections::VecDeque, ops::Range};
 
 use forb_core::{Instance, InstanceId, ServerStart, World, own_address};
@@ -63,6 +65,7 @@ pub(crate) struct ServerPage {
 }
 
 impl ServerPage {
+    /// Creates the page and reads what the server needs.
     pub(crate) fn new(
         store: &Entity<Store>,
         id: InstanceId,
@@ -216,6 +219,7 @@ impl ServerPage {
         cx.notify();
     }
 
+    /// Saves whether the player agrees to Minecraft's EULA.
     fn agree(&mut self, agrees: bool, cx: &mut Context<Self>) {
         let (forb, id) = (self.store.read(cx).forb.clone(), self.id.clone());
         ui::run(
@@ -231,6 +235,7 @@ impl ServerPage {
         .detach();
     }
 
+    /// The checkbox for the EULA, once it's known whether the player agreed.
     fn eula(&self, cx: &mut Context<Self>) -> Option<Div> {
         let agreed = self.agreed?;
         let texts = texts(cx);
@@ -336,6 +341,7 @@ impl ServerPage {
         widgets::setting(texts.one_world, hint, choose, cx)
     }
 
+    /// The visible lines of the log.
     fn rows(&self, range: Range<usize>) -> Vec<Stateful<Div>> {
         let lines = range.filter_map(|row| Some((row, self.lines.get(row)?)));
         lines
@@ -350,6 +356,7 @@ impl ServerPage {
             .collect()
     }
 
+    /// The box with the server's log.
     fn log(&self, cx: &mut Context<Self>) -> Div {
         let rows = cx.processor(|this, range, _, _| this.rows(range));
         let longest = (0..self.lines.len()).max_by_key(|it| self.lines[*it].len());
@@ -361,6 +368,7 @@ impl ServerPage {
         widgets::log_box(cx).child(lines)
     }
 
+    /// The button that starts or stops the server.
     fn start_button(&self, store: &Store, texts: &Texts, cx: &App) -> AnyElement {
         let id = self.id.clone();
         if !store.runs_server(&id) {
@@ -416,6 +424,7 @@ impl ServerPage {
         (server.started && server.stopping).then(|| button.on_click(end))
     }
 
+    /// The button that opens the server's folder.
     fn folder_button(&self, texts: &Texts) -> Button {
         let id = self.id.clone();
         Button::new("server-files")
@@ -439,6 +448,7 @@ fn can_host(store: &Store, id: &InstanceId) -> bool {
 }
 
 impl Render for ServerPage {
+    /// Draws the settings, and the log once the server runs.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let store = self.store.read(cx);

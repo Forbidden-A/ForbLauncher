@@ -22,6 +22,7 @@ struct Suggestions {
     _loading: Task<()>,
 }
 
+/// Shows the dialog for an instance.
 pub(crate) fn show(id: &InstanceId, window: &mut Window, cx: &mut App) {
     let forb = Store::forb(cx);
     let id = id.clone();
@@ -49,6 +50,7 @@ pub(crate) fn show(id: &InstanceId, window: &mut Window, cx: &mut App) {
 }
 
 impl Suggestions {
+    /// One project, with a button that installs it.
     fn row(&self, index: usize, found: &Suggested, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let is_chosen = self.chosen.contains(&index);
@@ -90,6 +92,7 @@ impl Suggestions {
 }
 
 impl Render for Suggestions {
+    /// Draws the suggested projects.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let page = div().py(px(8.)).flex().flex_col();

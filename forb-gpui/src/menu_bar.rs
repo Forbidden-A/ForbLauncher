@@ -72,11 +72,13 @@ pub(crate) fn set_icon(icon: MenuBarIcon) {
     });
 }
 
+/// Draws the picture into the icon.
 fn draw(item: &Icon, icon: MenuBarIcon) -> io::Result<()> {
     let drawn = icon.draw().ok_or(io::ErrorKind::InvalidData)?;
     item.set_picture(&drawn.png, (drawn.width, drawn.height), NAME)
 }
 
+/// Removes the icon.
 pub(crate) fn hide() {
     if let Some(shown) = SHOWN.with_borrow_mut(Option::take) {
         shown.item.remove();

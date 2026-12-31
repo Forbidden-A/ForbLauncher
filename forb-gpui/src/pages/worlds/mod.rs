@@ -1,3 +1,5 @@
+//! The panel with an instance's worlds or servers.
+
 mod server;
 mod world;
 
@@ -40,6 +42,7 @@ pub(crate) struct PlacesPage {
 }
 
 impl PlacesPage {
+    /// Creates the panel and reads what it shows.
     pub(crate) fn new(
         store: &Entity<Store>,
         id: InstanceId,
@@ -86,6 +89,7 @@ impl PlacesPage {
         page
     }
 
+    /// Reads the worlds or servers again.
     pub(crate) fn read(&mut self, cx: &mut Context<Self>) {
         let (forb, id) = (self.store.read(cx).forb.clone(), self.id.clone());
         let shows = self.shows;
@@ -108,6 +112,7 @@ impl PlacesPage {
         });
     }
 
+    /// Changes how much space the panel has.
     pub(crate) fn set_space(&mut self, space: Space, cx: &mut Context<Self>) {
         if self.space != space {
             self.space = space;
@@ -138,6 +143,7 @@ impl PlacesPage {
         }
     }
 
+    /// Loads the pictures of the worlds and servers.
     fn load_icons(&mut self, worlds: &[World], servers: &[Server], cx: &mut Context<Self>) {
         let worlds: Vec<PathBuf> = worlds.iter().filter_map(|it| it.icon.clone()).collect();
         let servers: Vec<_> = servers
@@ -164,6 +170,7 @@ impl PlacesPage {
         .detach();
     }
 
+    /// The picture of a world or server, or its first letter.
     fn icon(&self, key: &str, name: &str, cx: &App) -> Div {
         widgets::letter_tile(name, self.icons.get(key).cloned(), ICON_SIDE, cx)
     }
@@ -175,6 +182,7 @@ impl PlacesPage {
 }
 
 impl Render for PlacesPage {
+    /// Draws the worlds or servers.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let page = div().id("places").size_full().overflow_y_scroll();

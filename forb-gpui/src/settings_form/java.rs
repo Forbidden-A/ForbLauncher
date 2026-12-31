@@ -67,6 +67,7 @@ impl SettingsForm {
         });
     }
 
+    /// What's wrong with the arguments, if anything is.
     fn argument_problem(&self, cx: &App) -> Option<String> {
         let texts = texts(cx);
         let problems: Vec<_> = self
@@ -120,6 +121,7 @@ impl SettingsForm {
         .detach();
     }
 
+    /// Looks for the Javas on this computer, once.
     fn find_javas(&mut self, cx: &mut Context<Self>) {
         if self.javas.is_some() {
             return;
@@ -130,12 +132,14 @@ impl SettingsForm {
         ui::run(cx, found, |this, found, _| this.javas = Some(found)).detach();
     }
 
+    /// The arguments that were typed, one for each line.
     pub(super) fn argument_lines(&self, cx: &App) -> Vec<String> {
         let text = self.arguments.read(cx).value();
         let lines = text.lines().map(str::trim);
         lines.filter(|it| !it.is_empty()).map(Into::into).collect()
     }
 
+    /// The memory of the game, automatic or chosen.
     pub(super) fn memory(&self, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let own = self.settings.memory_mb;
@@ -178,6 +182,7 @@ impl SettingsForm {
             )
     }
 
+    /// The arguments for Java, automatic or chosen.
     pub(super) fn arguments(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let own = self.settings.java_arguments.is_some();
@@ -213,6 +218,7 @@ impl SettingsForm {
         )
     }
 
+    /// Which Java runs the game.
     pub(super) fn java(&self, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let own = match &self.settings.java {
@@ -312,12 +318,14 @@ impl SettingsForm {
         self.settings.java == Some(JavaChoice::Own(PathBuf::new()))
     }
 
+    /// Uses the player's own Java.
     fn use_java(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         self.settings.java = Some(JavaChoice::Own(path));
         self.check_arguments(cx);
         self.changed(cx);
     }
 
+    /// Lets the player choose a Java, and uses it if it runs.
     fn choose_java(&self, cx: &mut Context<Self>) {
         ui::choose(Wanted::FileOrFolder, cx, |_, mut paths, cx| {
             let Some(path) = paths.pop() else {

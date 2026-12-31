@@ -68,6 +68,7 @@ pub(crate) fn show(id: InstanceId, link: String, window: &mut Window, cx: &mut A
 }
 
 impl CollectionView {
+    /// The buttons that add the collection or close the dialog.
     fn buttons(&self, collection: &Collection, cx: &App) -> Div {
         let texts = texts(cx);
         let (id, wanted) = (self.id.clone(), collection.clone());
@@ -100,6 +101,7 @@ impl CollectionView {
 }
 
 impl Render for CollectionView {
+    /// Draws the field for the link, and what's in the collection.
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let page = div()

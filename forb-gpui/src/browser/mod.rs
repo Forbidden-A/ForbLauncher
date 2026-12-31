@@ -1,3 +1,5 @@
+//! The browser for projects on Modrinth and CurseForge.
+
 mod details;
 mod search;
 
@@ -58,6 +60,7 @@ pub(crate) struct Browser {
 }
 
 impl Browser {
+    /// A browser for `instance`, or for modpacks without one.
     pub(crate) fn new(
         store: &Entity<Store>,
         instance: Option<InstanceId>,
@@ -167,6 +170,7 @@ impl Browser {
         }
     }
 
+    /// Drops every icon that was loaded.
     fn forget_icons(&mut self, cx: &mut App) {
         self.loading_icons.clear();
         for (_, icon) in self.icons.drain() {
@@ -225,11 +229,13 @@ impl Browser {
         self.load_page(project, cx);
     }
 
+    /// Whether the details of `project` are open.
     fn is_open(&self, project: &Project) -> bool {
         let details = self.details.as_ref();
         details.is_some_and(|it| it.shows(project))
     }
 
+    /// What the store knows an install of `project` by.
     fn key(&self, project: &Project) -> InstallKey {
         InstallKey {
             instance: self.instance.clone(),
@@ -261,6 +267,7 @@ impl Browser {
         found.updates.iter().find(|it| it.installed.is_of(project))
     }
 
+    /// Installs a project, after asking for the world if it's a data pack.
     fn install(
         &self,
         project: Project,
@@ -346,6 +353,7 @@ fn choose_world(
 }
 
 impl Render for Browser {
+    /// Draws the search with its results, and the open project next to them if there's space.
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // There's no room for both next to each other.
         let is_narrow = widgets::content_size(window).width < px(980.);

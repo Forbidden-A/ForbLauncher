@@ -7,6 +7,7 @@ use super::FilesPage;
 use crate::{mod_about, ui};
 
 impl FilesPage {
+    /// Switches a mod on or off, and shows that right away.
     pub(super) fn switch_mod(&mut self, path: &str, on: bool, cx: &mut Context<Self>) {
         let mods = self.content.iter_mut().flat_map(|it| &mut it.mods);
         for found in mods.filter(|it| it.path() == path) {
@@ -17,6 +18,7 @@ impl FilesPage {
         self.switch_files(vec![path.to_owned()], on, cx);
     }
 
+    /// Switches files on or off.
     pub(super) fn switch_files(&mut self, paths: Vec<String>, on: bool, cx: &mut Context<Self>) {
         self.selected.clear();
         let (forb, id) = (self.store.read(cx).forb.clone(), self.id.clone());
@@ -24,6 +26,7 @@ impl FilesPage {
         self.read_after(command, cx);
     }
 
+    /// Moves files to the Trash.
     pub(super) fn remove_files(&mut self, paths: Vec<String>, cx: &mut Context<Self>) {
         self.selected.clear();
         let (forb, id) = (self.store.read(cx).forb.clone(), self.id.clone());
@@ -66,6 +69,7 @@ impl FilesPage {
         );
     }
 
+    /// Selects a file or not anymore.
     pub(super) fn toggle_selected(&mut self, path: &str, cx: &mut Context<Self>) {
         if !self.selected.remove(path) {
             self.selected.insert(path.to_owned());

@@ -67,6 +67,7 @@ fn link_pictures(text: &str, is_markdown: bool) -> (String, Vec<String>) {
     (linked, pictures)
 }
 
+/// Whether `text` starts with `start`, in small or capital letters.
 fn starts_with(text: &str, start: &str) -> bool {
     let begin = text.get(..start.len());
     begin.is_some_and(|it| it.eq_ignore_ascii_case(start))
@@ -100,6 +101,7 @@ fn html_picture(text: &str) -> Option<(&str, &str)> {
     is_address(url).then_some((tag, url))
 }
 
+/// Whether `text` is only an address without anything odd in it.
 fn is_address(text: &str) -> bool {
     text.starts_with("https://") && !text.contains(['"', '<', '>', '('])
 }

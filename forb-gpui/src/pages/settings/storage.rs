@@ -16,6 +16,7 @@ use gpui_kit::{
 };
 
 impl SettingsPage {
+    /// Measures how much space everything takes.
     pub(super) fn look_at_storage(&self, cx: &mut Context<Self>) {
         let forb = self.store.read(cx).forb.clone();
         ui::run(
@@ -32,6 +33,7 @@ impl SettingsPage {
         .detach();
     }
 
+    /// Deletes a part, which Forb downloads again when it's needed.
     fn free(&mut self, part: StoragePart, cx: &mut Context<Self>) {
         self.freeing = Some(part);
         let forb = self.store.read(cx).forb.clone();
@@ -74,6 +76,7 @@ impl SettingsPage {
         );
     }
 
+    /// Lets the player choose where Forb's files go, and moves them there.
     fn choose_data_folder(&self, cx: &mut Context<Self>) {
         ui::choose(Wanted::Folder, cx, |this, mut paths, cx| {
             let Some(folder) = paths.pop() else {
@@ -94,6 +97,7 @@ impl SettingsPage {
         });
     }
 
+    /// What takes how much space, and where it is.
     pub(super) fn storage_part(&self, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let store = self.store.read(cx);

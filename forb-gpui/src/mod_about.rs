@@ -5,6 +5,7 @@ use gpui_kit::{component::WindowExt, *};
 
 use crate::{texts::texts, ui, widgets};
 
+/// Shows where a mod came from, and what needs it.
 pub(crate) fn show(found: &Mod, content: &InstanceContent, window: &mut Window, cx: &mut App) {
     let texts = texts(cx);
     let from = match &found.origin {

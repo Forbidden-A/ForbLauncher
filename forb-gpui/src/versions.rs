@@ -98,6 +98,7 @@ pub(crate) fn show_to_add(id: &InstanceId, project: Project, window: &mut Window
     show(purpose, wanted, kind, version_id, None, window, cx);
 }
 
+/// Shows the dialog for a project.
 fn show(
     purpose: Purpose,
     installed: InstalledProject,
@@ -116,6 +117,7 @@ fn show(
 }
 
 impl Versions {
+    /// Loads the project and the versions that fit.
     fn new(
         purpose: Purpose,
         installed: InstalledProject,
@@ -159,6 +161,7 @@ impl Versions {
         }
     }
 
+    /// Chooses a version and loads what's new in it.
     fn choose(&mut self, index: usize, cx: &mut Context<Self>) {
         let versions = self.versions.as_ref().and_then(|it| it.as_ref().ok());
         let Some(version) = versions.and_then(|it| it.get(index)) else {
@@ -182,6 +185,7 @@ impl Versions {
         );
     }
 
+    /// Does what the dialog is for with the chosen version.
     fn use_chosen(&self, window: &mut Window, cx: &mut Context<Self>) {
         let versions = self.versions.as_ref().and_then(|it| it.as_ref().ok());
         let version = versions.and_then(|it| it.get(self.chosen?));
@@ -230,6 +234,7 @@ pub(crate) fn changelog(id: &str, text: Option<&ForbResult<PageText>>, cx: &App)
 }
 
 impl Render for Versions {
+    /// Draws the versions, and what's new in the chosen one.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let page = div().size_full().flex().flex_col().gap(px(12.));

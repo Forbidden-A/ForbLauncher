@@ -31,6 +31,7 @@ struct Updates {
     _changelog: Task<()>,
 }
 
+/// Shows the dialog with `updates`, all of them chosen.
 pub(crate) fn show(id: &InstanceId, updates: Vec<Update>, window: &mut Window, cx: &mut App) {
     let title = (texts(cx).update_mods)(updates.len());
     let view = cx.new(|_| Updates {
@@ -49,6 +50,7 @@ pub(crate) fn show(id: &InstanceId, updates: Vec<Update>, window: &mut Window, c
 }
 
 impl Updates {
+    /// Shows what's new in an update, or hides it again.
     fn toggle_changes(&mut self, index: usize, cx: &mut Context<Self>) {
         cx.notify();
         if self.open == Some(index) {
@@ -69,6 +71,7 @@ impl Updates {
         );
     }
 
+    /// One update, with a checkbox and what's new in it.
     fn row(&self, index: usize, update: &Update, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let path = update.path.clone();
@@ -129,6 +132,7 @@ impl Updates {
 }
 
 impl Render for Updates {
+    /// Draws the updates, and the button that installs the chosen ones.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let updates = self.updates.clone();

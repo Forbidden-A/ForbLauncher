@@ -38,6 +38,7 @@ pub(super) fn picture(place: &LastPlace) -> Option<Arc<RenderImage>> {
 }
 
 impl HomePage {
+    /// Everything next to the cards.
     pub(super) fn side(&self, store: &Store, cx: &App) -> Div {
         let games = store
             .games
@@ -62,6 +63,7 @@ impl HomePage {
             .children(last_days(store, cx))
     }
 
+    /// The worlds and servers where the player was last.
     fn jump_back_in(&self, store: &Store, cx: &App) -> Div {
         let texts = texts(cx);
         let places = self.places.iter().enumerate();
@@ -79,6 +81,7 @@ impl HomePage {
             .children(rows)
     }
 
+    /// One world or server, with a button that starts there.
     fn place(
         &self,
         index: usize,
@@ -116,6 +119,7 @@ impl HomePage {
             .child(gpui_kit::component::Disableable::disabled(play, !is_ready))
     }
 
+    /// The running games, with a button that stops each.
     fn running(&self, running: &[(&Instance, &Game)], store: &Store, cx: &App) -> Div {
         let texts = texts(cx);
         let rows = running.iter().enumerate().map(|(index, (instance, game))| {
@@ -214,6 +218,7 @@ fn last_days(store: &Store, cx: &App) -> Option<Div> {
     })
 }
 
+/// A card with a title.
 fn side_card(title: Div, cx: &App) -> Div {
     widgets::card(cx)
         .px(px(16.))

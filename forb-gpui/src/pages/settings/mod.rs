@@ -1,3 +1,5 @@
+//! The page with the settings.
+
 mod launcher;
 mod lists;
 mod looks;
@@ -51,6 +53,7 @@ enum Part {
 impl Part {
     const ALL: [Self; 4] = [Self::Forb, Self::Games, Self::Presets, Self::Storage];
 
+    /// The title of the part.
     fn name(self, cx: &App) -> &'static str {
         match self {
             Self::Forb => "Forb",
@@ -60,6 +63,7 @@ impl Part {
         }
     }
 
+    /// The icon of the part.
     fn icon(self) -> assets::IconName {
         match self {
             Self::Forb => assets::IconName::Leaf,
@@ -110,6 +114,7 @@ pub(crate) struct SettingsPage {
 }
 
 impl SettingsPage {
+    /// Creates the page with the current settings in its fields.
     pub(crate) fn new(store: &Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let settings = store.read(cx).settings.clone();
         let slider = |value: u32, least, most, cx: &mut Context<Self>| {
@@ -227,6 +232,7 @@ impl SettingsPage {
         page
     }
 
+    /// The form with the settings of every game, and what hears its changes.
     fn form(
         settings: GameSettings,
         sections: &Sections,
@@ -262,6 +268,7 @@ impl SettingsPage {
         cx.notify();
     }
 
+    /// Shows another part from its top.
     fn show_part(&mut self, part: Part, cx: &mut Context<Self>) {
         self.part = part;
         self.sections.go_to_top();
@@ -333,6 +340,7 @@ impl SettingsPage {
 }
 
 impl Render for SettingsPage {
+    /// Draws the shown part, with the links to its sections if there's space.
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let is_wide = widgets::is_wide_for_text(window);
@@ -384,6 +392,7 @@ fn in_order(sections: impl IntoIterator<Item = Div>) -> Div {
     div().flex().flex_col().gap(SECTION_GAP).children(sections)
 }
 
+/// Changes the settings and saves them soon.
 fn change_settings(cx: &mut App, change: impl FnOnce(&mut Settings)) {
     Store::global(cx).update(cx, |store, cx| store.change_settings(cx, change));
 }

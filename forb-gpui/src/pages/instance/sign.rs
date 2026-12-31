@@ -125,6 +125,7 @@ impl InstancePage {
             .children(over)
     }
 
+    /// The sign with the name, the version and the buttons.
     fn sign(
         &self,
         instance: &Instance,

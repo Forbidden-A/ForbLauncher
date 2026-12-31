@@ -46,6 +46,7 @@ pub(super) enum PanelView {
 }
 
 impl PanelView {
+    /// Tells the panel how much space it has.
     fn set_space(&self, space: Space, window: &mut Window, cx: &mut App) {
         match self {
             Self::Files(it) => it.update(cx, |it, cx| it.set_space(space, window, cx)),
@@ -68,6 +69,7 @@ impl PanelView {
         count.map(|it| it.to_string())
     }
 
+    /// The panel as something to draw.
     fn element(&self) -> AnyElement {
         match self {
             Self::Files(it) => it.clone().into_any_element(),
@@ -79,6 +81,7 @@ impl PanelView {
     }
 }
 
+/// The title of a panel.
 pub(super) fn panel_name(panel: Panel, is_running: bool, texts: &Texts) -> &'static str {
     match panel {
         Panel::Mods => texts.mods,
@@ -93,6 +96,7 @@ pub(super) fn panel_name(panel: Panel, is_running: bool, texts: &Texts) -> &'sta
     }
 }
 
+/// The icon of a panel.
 fn panel_icon(panel: Panel) -> IconName {
     match panel {
         Panel::Mods => IconName::Puzzle,
@@ -114,6 +118,7 @@ struct MovedPanel(usize);
 struct MovedTitle(SharedString);
 
 impl Render for MovedTitle {
+    /// Draws a small card with the panel's name.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         widgets::card(cx)
             .w(px(220.))
@@ -317,6 +322,7 @@ impl InstancePage {
             .children(self.add_button(panel, space, cx))
     }
 
+    /// The title, which is also a menu with the other panels.
     fn panel_title(
         &self,
         place: Option<usize>,
@@ -411,6 +417,7 @@ impl InstancePage {
         Some(button.into_any_element())
     }
 
+    /// Shows another panel in this place.
     fn show_panel(&self, place: usize, panel: Panel, cx: &mut Context<Self>) {
         let (id, panels) = (self.id.clone(), self.panels(cx).with(place, panel));
         self.store.update(cx, |store, cx| {
@@ -431,6 +438,7 @@ impl InstancePage {
         }
     }
 
+    /// Whether the instance's own game runs.
     pub(super) fn is_running(&self, cx: &App) -> bool {
         self.store.read(cx).play_state(&self.id) == PlayState::Running
     }

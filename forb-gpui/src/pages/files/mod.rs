@@ -1,3 +1,5 @@
+//! The panel with an instance's mods, resource packs or shaders.
+
 mod groups;
 mod menu;
 mod mods;
@@ -59,6 +61,7 @@ pub(crate) struct FilesPage {
 }
 
 impl FilesPage {
+    /// Creates the panel and reads the files.
     pub(crate) fn new(
         store: &Entity<Store>,
         id: InstanceId,
@@ -118,6 +121,7 @@ impl FilesPage {
         page
     }
 
+    /// Changes how much space the panel has.
     pub(crate) fn set_space(&mut self, space: Space, window: &mut Window, cx: &mut Context<Self>) {
         if self.space != space {
             self.space = space;
@@ -221,6 +225,7 @@ impl FilesPage {
         }
     }
 
+    /// Whether there's space for the search, and something to find.
     fn shows_search(&self) -> bool {
         self.space == Space::Large && self.count() != Some(0)
     }
@@ -233,6 +238,7 @@ impl FilesPage {
 }
 
 impl Render for FilesPage {
+    /// Draws the search and the files.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let page = div().size_full().flex().flex_col();
         let Some(content) = self.content.clone() else {
@@ -264,6 +270,7 @@ fn filled() -> Div {
     div().flex_1().min_h_0().flex().flex_col()
 }
 
+/// A text in place of an empty list.
 fn nothing(text: &'static str, cx: &App) -> Div {
     filled().child(widgets::quiet(text, cx).pt(px(4.)))
 }

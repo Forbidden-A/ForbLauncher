@@ -25,6 +25,7 @@ struct Shown {
 
 static SHOWN: Mutex<Option<Shown>> = Mutex::new(None);
 
+/// Runs `work` with the icon that's shown, if there's one.
 fn with_shown<T>(work: impl FnOnce(&mut Option<Shown>) -> T) -> T {
     work(&mut SHOWN.lock().unwrap_or_else(PoisonError::into_inner))
 }
@@ -99,6 +100,7 @@ pub(crate) fn set_lines(lines: Vec<Line>) {
     });
 }
 
+/// Removes the icon.
 pub(crate) fn hide() {
     if let Some(shown) = with_shown(Option::take)
         && let Err(error) = shown.tray.remove()

@@ -44,6 +44,7 @@ impl MenuBarIcon {
         }
     }
 
+    /// The picture with its rows as full as the progress.
     pub(crate) fn picture(self) -> Option<RgbaImage> {
         let picture = if self.is_playing { PLAYING } else { USUAL };
         let mut picture = image::load_from_memory(picture).ok()?.into_rgba8();
@@ -53,6 +54,7 @@ impl MenuBarIcon {
         Some(picture)
     }
 
+    /// The picture as a PNG.
     #[cfg(any(target_os = "macos", test))]
     pub(crate) fn draw(self) -> Option<DrawnIcon> {
         let picture = self.picture()?;

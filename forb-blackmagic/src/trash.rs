@@ -52,6 +52,7 @@ struct Shell {
 }
 
 impl Shell {
+    /// Opens the shell on this thread.
     fn open() -> Result<Self> {
         // SAFETY: Every call that works is followed by one `CoUninitialize` on this thread.
         unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok()?;
@@ -60,6 +61,7 @@ impl Shell {
         })
     }
 
+    /// Moves `path` to the Recycle Bin, returning where it is now.
     fn recycle(&self, path: &HSTRING) -> Result<Option<PathBuf>> {
         let trashed = Rc::new(Cell::new(None));
         let watcher: IFileOperationProgressSink = Watcher(trashed.clone()).into();
@@ -83,6 +85,7 @@ impl Shell {
 }
 
 impl Drop for Shell {
+    /// Closes the shell on this thread.
     fn drop(&mut self) {
         // SAFETY: It was opened on this thread, and nothing from it lives longer than a method.
         unsafe { CoUninitialize() };
@@ -93,6 +96,7 @@ impl Drop for Shell {
 struct ShellText(PWSTR);
 
 impl ShellText {
+    /// The path of an item.
     fn path_of(item: &IShellItem) -> Result<PathBuf> {
         // SAFETY: `item` is alive, and the text is freed on drop.
         let text = Self(unsafe { item.GetDisplayName(SIGDN_FILESYSPATH) }?);
@@ -106,6 +110,7 @@ impl ShellText {
 }
 
 impl Drop for ShellText {
+    /// Frees the text.
     fn drop(&mut self) {
         // SAFETY: The shell made it this way, and nothing uses it afterwards.
         unsafe { CoTaskMemFree(Some(self.0.0.cast_const().cast())) };
@@ -118,6 +123,7 @@ struct Watcher(Rc<Cell<Option<PathBuf>>>);
 
 // Only `PostDeleteItem` does something that could panic.
 impl IFileOperationProgressSink_Impl for Watcher_Impl {
+    /// Stops if the item would be deleted for good.
     fn PreDeleteItem(&self, flags: u32, _: Ref<IShellItem>) -> Result<()> {
         // Some drives have no Recycle Bin.
         if flags & TSF_DELETE_RECYCLE_IF_POSSIBLE.0 as u32 == 0 {
@@ -126,6 +132,7 @@ impl IFileOperationProgressSink_Impl for Watcher_Impl {
         Ok(())
     }
 
+    /// Notes where the item is now.
     fn PostDeleteItem(
         &self,
         _: u32,
@@ -142,18 +149,22 @@ impl IFileOperationProgressSink_Impl for Watcher_Impl {
         Ok(())
     }
 
+    /// Does nothing.
     fn StartOperations(&self) -> Result<()> {
         Ok(())
     }
 
+    /// Does nothing.
     fn FinishOperations(&self, _: HRESULT) -> Result<()> {
         Ok(())
     }
 
+    /// Does nothing.
     fn PreRenameItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR) -> Result<()> {
         Ok(())
     }
 
+    /// Does nothing.
     fn PostRenameItem(
         &self,
         _: u32,
@@ -165,6 +176,7 @@ impl IFileOperationProgressSink_Impl for Watcher_Impl {
         Ok(())
     }
 
+    /// Does nothing.
     fn PreMoveItem(
         &self,
         _: u32,
@@ -175,6 +187,7 @@ impl IFileOperationProgressSink_Impl for Watcher_Impl {
         Ok(())
     }
 
+    /// Does nothing.
     fn PostMoveItem(
         &self,
         _: u32,
@@ -187,6 +200,7 @@ impl IFileOperationProgressSink_Impl for Watcher_Impl {
         Ok(())
     }
 
+    /// Does nothing.
     fn PreCopyItem(
         &self,
         _: u32,
@@ -197,6 +211,7 @@ impl IFileOperationProgressSink_Impl for Watcher_Impl {
         Ok(())
     }
 
+    /// Does nothing.
     fn PostCopyItem(
         &self,
         _: u32,
@@ -209,10 +224,12 @@ impl IFileOperationProgressSink_Impl for Watcher_Impl {
         Ok(())
     }
 
+    /// Does nothing.
     fn PreNewItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR) -> Result<()> {
         Ok(())
     }
 
+    /// Does nothing.
     fn PostNewItem(
         &self,
         _: u32,
@@ -226,18 +243,22 @@ impl IFileOperationProgressSink_Impl for Watcher_Impl {
         Ok(())
     }
 
+    /// Does nothing.
     fn UpdateProgress(&self, _: u32, _: u32) -> Result<()> {
         Ok(())
     }
 
+    /// Does nothing.
     fn ResetTimer(&self) -> Result<()> {
         Ok(())
     }
 
+    /// Does nothing.
     fn PauseTimer(&self) -> Result<()> {
         Ok(())
     }
 
+    /// Does nothing.
     fn ResumeTimer(&self) -> Result<()> {
         Ok(())
     }

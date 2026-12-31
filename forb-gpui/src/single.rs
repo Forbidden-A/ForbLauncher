@@ -70,6 +70,7 @@ pub(crate) fn listen(opened: UnboundedSender<Vec<PathBuf>>) {
     });
 }
 
+/// Reads the paths that another Forb sent.
 fn read(mut other: &UnixStream) -> io::Result<Vec<PathBuf>> {
     other.set_read_timeout(Some(PATIENCE))?;
     let mut bytes = Vec::new();
@@ -78,6 +79,7 @@ fn read(mut other: &UnixStream) -> io::Result<Vec<PathBuf>> {
     Ok(paths.filter_map(path).collect())
 }
 
+/// The path in `bytes`.
 #[cfg(unix)]
 fn path(bytes: &[u8]) -> Option<PathBuf> {
     use std::os::unix::ffi::OsStrExt;

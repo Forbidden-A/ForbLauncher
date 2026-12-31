@@ -1,3 +1,5 @@
+//! Every text in Arabic.
+
 use std::{fmt::Display, time::Duration};
 
 use forb_core::{Day, SpikeCause};
@@ -1020,6 +1022,7 @@ const MONTHS: [&str; 12] = [
     "ديسمبر",
 ];
 
+/// The name of a day, or a date.
 fn day(day: Day) -> String {
     match day {
         Day::Today => "اليوم".into(),
@@ -1039,6 +1042,7 @@ fn day(day: Day) -> String {
     }
 }
 
+/// How long ago something was.
 fn ago(time: Duration) -> String {
     match Span::of(time) {
         Span::Moment => "الآن".into(),
@@ -1059,14 +1063,17 @@ fn ago(time: Duration) -> String {
     }
 }
 
+/// A number of minutes, with the right form of the word.
 fn minutes(count: u64) -> String {
     counted(count, "دقيقة", "دقيقتين", "دقائق", "دقيقة", "دقيقة")
 }
 
+/// How many times, with the right form of the word.
 fn times(count: u64) -> String {
     counted(count, "مرة", "مرتين", "مرات", "مرة", "مرة")
 }
 
+/// A number of hours, with the right form of the word.
 fn hours(count: u64) -> String {
     counted(count, "ساعة", "ساعتين", "ساعات", "ساعة", "ساعة")
 }

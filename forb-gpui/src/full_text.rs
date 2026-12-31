@@ -39,14 +39,17 @@ impl Element for FullText {
     type RequestLayoutState = <Stateful<Div> as Element>::RequestLayoutState;
     type PrepaintState = <Stateful<Div> as Element>::PrepaintState;
 
+    /// The ID of the text itself.
     fn id(&self) -> Option<ElementId> {
         Element::id(&self.inside)
     }
 
+    /// Nowhere, which only matters for debugging.
     fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
         None
     }
 
+    /// Lays out the text itself.
     fn request_layout(
         &mut self,
         id: Option<&GlobalElementId>,
@@ -57,6 +60,7 @@ impl Element for FullText {
         self.inside.request_layout(id, inspector, window, cx)
     }
 
+    /// Adds the tooltip if the text doesn't fit.
     fn prepaint(
         &mut self,
         id: Option<&GlobalElementId>,
@@ -84,6 +88,7 @@ impl Element for FullText {
             .prepaint(id, inspector, bounds, layout, window, cx)
     }
 
+    /// Paints the text itself.
     fn paint(
         &mut self,
         id: Option<&GlobalElementId>,

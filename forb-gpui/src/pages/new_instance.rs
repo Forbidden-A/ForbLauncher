@@ -1,3 +1,5 @@
+//! The page that makes a new instance, from nothing, a modpack, a file or another launcher.
+
 use std::{collections::HashMap, iter, sync::Arc};
 
 use forb_core::{
@@ -93,6 +95,7 @@ pub(crate) struct NewInstancePage {
 }
 
 impl NewInstancePage {
+    /// Creates the page with a random frame and flower.
     pub(crate) fn new(store: &Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let name = cx.new(|cx| InputState::new(window, cx));
         name.update(cx, |name, cx| name.focus(window, cx));
@@ -183,6 +186,7 @@ impl NewInstancePage {
         }
     }
 
+    /// Reads the starter kits to choose from.
     fn read_kits(&self, cx: &mut Context<Self>) {
         let forb = self.store.read(cx).forb.clone();
         let kits = cx.background_spawn(async move { forb.kits().await });
@@ -226,6 +230,7 @@ impl NewInstancePage {
         Some((self.loader?, version.to_string()))
     }
 
+    /// Loads the versions of the chosen mod loader.
     fn load_loader_versions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.loader_version = None;
         self.listed_loader = None;
@@ -269,6 +274,7 @@ impl NewInstancePage {
         });
     }
 
+    /// Makes the instance with what the player chose.
     fn create(&mut self, cx: &mut Context<Self>) {
         let Some(version) = self.version.clone() else {
             return;
@@ -411,6 +417,7 @@ impl NewInstancePage {
             .child(buttons.border_t_1().border_color(look(cx).hairline))
     }
 
+    /// The fields for an instance from nothing.
     fn form(&self, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let page = cx.weak_entity();
@@ -471,6 +478,7 @@ impl NewInstancePage {
             .child(end)
     }
 
+    /// The memory of the new instance, automatic or chosen.
     fn memory(&self, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let page = cx.weak_entity();
@@ -508,6 +516,7 @@ impl NewInstancePage {
         line(texts.memory, memory, cx)
     }
 
+    /// The mod loaders to choose from.
     fn loaders(&self, cx: &mut Context<Self>) -> Div {
         let page = cx.weak_entity();
         let choose = move |kind, window: &mut Window, cx: &mut App| {
@@ -520,6 +529,7 @@ impl NewInstancePage {
         widgets::loaders("loader", self.loader, choose, cx)
     }
 
+    /// The starter kits to choose from.
     fn kits(&self, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let names = self.kits.iter().map(|it| it.name.clone());
@@ -542,6 +552,7 @@ impl NewInstancePage {
         line(texts.starter_kit, kits, cx)
     }
 
+    /// The versions of the mod loader, or that there are none.
     fn loader_version(&self, kind: LoaderKind, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let version = self.version.as_deref().unwrap_or_default();
@@ -576,6 +587,7 @@ impl NewInstancePage {
         )
     }
 
+    /// What the picture of the window depends on now.
     fn drawn(&self, cx: &App) -> Drawn {
         Drawn {
             frame: self.frame,
@@ -831,6 +843,7 @@ fn line(name: &'static str, control: impl IntoElement, cx: &App) -> Div {
         .child(div().flex_1().min_w_0().child(control))
 }
 
+/// The button that closes the page.
 fn cancel(cx: &App) -> Div {
     let button = Button::new("close-form")
         .label(texts(cx).cancel)
@@ -862,6 +875,7 @@ fn swatch(id: (&'static str, usize), name: &'static str, is_chosen: bool, cx: &A
 }
 
 impl Render for NewInstancePage {
+    /// Draws the start, and what belongs to the chosen one.
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         if !self.pictures.contains_key(&self.drawn(cx)) {

@@ -20,6 +20,7 @@ static LICENSES: LazyLock<Vec<&str>> = LazyLock::new(|| {
     lines.chain(others.lines()).collect()
 });
 
+/// Shows the dialog about Forb.
 pub(crate) fn show(window: &mut Window, cx: &mut App) {
     window.open_dialog(cx, |dialog, _, cx| {
         let texts = texts(cx);
@@ -83,6 +84,7 @@ fn for_bug_report(cx: &App) -> String {
     )
 }
 
+/// Shows Forb's license and those of everything in it.
 fn show_license(window: &mut Window, cx: &mut App) {
     let scroll = UniformListScrollHandle::new();
     window.open_dialog(cx, move |dialog, window, cx| {

@@ -76,6 +76,7 @@ pub(crate) fn ask(id: &InstanceId, paths: Vec<String>, window: &mut Window, cx: 
     );
 }
 
+/// The other instances, with a checkbox for each.
 fn rows(others: &Entity<Others>, cx: &App) -> Vec<AnyElement> {
     let texts = texts(cx);
     let it = others.read(cx);

@@ -21,6 +21,7 @@ use crate::{
 };
 
 impl SettingsPage {
+    /// Uses what the player typed about the network, and marks what's wrong.
     pub(super) fn network_changed(&mut self, event: &InputEvent, cx: &mut Context<Self>) {
         if !matches!(event, InputEvent::Change) {
             return;
@@ -46,6 +47,7 @@ impl SettingsPage {
         cx.notify();
     }
 
+    /// Every section about Forb itself.
     pub(super) fn forb_part(&self, cx: &mut Context<Self>) -> Div {
         in_order([
             self.themes(cx),
@@ -78,6 +80,7 @@ impl SettingsPage {
         widgets::setting(name, hint.map(Into::into), switch, cx)
     }
 
+    /// Backups and the check for malware.
     fn safety_section(&self, cx: &App) -> Div {
         let texts = texts(cx);
         let backups = LauncherSwitch::WorldBackups;
@@ -99,6 +102,7 @@ impl SettingsPage {
         self.sections.section(texts.safety, rows)
     }
 
+    /// What Forb tells the player about.
     fn notification_section(&self, cx: &App) -> Div {
         let texts = texts(cx);
         let rows = [
@@ -118,6 +122,7 @@ impl SettingsPage {
         self.sections.section(texts.notifications, rows)
     }
 
+    /// What Forb does while a game runs.
     fn playing_section(&self, cx: &App) -> Div {
         let texts = texts(cx);
         let launcher = &self.store.read(cx).settings.launcher;
@@ -263,6 +268,7 @@ fn play_reminder(launcher: &LauncherSettings, cx: &App) -> Div {
     widgets::setting(texts.play_reminder, hint, menu, cx)
 }
 
+/// A field at the end of a setting's line.
 fn field(input: Input) -> Div {
     let input = input.h(widgets::CONTROL_HEIGHT);
     div().w(MENU).text_left().child(input)

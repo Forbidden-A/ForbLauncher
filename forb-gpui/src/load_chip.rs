@@ -53,6 +53,7 @@ impl LoadChip {
 }
 
 impl Render for LoadChip {
+    /// Draws the load of the processor and the memory in use.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.looking.is_none() {
             self.look_again(cx);

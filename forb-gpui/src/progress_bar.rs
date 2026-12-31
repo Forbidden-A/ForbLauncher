@@ -1,3 +1,5 @@
+//! The bar at the bottom of the window, with everything that Forb is working on.
+
 use std::time::Duration;
 
 use forb_core::{Task, TaskPart, TaskPhase, progress_box};
@@ -53,6 +55,7 @@ pub(crate) struct ProgressBar {
 }
 
 impl ProgressBar {
+    /// A bar that's hidden until there's a task.
     pub(crate) fn new(store: &Entity<Store>, cx: &mut Context<Self>) -> Self {
         let changed = cx.observe(store, |this, store, cx| {
             let tasks = &store.read(cx).tasks;
@@ -92,6 +95,7 @@ impl ProgressBar {
         self.done.is_some() || !self.store.read(cx).tasks.tasks.is_empty()
     }
 
+    /// Remembers the current files, for the details.
     fn note_files(&mut self, store: &Entity<Store>, cx: &App) {
         let downloads = store.read(cx).forb.downloads();
         let active = downloads.active.into_iter().map(|file| file.name);
@@ -123,6 +127,7 @@ impl ProgressBar {
         }));
     }
 
+    /// Shows that everything's done for `DONE_TIME`.
     fn show_done(&mut self, cx: &mut Context<Self>) {
         self.done = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(DONE_TIME).await;
@@ -133,6 +138,7 @@ impl ProgressBar {
         }));
     }
 
+    /// The button that shows or hides the details.
     fn details_button(&self, count: usize, cx: &mut Context<Self>) -> Button {
         let texts = texts(cx);
         let icon = if self.shows_details {
@@ -157,6 +163,7 @@ impl ProgressBar {
             }))
     }
 
+    /// Every task with its parts and current files.
     fn details(&self, cx: &App) -> impl IntoElement + use<> {
         let store = self.store.read(cx);
         let tasks = &store.tasks.tasks;
@@ -216,6 +223,7 @@ impl ProgressBar {
 }
 
 impl Render for ProgressBar {
+    /// Draws the bar, with the details above it if they're open.
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if !self.is_shown(cx) {
             return div();
@@ -379,6 +387,7 @@ fn task_part(index: usize, task: &Task, store: &Store, cx: &App) -> Div {
         )
 }
 
+/// One part of a task with its own progress.
 fn part_row(task: u64, index: usize, part: &TaskPart, cx: &App) -> Div {
     div()
         .flex()

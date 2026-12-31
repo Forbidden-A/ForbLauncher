@@ -31,6 +31,7 @@ pub(crate) struct Sections {
 }
 
 impl Sections {
+    /// Scrolls to the first section.
     pub(crate) fn go_to_top(&self) {
         self.scroll.set_offset(Point::default());
         self.places.borrow_mut().current = 0;
@@ -56,6 +57,7 @@ impl Sections {
             .pb(px(24.))
     }
 
+    /// Marks the link of the section that's visible now.
     fn follow(&self) {
         let top = -self.scroll.offset().y - HIDDEN;
         let mut places = self.places.borrow_mut();
@@ -138,6 +140,7 @@ impl Sections {
         div().children(links)
     }
 
+    /// The link to one section.
     fn link(&self, index: usize, name: SharedString, is_current: bool, cx: &App) -> Div {
         let look = look(cx);
         let sections = self.clone();

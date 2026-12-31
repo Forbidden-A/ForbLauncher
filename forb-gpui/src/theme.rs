@@ -1,3 +1,5 @@
+//! The colours, fonts and text sizes of every theme.
+
 use std::{
     array,
     borrow::Cow,
@@ -135,6 +137,7 @@ pub(crate) struct Look {
 impl Global for Look {}
 
 impl Look {
+    /// Forb's light theme.
     fn light() -> Self {
         let ink: Hsla = rgb(0x1f3526).into();
         Self {
@@ -173,6 +176,7 @@ impl Look {
         }
     }
 
+    /// Forb's dark theme.
     fn dark() -> Self {
         Self {
             dark: true,
@@ -256,6 +260,7 @@ impl Look {
         }
     }
 
+    /// The theme Ocean.
     fn ocean() -> Self {
         let text: Hsla = rgb(0xeaf4fb).into();
         Self {
@@ -286,6 +291,7 @@ impl Look {
         }
     }
 
+    /// The theme Lavender.
     fn lavender() -> Self {
         let text: Hsla = rgb(0xf4effb).into();
         Self {
@@ -316,6 +322,7 @@ impl Look {
         }
     }
 
+    /// The theme Cherry.
     fn cherry() -> Self {
         let text: Hsla = rgb(0x43202e).into();
         Self {
@@ -350,6 +357,7 @@ impl Look {
         }
     }
 
+    /// The theme Honey.
     fn honey() -> Self {
         let text: Hsla = rgb(0x3b2a10).into();
         Self {
@@ -384,6 +392,7 @@ impl Look {
         }
     }
 
+    /// A theme with the colours of a known palette.
     fn from_palette(palette: &Palette) -> Self {
         let color = |it: u32| Hsla::from(rgb(it));
         let clear = |it: u32, alpha: u32| Hsla::from(rgba(it << 8 | alpha));
@@ -547,6 +556,7 @@ impl Look {
     }
 }
 
+/// Loads Forb's fonts and shows the default theme.
 pub(crate) fn init(cx: &mut App) {
     let fonts = FONT_FILES.map(Cow::Borrowed).to_vec();
     if let Err(error) = cx.text_system().add_fonts(fonts) {
@@ -578,6 +588,7 @@ pub(crate) fn at_least(size: Pixels) -> Pixels {
     size.max(text_size(size.as_f32()))
 }
 
+/// Changes how big texts are, in percent.
 pub(crate) fn set_text_size(percent: u32) {
     TEXT_SIZE.store(percent, Ordering::Relaxed);
 }
@@ -585,6 +596,7 @@ pub(crate) fn set_text_size(percent: u32) {
 /// The file of a new theme of the player.
 pub(crate) const TEMPLATE: &str = include_str!("../assets/theme.kdl");
 
+/// Whether the system is dark right now.
 fn is_system_dark(cx: &App) -> bool {
     matches!(
         cx.window_appearance(),

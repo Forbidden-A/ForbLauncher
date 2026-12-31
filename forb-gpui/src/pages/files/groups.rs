@@ -24,6 +24,7 @@ impl FilesPage {
         content.map(InstanceContent::mod_groups).unwrap_or_default()
     }
 
+    /// Moves mods into a group, or out of theirs without one.
     fn group_files(&mut self, paths: Vec<String>, group: Option<String>, cx: &mut Context<Self>) {
         self.selected.clear();
         let (forb, id) = (self.store.read(cx).forb.clone(), self.id.clone());
@@ -88,6 +89,7 @@ impl FilesPage {
             .child(div().pe(px(10.), cx).children(menu))
     }
 
+    /// The menu of a group.
     fn group_menu(
         &self,
         index: usize,

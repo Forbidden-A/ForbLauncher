@@ -1,3 +1,5 @@
+//! The part of New instance that copies instances from other launchers.
+
 use forb_core::{ImportProblem, ImportableInstance, OtherLauncher};
 use gpui_kit::{
     component::{
@@ -74,6 +76,7 @@ fn group(index: usize, launcher: OtherLauncher, store: &Store, cx: &App) -> Opti
     Some(div().child(header).children(rows))
 }
 
+/// One instance, with a button or how far its import is.
 fn row(index: usize, instance: &ImportableInstance, store: &Store, cx: &App) -> impl IntoElement {
     let texts = texts(cx);
     let key = import_key(instance);

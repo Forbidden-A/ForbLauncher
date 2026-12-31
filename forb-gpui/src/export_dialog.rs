@@ -35,6 +35,7 @@ struct ExportDialog {
     _loading: Task<()>,
 }
 
+/// Shows the dialog for an instance.
 pub(crate) fn show(id: &InstanceId, window: &mut Window, cx: &mut App) {
     let store = Store::global(cx).read(cx);
     let Some(instance) = store.instances.get(id) else {
@@ -135,6 +136,7 @@ fn name_of(part: &str, texts: &Texts) -> SharedString {
 }
 
 impl Render for ExportDialog {
+    /// Draws the kinds of files, and what goes into the chosen one.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let kinds = ExportKind::ALL.map(|kind| {

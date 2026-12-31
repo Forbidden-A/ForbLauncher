@@ -1,3 +1,5 @@
+//! The page with the ways to support creators.
+
 use std::sync::Arc;
 
 use forb_core::{ForbResult, SupportLinks};
@@ -20,6 +22,7 @@ pub(crate) struct SupportPage {
 }
 
 impl SupportPage {
+    /// Creates the page and loads the links.
     pub(crate) fn new(store: &Entity<Store>, cx: &mut Context<Self>) -> Self {
         let mut page = Self {
             store: store.clone(),
@@ -30,6 +33,7 @@ impl SupportPage {
         page
     }
 
+    /// Loads the links again.
     fn load(&mut self, cx: &mut Context<Self>) {
         self.found = None;
         let forb = self.store.read(cx).forb.clone();
@@ -43,6 +47,7 @@ impl SupportPage {
 }
 
 impl Render for SupportPage {
+    /// Draws the creators and their links.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let quiet = |text: String| widgets::quiet(text, cx).into_any_element();
@@ -69,6 +74,7 @@ impl Render for SupportPage {
     }
 }
 
+/// One project, with its links and how long it was played.
 fn row(index: usize, found: &SupportLinks, cx: &App) -> Div {
     let page = found.project.page.clone();
     let name = Button::new(("support-page", index))

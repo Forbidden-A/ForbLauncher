@@ -65,6 +65,7 @@ impl Viewer {
 }
 
 impl Render for Viewer {
+    /// Draws the picture, with buttons for the ones before and after it.
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let Some(shown) = self.pictures.get(self.current).cloned() else {

@@ -24,6 +24,7 @@ use crate::{
 const SHOWN_BACKUPS: usize = 15;
 
 impl PlacesPage {
+    /// One world with its facts and menu.
     pub(super) fn world(&self, index: usize, world: &World, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let mode = match world.mode {
@@ -105,6 +106,7 @@ impl PlacesPage {
         versions.is_newer(version, &instance.version_id)
     }
 
+    /// The menu of a world.
     fn world_menu(
         &self,
         index: usize,
@@ -242,6 +244,7 @@ impl WorldFiles {
         })
     }
 
+    /// The menu item that adds data packs from files.
     fn add_pack_item(&self, texts: &'static Texts) -> PopupMenuItem {
         let files = self.clone();
         ui::item(texts.add_data_pack, move |_, cx| {
@@ -267,6 +270,7 @@ impl WorldFiles {
         })
     }
 
+    /// The menu item that renames the world.
     fn rename_item(&self, name: &str, texts: &'static Texts) -> PopupMenuItem {
         let (files, name) = (self.clone(), name.to_owned());
         ui::item(texts.rename, move |window, cx| {
@@ -287,6 +291,7 @@ impl WorldFiles {
         })
     }
 
+    /// The menu item that moves the world to the Trash.
     fn delete_item(&self, name: &str, texts: &'static Texts) -> PopupMenuItem {
         let (files, name) = (self.clone(), name.to_owned());
         ui::item(texts.move_to_trash, move |window, cx| {

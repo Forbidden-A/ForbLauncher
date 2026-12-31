@@ -20,6 +20,7 @@ use crate::{
 };
 
 impl PlacesPage {
+    /// Asks every server that wasn't asked before.
     pub(super) fn ask_new_servers(&mut self, cx: &mut Context<Self>) {
         let addresses = self.servers.iter().map(|it| it.address.clone());
         let new: Vec<_> = addresses
@@ -30,6 +31,7 @@ impl PlacesPage {
         }
     }
 
+    /// Asks one server how it's doing.
     fn ask(&mut self, address: String, cx: &mut Context<Self>) {
         self.statuses.insert(address.clone(), None);
         let forb = self.store.read(cx).forb.clone();
@@ -48,6 +50,7 @@ impl PlacesPage {
         cx.notify();
     }
 
+    /// One server with its status and menu.
     pub(super) fn server(&self, index: usize, server: &Server, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let status = self.statuses.get(&server.address);
@@ -96,6 +99,7 @@ impl PlacesPage {
             .child(join)
     }
 
+    /// The menu of a server.
     fn server_menu(
         &self,
         index: usize,
@@ -158,11 +162,13 @@ impl PlacesPage {
         )
     }
 
+    /// The servers with their places in the list, as `Forb::save_servers` wants them.
     fn placed_servers(&self) -> Vec<(Option<usize>, Server)> {
         let servers = self.servers.iter().cloned().enumerate();
         servers.map(|(place, it)| (Some(place), it)).collect()
     }
 
+    /// Saves the list of servers.
     fn save_servers(&self, servers: Vec<(Option<usize>, Server)>, cx: &mut Context<Self>) {
         let id = self.id.clone();
         self.store.update(cx, |store, cx| {

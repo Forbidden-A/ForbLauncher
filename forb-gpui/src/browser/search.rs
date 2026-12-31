@@ -35,6 +35,7 @@ use crate::{
 pub(super) const SEARCH_DELAY: Duration = Duration::from_millis(350);
 
 impl Browser {
+    /// Loads the categories for the current platform and kind of project.
     pub(super) fn load_categories(&mut self, cx: &mut Context<Self>) {
         self.categories.clear();
         self.chosen_categories.clear();
@@ -85,6 +86,7 @@ impl Browser {
         }));
     }
 
+    /// Loads the icon of a project.
     pub(super) fn load_icon(&mut self, origin: String, cx: &mut Context<Self>) {
         let forb = self.store.read(cx).forb.clone();
         let icon = {
@@ -105,6 +107,7 @@ impl Browser {
         }));
     }
 
+    /// The search field, with everything that narrows the search.
     pub(super) fn controls(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let instances = &self.store.read(cx).instances;
@@ -225,6 +228,7 @@ impl Browser {
             })
     }
 
+    /// The menu with the categories.
     fn category_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let (all, chosen) = (self.categories.clone(), self.chosen_categories.clone());
@@ -253,6 +257,7 @@ impl Browser {
             })
     }
 
+    /// Chooses a category or not anymore, then searches again.
     fn toggle_category(&mut self, id: &str, cx: &mut Context<Self>) {
         let before = self.chosen_categories.len();
         self.chosen_categories.retain(|it| it != id);
@@ -262,6 +267,7 @@ impl Browser {
         self.search(0, Duration::ZERO, cx);
     }
 
+    /// The menu with the orders.
     fn sort_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let (chosen, page) = (self.sort, cx.weak_entity());
@@ -298,6 +304,7 @@ impl Browser {
         is_missing.then(|| instance.id.clone())
     }
 
+    /// The projects that were found, or why there are none.
     pub(super) fn results(&self, cx: &mut Context<Self>) -> AnyElement {
         let texts = texts(cx);
         let quiet = |text: String, cx: &App| {
@@ -381,6 +388,7 @@ impl Browser {
             .into_any_element()
     }
 
+    /// One project in the list.
     pub(super) fn project(&self, index: usize, project: &Project, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let look = look(cx);

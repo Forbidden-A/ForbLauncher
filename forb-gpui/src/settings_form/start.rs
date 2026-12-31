@@ -20,11 +20,13 @@ pub(super) enum PlaceKind {
 }
 
 impl SettingsForm {
+    /// Takes over the typed size of the window.
     pub(super) fn read_size(&mut self, cx: &App) {
         let (width, height) = (ui::text_of(&self.width, cx), ui::text_of(&self.height, cx));
         self.settings.window.read_size(&width, &height);
     }
 
+    /// Takes over the typed commands.
     pub(super) fn read_commands(&mut self, cx: &App) {
         self.settings.commands = Commands {
             before: ui::typed(&self.before, cx),
@@ -33,6 +35,7 @@ impl SettingsForm {
         };
     }
 
+    /// Takes over where the game starts.
     pub(super) fn read_place(&mut self, cx: &App) {
         self.settings.start_in = ui::typed(&self.place, cx).and_then(|it| match self.place_kind {
             PlaceKind::Menu => None,
@@ -41,11 +44,13 @@ impl SettingsForm {
         });
     }
 
+    /// Takes over the typed variables, and notes one that's wrong.
     pub(super) fn read_variables(&mut self, cx: &App) {
         let text = self.variables.read(cx).value();
         self.bad_variable = self.settings.read_variables(&text);
     }
 
+    /// The field for variables.
     pub(super) fn variables(&self, cx: &App) -> impl IntoElement {
         let texts = texts(cx);
         let hint = match self.global {
@@ -65,6 +70,7 @@ impl SettingsForm {
         )
     }
 
+    /// The size of the game's window.
     pub(super) fn window(&self, cx: &App) -> Div {
         let texts = texts(cx);
         let input = |state: &Entity<InputState>| div().w(px(84.)).child(Input::new(state));
@@ -76,6 +82,7 @@ impl SettingsForm {
         widgets::setting(texts.window_size, Some(texts.window_hint.into()), size, cx)
     }
 
+    /// Where the game starts.
     pub(super) fn start_in(&self, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let kinds = [
@@ -108,6 +115,7 @@ impl SettingsForm {
             .child(div().pb(px(14.)).child(Input::new(&self.place)))
     }
 
+    /// The fields for the player's own commands.
     pub(super) fn commands(&self, cx: &App) -> Div {
         let texts = texts(cx);
         let lines = [

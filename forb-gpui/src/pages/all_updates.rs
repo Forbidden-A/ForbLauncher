@@ -1,3 +1,5 @@
+//! The page with the updates of all instances.
+
 use forb_core::Instance;
 use gpui_kit::{
     component::{Sizable, button::Button},
@@ -83,6 +85,7 @@ pub(crate) fn all_updates(store: &Store, cx: &App) -> impl IntoElement {
     )
 }
 
+/// One instance, with how many updates it has.
 fn row(index: usize, instance: &Instance, store: &Store, cx: &App) -> impl IntoElement {
     let texts = texts(cx);
     let updates = store.updates.get(&instance.id);

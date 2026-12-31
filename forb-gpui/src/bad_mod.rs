@@ -50,6 +50,7 @@ pub(crate) fn remedies(
     buttons
 }
 
+/// A button that switches a mod off.
 fn switch_off_button(index: usize, id: &InstanceId, found: &NamedMod, texts: &Texts) -> Button {
     let (id, found) = (id.clone(), found.clone());
     Button::new(("switch-off", index))
@@ -194,6 +195,7 @@ pub(crate) fn notice(color: Hsla) -> Div {
     widgets::notice(color).flex_col().gap(px(6.))
 }
 
+/// Buttons below a message.
 pub(crate) fn button_line(buttons: impl IntoIterator<Item = Button>, cx: &App) -> Div {
     widgets::row(cx)
         .flex_wrap()
@@ -202,6 +204,7 @@ pub(crate) fn button_line(buttons: impl IntoIterator<Item = Button>, cx: &App) -
         .children(buttons)
 }
 
+/// A button that answers whether the problem is still there.
 fn answer_button(
     name: &'static str,
     id: &InstanceId,

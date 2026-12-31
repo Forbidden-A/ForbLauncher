@@ -101,6 +101,7 @@ impl Pose {
         self.zoom = zoom;
     }
 
+    /// The camera for the big picture.
     fn camera(&self) -> Camera {
         Camera {
             yaw: self.yaw,
@@ -167,6 +168,7 @@ pub(crate) struct SkinsPage {
 }
 
 impl SkinsPage {
+    /// Creates the page and loads what the account wears.
     pub(crate) fn new(store: &Entity<Store>, cx: &mut Context<Self>) -> Self {
         let zoom = cx.new(|_| {
             SliderState::new()
@@ -281,6 +283,7 @@ impl SkinsPage {
         cx.notify();
     }
 
+    /// What the account wears, once that's known.
     fn worn(&self) -> Option<&Looks> {
         self.looks.as_ref()?.as_ref().ok()
     }
@@ -297,6 +300,7 @@ impl SkinsPage {
         self.shown.is_some() && self.shown.as_ref() != worn
     }
 
+    /// Whether another cape is chosen than the account wears.
     fn has_new_cape(&self) -> bool {
         self.cape != self.worn_cape()
     }
@@ -313,6 +317,7 @@ impl SkinsPage {
         (self.current, self.chosen) = (current, chosen);
     }
 
+    /// Loads the collection and draws a picture of each skin.
     fn load_saved(&mut self, cx: &mut Context<Self>) {
         let forb = self.store.read(cx).forb.clone();
         let camera = Camera {
@@ -363,6 +368,7 @@ impl SkinsPage {
         }
     }
 
+    /// Draws the figure as it's seen now.
     fn draw(&mut self, cx: &mut Context<Self>) {
         // It would still show what was there before.
         self.spinning = None;
@@ -372,6 +378,7 @@ impl SkinsPage {
         self.replace_figure(picture, cx);
     }
 
+    /// Shows a new picture of the figure, freeing the old one.
     fn replace_figure(&mut self, new: Option<Arc<RenderImage>>, cx: &mut Context<Self>) {
         if let Some(old) = mem::replace(&mut self.figure, new) {
             cx.drop_image(old, None);
@@ -379,6 +386,7 @@ impl SkinsPage {
         cx.notify();
     }
 
+    /// Whether the figure turns by itself.
     fn spins(&self, cx: &App) -> bool {
         self.spins.unwrap_or(!cx.reduce_motion())
     }
@@ -408,6 +416,7 @@ impl SkinsPage {
         }));
     }
 
+    /// Shows a skin on the figure without wearing it.
     fn show(&mut self, skin: Skin, cx: &mut Context<Self>) {
         self.shown = Some(skin);
         self.compare();
@@ -514,6 +523,7 @@ impl SkinsPage {
         .detach();
     }
 
+    /// Lets the player add a skin from a file.
     fn choose_file(&self, cx: &mut Context<Self>) {
         ui::choose(Wanted::File, cx, |this, mut paths, cx| {
             if let Some(path) = paths.pop() {
@@ -617,6 +627,7 @@ impl SkinsPage {
         });
     }
 
+    /// Asks for the new name of a saved skin.
     fn ask_to_rename(&self, skin: SavedSkin, window: &mut Window, cx: &mut Context<Self>) {
         let (texts, view, name) = (texts(cx), cx.weak_entity(), skin.name.clone());
         let rename = move |name: String, _: &mut Window, cx: &mut App| {
@@ -643,16 +654,19 @@ impl SkinsPage {
         .detach();
     }
 
+    /// Moves a saved skin to the Trash.
     fn delete(&self, skin: SavedSkin, cx: &mut Context<Self>) {
         let forb = self.store.read(cx).forb.clone();
         self.change_saved(async move { forb.delete_skin(&skin).await }, cx);
     }
 
+    /// Chooses a cape and shows the figure's back.
     fn choose_cape(&mut self, cape: Option<String>, cx: &mut Context<Self>) {
         self.cape = cape;
         self.show_back(self.cape.is_some(), cx);
     }
 
+    /// Shows the cape as an elytra or not.
     fn show_elytra(&mut self, has_elytra: bool, cx: &mut Context<Self>) {
         self.has_elytra = has_elytra;
         self.show_back(has_elytra, cx);
@@ -666,6 +680,7 @@ impl SkinsPage {
         self.draw(cx);
     }
 
+    /// Asks whose skin to show.
     fn ask_for_player(&self, window: &mut Window, cx: &mut Context<Self>) {
         let (texts, view) = (texts(cx), cx.weak_entity());
         let show = move |name: String, _: &mut Window, cx: &mut App| {

@@ -1,3 +1,5 @@
+//! Every text in German.
+
 use std::time::Duration;
 
 use forb_core::{Day, SpikeCause};
@@ -1003,6 +1005,7 @@ const MONTHS: [&str; 12] = [
     "Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sept.", "Okt.", "Nov.", "Dez.",
 ];
 
+/// The name of a day, or a date.
 fn day(day: Day) -> String {
     match day {
         Day::Today => "Heute".into(),
@@ -1022,6 +1025,7 @@ fn day(day: Day) -> String {
     }
 }
 
+/// How long ago something was.
 fn ago(time: Duration) -> String {
     match Span::of(time) {
         Span::Moment => "gerade eben".into(),

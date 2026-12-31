@@ -958,6 +958,7 @@ pub struct Texts {
 }
 
 impl Texts {
+    /// The texts in `language`.
     pub fn of(language: Language) -> &'static Self {
         match language {
             Language::English => &ENGLISH,
@@ -975,6 +976,7 @@ pub fn system_language() -> Language {
         .unwrap_or(Language::English)
 }
 
+/// The language of a locale like "de_DE.UTF-8", if Forb speaks it.
 fn language_of(locale: &str) -> Option<Language> {
     Language::from_code(locale.split(['-', '_', '.']).next()?)
 }
@@ -995,6 +997,7 @@ enum Span {
 }
 
 impl Span {
+    /// The biggest unit that fits into `time`.
     fn of(time: Duration) -> Self {
         match time.as_secs() {
             0..MINUTE => Self::Moment,

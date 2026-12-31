@@ -53,6 +53,7 @@ const MOST_ATTRIBUTES: u32 = 2;
 struct ContainerSid(PSID);
 
 impl Drop for ContainerSid {
+    /// Frees the ID.
     fn drop(&mut self) {
         // SAFETY: The functions for containers want it freed like this, and nothing uses it
         // afterwards.
@@ -87,6 +88,7 @@ struct Attributes<'a> {
 }
 
 impl<'a> Attributes<'a> {
+    /// An empty list with space for `MOST_ATTRIBUTES`.
     fn new() -> io::Result<Self> {
         let mut size = 0;
         // It always fails, but says how much space it needs.
@@ -115,6 +117,7 @@ impl<'a> Attributes<'a> {
         LPPROC_THREAD_ATTRIBUTE_LIST(self.space.as_mut_ptr().cast())
     }
 
+    /// Starts the program in `container`.
     fn set_container(&mut self, container: &'a SECURITY_CAPABILITIES) -> io::Result<()> {
         let what = PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES as usize;
         let value: *const c_void = ptr::from_ref(container).cast();
@@ -138,6 +141,7 @@ impl<'a> Attributes<'a> {
 }
 
 impl Drop for Attributes<'_> {
+    /// Frees the list.
     fn drop(&mut self) {
         // SAFETY: `new` made the list, and nothing uses it afterwards.
         unsafe { DeleteProcThreadAttributeList(self.raw()) };

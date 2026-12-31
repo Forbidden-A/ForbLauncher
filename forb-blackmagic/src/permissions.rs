@@ -58,6 +58,7 @@ impl Sid {
 }
 
 impl Drop for Sid {
+    /// Frees the ID.
     fn drop(&mut self) {
         // SAFETY: `ConvertStringSidToSidW` wants it freed like this, and nothing uses it
         // afterwards.
@@ -74,6 +75,7 @@ pub enum Reach {
 }
 
 impl Reach {
+    /// What Windows calls this reach.
     fn flags(self) -> ACE_FLAGS {
         match self {
             Self::Itself => NO_INHERITANCE,
@@ -112,6 +114,7 @@ impl Entry<'_> {
 struct List(*mut ACL);
 
 impl Drop for List {
+    /// Frees the list.
     fn drop(&mut self) {
         // SAFETY: `SetEntriesInAclW` wants it freed like this, and nothing uses it afterwards.
         unsafe { LocalFree(Some(HLOCAL(self.0.cast()))) };
@@ -126,6 +129,7 @@ pub struct Permissions {
 }
 
 impl Drop for Permissions {
+    /// Frees the permissions.
     fn drop(&mut self) {
         // SAFETY: `GetNamedSecurityInfoW` wants it freed like this, and nothing uses it
         // afterwards.

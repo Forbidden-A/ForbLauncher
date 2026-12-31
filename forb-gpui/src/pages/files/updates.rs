@@ -283,6 +283,7 @@ impl FilesPage {
             }))
     }
 
+    /// A version without what the player knows already, e.g., the mod loader.
     fn short_version(&self, version: &str, cx: &App) -> String {
         let instance = self.store.read(cx).instances.get(&self.id);
         let short = instance.and_then(|it| {
@@ -335,6 +336,7 @@ impl FilesPage {
             })
     }
 
+    /// The button that updates one file and what it needs.
     pub(super) fn update_button(&self, index: usize, update: &Update, cx: &App) -> Button {
         let store = self.store.read(cx);
         let updates = store.updates.get(&self.id);

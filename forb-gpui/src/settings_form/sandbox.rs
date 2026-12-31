@@ -23,6 +23,7 @@ use crate::{
 };
 
 impl SettingsForm {
+    /// The player's own copies of libraries.
     pub(super) fn libraries(&self, cx: &mut Context<Self>) -> Div {
         type Library = (&'static str, fn(&mut OwnLibraries) -> &mut Option<PathBuf>);
         let texts = texts(cx);
@@ -63,6 +64,7 @@ impl SettingsForm {
         div().children(rows)
     }
 
+    /// The switch of the sandbox, and the folders that it opens.
     pub(super) fn sandbox(&self, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let own = &self.settings.sandbox;
@@ -155,6 +157,7 @@ impl SettingsForm {
             .child(remove)
     }
 
+    /// Switches the sandbox on or off.
     fn switch_sandbox(&mut self, on: bool, cx: &mut Context<Self>) {
         self.settings
             .switch(GameSwitch::Sandbox, on, self.global.as_ref());
@@ -178,6 +181,7 @@ impl SettingsForm {
     }
 }
 
+/// Lets the player choose folders to open, asking again for private ones.
 fn add_folder(window: &Window, cx: &mut Context<SettingsForm>) {
     let window = window.window_handle();
     ui::choose(Wanted::Folders, cx, move |this, paths, cx| {

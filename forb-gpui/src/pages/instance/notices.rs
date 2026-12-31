@@ -88,6 +88,7 @@ impl InstancePage {
             .collect()
     }
 
+    /// Who plays next to the instance's own game.
     fn playing_notice(&self, index: usize, account: &AccountId, cx: &App) -> Div {
         let texts = texts(cx);
         let store = self.store.read(cx);
@@ -134,6 +135,7 @@ impl InstancePage {
             .child(stop)
     }
 
+    /// Why the game of another account ended.
     fn failed_notice(&self, index: usize, account: &AccountId, ended: &Ended, cx: &App) -> Div {
         let texts = texts(cx);
         let store = self.store.read(cx);
@@ -183,6 +185,7 @@ impl InstancePage {
             .child(bad_mod::button_line(buttons.into_iter().flatten(), cx))
     }
 
+    /// How far the search for a bad mod is.
     pub(super) fn search_notice(&self, cx: &App) -> Option<impl IntoElement + use<>> {
         bad_mod::search_notice(self.store.read(cx).instances.get(&self.id)?, cx)
     }
@@ -312,6 +315,7 @@ impl InstancePage {
             .children(forever.map(|it| widgets::paragraph(it, cx).text_size(text_size(12.))))
     }
 
+    /// The button that opens a blocked folder to the game.
     fn allow_button(
         &self,
         id: impl Into<ElementId>,

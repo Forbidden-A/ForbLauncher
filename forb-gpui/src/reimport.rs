@@ -15,6 +15,7 @@ struct Reimport {
     _loading: Task<()>,
 }
 
+/// Shows the instances of other launchers to choose from.
 pub(crate) fn show(id: &InstanceId, window: &mut Window, cx: &mut App) {
     let store = Store::global(cx).read(cx);
     let Some(instance) = store.instances.get(id) else {
@@ -39,6 +40,7 @@ pub(crate) fn show(id: &InstanceId, window: &mut Window, cx: &mut App) {
     ui::show_view(texts(cx).reimport, px(520.), view, window, cx);
 }
 
+/// Asks before the files of the instance are replaced.
 fn ask(id: InstanceId, from: ImportableInstance, window: &mut Window, cx: &mut App) {
     let texts = texts(cx);
     ui::confirm(
@@ -61,6 +63,7 @@ fn ask(id: InstanceId, from: ImportableInstance, window: &mut Window, cx: &mut A
 }
 
 impl Render for Reimport {
+    /// Draws the instances to choose from.
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let page = div().py(px(8.)).flex().flex_col().gap(px(10.));

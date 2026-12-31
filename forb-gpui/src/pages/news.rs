@@ -1,3 +1,5 @@
+//! The page with Mojang's news.
+
 use forb_core::{Day, ForbResult, News, PageText, ReleaseNotes};
 use gpui_kit::{
     base::LogicalStyledExt,
@@ -36,6 +38,7 @@ pub(crate) struct NewsPage {
 }
 
 impl NewsPage {
+    /// Creates the page and loads the news.
     pub(crate) fn new(store: &Entity<Store>, cx: &mut Context<Self>) -> Self {
         let mut page = Self {
             store: store.clone(),
@@ -51,6 +54,7 @@ impl NewsPage {
         page
     }
 
+    /// Loads the news and release notes again.
     fn load(&mut self, cx: &mut Context<Self>) {
         (self.news, self.notes) = (None, None);
         let forb = self.store.read(cx).forb.clone();
@@ -66,6 +70,7 @@ impl NewsPage {
         cx.notify();
     }
 
+    /// Opens the notes of one version.
     fn read(&mut self, notes: ReleaseNotes, cx: &mut Context<Self>) {
         let forb = self.store.read(cx).forb.clone();
         self.text = None;
@@ -91,6 +96,7 @@ impl NewsPage {
         }
     }
 
+    /// One article, which opens on Mojang's website.
     fn article(index: usize, news: &News, cx: &App) -> impl IntoElement + use<> {
         let link = news.link.clone();
         let article = div().id(("article", index));
@@ -130,6 +136,7 @@ impl NewsPage {
             )
     }
 
+    /// The versions, with the notes of the open one.
     fn versions(&self, notes: &[ReleaseNotes], cx: &mut Context<Self>) -> Div {
         let shown = notes
             .iter()
@@ -210,6 +217,7 @@ impl NewsPage {
 }
 
 impl Render for NewsPage {
+    /// Draws the news or the versions.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let parts = [

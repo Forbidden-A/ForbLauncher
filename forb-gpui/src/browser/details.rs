@@ -51,10 +51,12 @@ pub(super) struct Details {
 }
 
 impl Details {
+    /// Whether these are the details of `project`.
     pub(super) fn shows(&self, project: &Project) -> bool {
         self.project.platform == project.platform && self.project.id == project.id
     }
 
+    /// The version that the player chose, if there's one.
     fn chosen_version(&self) -> Option<&ProjectVersion> {
         self.versions.as_ref()?.get(self.chosen?)
     }
@@ -107,6 +109,7 @@ impl Browser {
         );
     }
 
+    /// Shows what a search found, after the projects that are there already unless `skip` is 0.
     pub(super) fn show(
         &mut self,
         found: ForbResult<FoundProjects>,
@@ -136,6 +139,7 @@ impl Browser {
         self.projects.extend(found.projects);
     }
 
+    /// Shows the versions of the open project.
     pub(super) fn show_versions(
         &mut self,
         versions: ForbResult<Vec<ProjectVersion>>,
@@ -291,6 +295,7 @@ impl Browser {
         }
     }
 
+    /// The page of the open project.
     pub(super) fn details(&self, details: &Details, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let project = &details.project;
@@ -393,6 +398,7 @@ fn links(project: &Project, page: Option<&ProjectPage>, cx: &App) -> Div {
         .children(links)
 }
 
+/// The pictures of a project, which can be enlarged.
 fn pictures(page: &ProjectPage, cx: &App) -> Option<impl IntoElement + use<>> {
     let look = look(cx);
     let all = page.pictures.iter().take(PICTURES);

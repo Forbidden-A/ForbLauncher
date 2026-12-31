@@ -1,3 +1,5 @@
+//! The form with a game's settings, for every instance or for one.
+
 mod java;
 mod sandbox;
 mod start;
@@ -77,6 +79,7 @@ pub(crate) fn memory_slider(megabytes: u32, cx: &mut App) -> Entity<SliderState>
 }
 
 impl SettingsForm {
+    /// A form with `settings`, where `global` are those for every instance if it's about one.
     pub(crate) fn new(
         settings: GameSettings,
         global: Option<GameSettings>,
@@ -197,10 +200,12 @@ impl SettingsForm {
         self._subscriptions = lines.into_iter().chain(areas).chain([memory]).collect();
     }
 
+    /// The settings that others were told about last.
     pub(crate) fn told(&self) -> &GameSettings {
         &self.told
     }
 
+    /// Whether games run in the sandbox with these settings.
     pub(crate) fn is_sandboxed(&self) -> bool {
         let global = self.global.as_ref();
         can_sandbox() && self.settings.is_on(GameSwitch::Sandbox, global)
@@ -247,6 +252,7 @@ impl SettingsForm {
         widgets::setting(name, hint.map(Into::into), switch, cx)
     }
 
+    /// The name of the choice that isn't automatic.
     fn own_label(&self, cx: &App) -> &'static str {
         if self.global.is_some() {
             texts(cx).only_this_instance
@@ -257,6 +263,7 @@ impl SettingsForm {
 }
 
 impl Render for SettingsForm {
+    /// Draws every section of the form.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // It's too easy to forget that it's off everywhere.
         let sandbox = can_sandbox() && self.global.is_some();

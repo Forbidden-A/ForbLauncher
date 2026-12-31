@@ -207,10 +207,12 @@ impl SkinsPage {
         }
     }
 
+    /// Whether it isn't known yet what the account wears.
     fn is_loading(&self) -> bool {
         self.account.is_some() && self.looks.is_none()
     }
 
+    /// The button that lets the figure turn or stops it.
     fn spin_button(&self, cx: &mut Context<Self>) -> Button {
         let texts = texts(cx);
         let spins = self.spins(cx);
@@ -338,6 +340,7 @@ impl SkinsPage {
         div().child(title).children(empty).child(saved)
     }
 
+    /// One saved skin with its menu.
     fn saved_skin(&self, index: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         const PICTURE: Size<Pixels> = size(px(160.), px(158.));
 
@@ -572,6 +575,7 @@ impl SkinsPage {
 }
 
 impl Render for SkinsPage {
+    /// Draws the figure, the capes and the collection.
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.height == px(0.) {
             self.height = widgets::content_size(window).height - TOP_BAR;

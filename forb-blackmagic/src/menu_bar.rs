@@ -33,6 +33,7 @@ define_class!(
 
     impl Target {
         // SAFETY: AppKit calls it with the item that was clicked.
+        /// Tells which line was clicked.
         #[unsafe(method(clicked:))]
         fn clicked(&self, item: &NSMenuItem) {
             let clicked = &self.ivars().clicked;
@@ -46,6 +47,7 @@ define_class!(
 );
 
 impl Target {
+    /// A target that calls `clicked`.
     fn new(clicked: Box<dyn Fn(io::Result<usize>)>, main: MainThreadMarker) -> Retained<Self> {
         let this = Self::alloc(main).set_ivars(TargetState { clicked });
         // SAFETY: It's the initializer of NSObject.
@@ -74,6 +76,7 @@ impl Icon {
         })
     }
 
+    /// The button that shows the picture.
     fn button(&self) -> io::Result<Retained<NSStatusBarButton>> {
         let button = self.item.button(self.main);
         button.ok_or_else(|| io::Error::other("the icon has no button"))

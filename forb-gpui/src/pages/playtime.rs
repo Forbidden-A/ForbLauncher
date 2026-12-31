@@ -1,3 +1,5 @@
+//! The page with the time that everything was played.
+
 use std::time::Duration;
 
 use forb_core::{Day, Instance};
@@ -52,6 +54,7 @@ pub(crate) fn playtime(store: &Store, window: &Window, cx: &App) -> impl IntoEle
     widgets::page("playtime", header, body, cx)
 }
 
+/// A bar for each day, and the sum of them.
 pub(super) fn chart(days: &[(Day, Duration)], height: f32, cx: &App) -> Div {
     let texts = texts(cx);
     // A few minutes shouldn't look like a long day.
@@ -113,6 +116,7 @@ pub(super) fn chart(days: &[(Day, Duration)], height: f32, cx: &App) -> Div {
         )
 }
 
+/// One instance with its time, compared to the longest.
 fn row(index: usize, instance: &Instance, longest: Duration, cx: &App) -> impl IntoElement {
     let texts = texts(cx);
     let part = instance.time_played.as_secs_f32() / longest.as_secs_f32().max(1.);

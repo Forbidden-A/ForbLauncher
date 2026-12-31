@@ -8,6 +8,7 @@ use gpui_kit::{
 
 use crate::{store::Store, texts::texts, ui, widgets};
 
+/// Asks for the name of the copy and what it takes along.
 pub(crate) fn show(id: &InstanceId, window: &mut Window, cx: &mut App) {
     let texts = texts(cx);
     let store = Store::global(cx).read(cx);

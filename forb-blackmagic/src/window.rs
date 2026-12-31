@@ -30,6 +30,7 @@ struct Search {
 }
 
 impl Search {
+    /// Looks at one window, and notes it if it's visible and belongs to the process.
     fn look_at(&mut self, window: HWND) {
         let mut process = 0;
         // SAFETY: The system only writes the number, which stays at zero for a window that's

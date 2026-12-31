@@ -103,6 +103,7 @@ enum Change {
 /// while it isn't there.
 type SharedWindow = Arc<Mutex<Option<isize>>>;
 
+/// Locks the window, even if something panicked while it had the lock.
 fn lock(window: &SharedWindow) -> MutexGuard<'_, Option<isize>> {
     window.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -147,10 +148,12 @@ impl Tray {
         lock(&self.window).is_some()
     }
 
+    /// Shows another picture.
     pub fn set_picture(&self, picture: Option<Picture>) -> io::Result<()> {
         self.change(Change::Picture(picture))
     }
 
+    /// Replaces the lines of the menu.
     pub fn set_menu(&self, lines: Vec<Line>, is_rtl: bool) -> io::Result<()> {
         self.change(Change::Menu(Menu { lines, is_rtl }))
     }
@@ -160,6 +163,7 @@ impl Tray {
         self.change(Change::Gone)
     }
 
+    /// Sends a change to the thread that keeps the icon.
     fn change(&self, change: Change) -> io::Result<()> {
         // The keeper is gone, and has said why.
         if self.changes.send(change).is_err() {
@@ -199,6 +203,7 @@ fn with_state<T>(work: impl FnOnce(&mut State) -> T) -> Option<T> {
     STATE.with_borrow_mut(|state| state.as_mut().map(work))
 }
 
+/// Tells the program what happened.
 fn tell(event: Event) {
     if let Some(tell) = with_state(|it| it.tell.clone()) {
         tell(event);
@@ -242,6 +247,7 @@ impl Keeper {
 struct Window(HWND);
 
 impl Window {
+    /// Makes the hidden window that hears the clicks.
     fn new(keeper: Keeper) -> io::Result<Self> {
         let class = w!("BlackmagicTray");
         let about = WNDCLASSW {
@@ -295,6 +301,7 @@ impl Window {
 }
 
 impl Drop for Window {
+    /// Closes the window.
     fn drop(&mut self) {
         // Without a state, the end of the window doesn't end the next loop of this thread.
         if let Some(state) = STATE.take() {
@@ -354,6 +361,7 @@ fn handle(window: HWND, message: u32, long: LPARAM) -> bool {
     true
 }
 
+/// Shows every change that's waiting.
 fn show_changes(window: HWND) {
     let changes = with_state(|it| it.changes.try_iter().collect::<Vec<_>>());
     for change in changes.into_iter().flatten() {
@@ -385,6 +393,7 @@ fn add(window: HWND) -> io::Result<()> {
 struct RawIcon(HICON);
 
 impl RawIcon {
+    /// Makes an icon from the picture.
     fn new(picture: &Picture) -> io::Result<Self> {
         let side = picture.side;
         // One bit for each pixel, in rows of whole words, which the colours make useless.
@@ -397,6 +406,7 @@ impl RawIcon {
 }
 
 impl Drop for RawIcon {
+    /// Frees the icon.
     fn drop(&mut self) {
         // SAFETY: It was made by `new`, and nothing uses it afterwards, which leaves nothing to
         // do if it fails.
@@ -453,6 +463,7 @@ fn show_menu(window: HWND) {
 struct RawMenu(HMENU);
 
 impl RawMenu {
+    /// Makes a menu with `lines`.
     fn new(lines: &[Line]) -> io::Result<Self> {
         // SAFETY: It gets nothing.
         let menu = Self(unsafe { CreatePopupMenu() }.map_err(failed)?);
@@ -476,6 +487,7 @@ impl RawMenu {
 }
 
 impl Drop for RawMenu {
+    /// Frees the menu.
     fn drop(&mut self) {
         // SAFETY: It was made by `new`, and nothing uses it afterwards, which leaves nothing to
         // do if it fails.
@@ -483,6 +495,7 @@ impl Drop for RawMenu {
     }
 }
 
+/// Shows the menu at the pointer, returning the line that was clicked.
 fn choose(window: HWND, menu: &Menu) -> io::Result<Option<usize>> {
     let mut how = TPM_RETURNCMD | TPM_NONOTIFY;
     if menu.is_rtl {

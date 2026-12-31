@@ -32,6 +32,7 @@ pub(crate) struct SessionView {
 }
 
 impl SessionView {
+    /// Creates the panel and reads the last game.
     pub(crate) fn new(store: &Entity<Store>, id: InstanceId, cx: &mut Context<Self>) -> Self {
         let changed = cx.observe(store, |this, _, cx| {
             this.read(cx);
@@ -50,6 +51,7 @@ impl SessionView {
         view
     }
 
+    /// Changes how much space the panel has.
     pub(crate) fn set_space(&mut self, space: Space, cx: &mut Context<Self>) {
         if self.space != space {
             self.space = space;
@@ -72,6 +74,7 @@ impl SessionView {
         });
     }
 
+    /// The session of the running game, if there's one.
     fn running(&self, cx: &App) -> Option<Session> {
         self.store.read(cx).forb.session(&self.id)
     }
@@ -87,6 +90,7 @@ impl SessionView {
 }
 
 impl Render for SessionView {
+    /// Draws the numbers, the chart and the pauses, or a text if nothing was played.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let running = self.running(cx);
         let is_running = running.is_some();

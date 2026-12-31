@@ -34,22 +34,27 @@ struct ForbTray {
 }
 
 impl Tray for ForbTray {
+    /// What desktops know the icon by.
     fn id(&self) -> String {
         ID.into()
     }
 
+    /// The name of the icon.
     fn title(&self) -> String {
         "Forb".into()
     }
 
+    /// What kind of program it's for.
     fn category(&self) -> Category {
         Category::ApplicationStatus
     }
 
+    /// The current picture.
     fn icon_pixmap(&self) -> Vec<Icon> {
         self.icon.picture().map(pixmap).into_iter().collect()
     }
 
+    /// The text under the pointer.
     fn tool_tip(&self) -> ToolTip {
         ToolTip {
             title: self.title(),
@@ -57,10 +62,12 @@ impl Tray for ForbTray {
         }
     }
 
+    /// Shows Forb after a click on the icon.
     fn activate(&mut self, _x: i32, _y: i32) {
         let _ = self.clicked.unbounded_send(SHOW_FORB);
     }
 
+    /// The lines of the menu.
     fn menu(&self) -> Vec<MenuItem<Self>> {
         let items = self.lines.iter().enumerate();
         let items = items.map(|(index, line)| match line {
@@ -78,10 +85,12 @@ impl Tray for ForbTray {
         items.collect()
     }
 
+    /// Notes that the desktop has a tray again.
     fn watcher_online(&self) {
         self.is_there.store(true, Ordering::Relaxed);
     }
 
+    /// Notes that the tray is gone, and shows Forb.
     fn watcher_offline(&self, reason: OfflineReason) -> bool {
         info!("the tray is gone: {reason:?}");
         self.is_there.store(false, Ordering::Relaxed);
@@ -123,6 +132,7 @@ struct Shown {
 
 static SHOWN: Mutex<Option<Shown>> = Mutex::new(None);
 
+/// Runs `work` with the icon that's shown, if there's one.
 fn with_shown<T>(work: impl FnOnce(&mut Option<Shown>) -> T) -> T {
     work(&mut SHOWN.lock().unwrap_or_else(PoisonError::into_inner))
 }
@@ -210,6 +220,7 @@ pub(crate) fn set_lines(lines: Vec<Line>) {
     });
 }
 
+/// Removes the icon.
 pub(crate) fn hide() {
     with_shown(Option::take);
 }

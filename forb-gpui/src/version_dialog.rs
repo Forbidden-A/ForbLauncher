@@ -55,6 +55,7 @@ struct VersionDialog {
     _subscriptions: [Subscription; 3],
 }
 
+/// Shows the dialog for an instance.
 pub(crate) fn show(id: &InstanceId, window: &mut Window, cx: &mut App) {
     let store = Store::global(cx);
     let Some(instance) = store.read(cx).instances.get(id).cloned() else {
@@ -149,6 +150,7 @@ impl VersionDialog {
         });
     }
 
+    /// How many of the instance's mods have a version that fits.
     fn readiness(&self, cx: &App) -> Option<Div> {
         /// More names would fill the whole dialog.
         const NAMES: usize = 12;
@@ -261,6 +263,7 @@ impl VersionDialog {
         }
     }
 
+    /// Changes the version, after a backup of the worlds if the player wants that.
     fn change(&self, window: &mut Window, cx: &mut Context<Self>) {
         let (id, version) = (self.id.clone(), self.version.clone());
         let loader = self.loader.map(|kind| (kind, self.loader_version.clone()));
@@ -350,6 +353,7 @@ impl VersionDialog {
 }
 
 impl Render for VersionDialog {
+    /// Draws the versions, and what the change means for the mods.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let view = cx.weak_entity();

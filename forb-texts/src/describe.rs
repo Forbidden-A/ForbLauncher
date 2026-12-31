@@ -155,6 +155,7 @@ impl Texts {
         }
     }
 
+    /// What a group of files in a task is called.
     pub fn task_part(&self, part: TaskPartKind) -> &'static str {
         match part {
             TaskPartKind::ClientJar => self.part_client,
@@ -252,6 +253,7 @@ impl Texts {
         }
     }
 
+    /// The name of a filter for mods.
     pub fn shown_mods(&self, shown: ShownMods) -> &'static str {
         match shown {
             ShownMods::All => self.all_mods,
@@ -260,6 +262,7 @@ impl Texts {
         }
     }
 
+    /// The name of an order of the library.
     pub fn library_sort(&self, sort: LibrarySort) -> &'static str {
         match sort {
             LibrarySort::LastPlayed => self.sort_played,
@@ -269,6 +272,7 @@ impl Texts {
         }
     }
 
+    /// The name of an order of screenshots.
     pub fn screenshot_sort(&self, sort: ScreenshotSort) -> &'static str {
         match sort {
             ScreenshotSort::Newest => self.sort_newest,
@@ -277,6 +281,7 @@ impl Texts {
         }
     }
 
+    /// The name of a frame's colour.
     pub fn frame_color(&self, frame: Frame) -> &'static str {
         match frame {
             Frame::Pink => self.color_pink,
@@ -290,6 +295,7 @@ impl Texts {
         }
     }
 
+    /// The name of a flower's colour.
     pub fn flower_color(&self, flower: Flower) -> &'static str {
         match flower {
             Flower::Pink => self.color_pink,
@@ -302,6 +308,7 @@ impl Texts {
         }
     }
 
+    /// Why a sign-in failed.
     fn sign_in_error(&self, error: &SignInError) -> String {
         match error {
             SignInError::Declined => self.sign_in_declined.into(),
@@ -323,6 +330,7 @@ impl Texts {
         }
     }
 
+    /// What's wrong with the connection.
     fn network_error(&self, error: &NetworkError) -> String {
         match error {
             NetworkError::HostNotFound { .. }
@@ -340,6 +348,7 @@ impl Texts {
         }
     }
 
+    /// What's wrong in a file with settings.
     fn settings_problem(&self, problem: &SettingsProblem) -> String {
         match problem {
             SettingsProblem::TooNew(_) => self.settings_too_new.into(),

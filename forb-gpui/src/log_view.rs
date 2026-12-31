@@ -1,3 +1,5 @@
+//! The log of a game, with search, filters and older files.
+
 use std::{collections::VecDeque, ops::Range, time::SystemTime};
 
 use forb_core::{GameLogEntry, GameLogLevel, InstanceId, LogFile, LogKind, PlayState};
@@ -46,10 +48,12 @@ struct Filter {
 }
 
 impl Filter {
+    /// Whether every line is shown.
     fn is_empty(&self) -> bool {
         self.text.is_empty() && !self.only_problems
     }
 
+    /// Whether a line is shown.
     fn matches(&self, line: &Line) -> bool {
         let is_problem = line.level.is_some_and(GameLogLevel::is_problem);
         (is_problem || !self.only_problems)
@@ -90,6 +94,7 @@ impl LogView {
         self.search.update(cx, |it, cx| it.focus(window, cx));
     }
 
+    /// The log of `instance`.
     pub(crate) fn new(
         store: &Entity<Store>,
         instance: InstanceId,
@@ -133,6 +138,7 @@ impl LogView {
         view
     }
 
+    /// Changes how much of the log and its tools is shown.
     pub(crate) fn set_space(&mut self, space: Space, cx: &mut Context<Self>) {
         if self.space != space {
             self.space = space;
@@ -194,6 +200,7 @@ impl LogView {
         cx.notify();
     }
 
+    /// Adds the last lines of a file.
     fn add_text(&mut self, text: &str) {
         let count = text.lines().count();
         for line in text.lines().skip(count.saturating_sub(MAX_LINES)) {
@@ -246,6 +253,7 @@ impl LogView {
             })
     }
 
+    /// Uploads the log after a question.
     fn upload(&self, window: &mut Window, cx: &mut Context<Self>) {
         let texts = texts(cx);
         let text = self.text();
@@ -265,6 +273,7 @@ impl LogView {
         );
     }
 
+    /// Shows the lines that match the filter, from the end.
     fn apply_filter(&mut self, cx: &mut Context<Self>) {
         self.find_matches();
         self.scroll.scroll_to_bottom();
@@ -304,6 +313,7 @@ impl LogView {
         cx.notify();
     }
 
+    /// Finds the lines that match the filter.
     fn find_matches(&mut self) {
         let filters = self.space == Space::Large && !self.filter.is_empty();
         self.matches = filters.then(|| {
@@ -321,6 +331,7 @@ impl LogView {
         }
     }
 
+    /// How many lines are shown.
     fn shown_count(&self) -> usize {
         let matches = self.matches.as_ref();
         matches.map_or(self.lines.len(), Vec::len)
@@ -395,6 +406,7 @@ impl LogView {
         cx.notify();
     }
 
+    /// Adds the lines of an entry.
     fn add(&mut self, entry: &GameLogEntry) {
         self.next = entry.number + 1;
         let source = entry.source.as_ref();
@@ -425,6 +437,7 @@ impl LogView {
             .unwrap_or_default()
     }
 
+    /// The visible lines.
     fn rows(&self, range: Range<usize>, wraps: bool, cx: &App) -> Vec<Div> {
         let look = look(cx);
         let quiet = cx.theme().muted_foreground;
@@ -479,6 +492,7 @@ impl LogView {
         (0..self.shown_count()).max_by_key(length)
     }
 
+    /// The search, the filters and the buttons.
     fn tools(&self, wraps: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         widgets::row(cx)
@@ -532,6 +546,7 @@ impl LogView {
 }
 
 impl Render for LogView {
+    /// Draws the tools and the lines.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let page = div().size_full().flex().flex_col().gap(px(10.));
@@ -577,6 +592,7 @@ impl Render for LogView {
     }
 }
 
+/// The colour of a line with this level.
 fn level_color(level: GameLogLevel, look: &Look, quiet: Hsla) -> Hsla {
     match level {
         GameLogLevel::Trace | GameLogLevel::Debug | GameLogLevel::Info => quiet,

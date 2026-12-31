@@ -35,6 +35,7 @@ pub(crate) fn add_loader_button(id: InstanceId, cx: &App) -> Div {
 }
 
 impl FilesPage {
+    /// The mods in their groups, or why there are none.
     pub(super) fn mods(&self, content: &InstanceContent, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         if content.mods.is_empty() {
@@ -159,6 +160,7 @@ impl FilesPage {
         Some(button)
     }
 
+    /// One mod with its switch, problems and update.
     fn mod_row(
         &self,
         index: usize,
@@ -318,6 +320,7 @@ impl FilesPage {
         Some(button)
     }
 
+    /// The menu of a mod.
     fn mod_menu(
         &self,
         index: usize,

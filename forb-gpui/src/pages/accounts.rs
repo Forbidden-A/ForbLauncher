@@ -1,3 +1,5 @@
+//! The page with the player's accounts.
+
 use forb_core::{Account, SignInStep};
 use gpui_kit::{
     component::{
@@ -26,6 +28,7 @@ pub(crate) struct AccountsPage {
 }
 
 impl AccountsPage {
+    /// Creates the page.
     pub(crate) fn new(store: &Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let name = store.read(cx).settings.launcher.offline_name.clone();
         let offline_name = ui::line(name.unwrap_or_default(), "Player", window, cx);
@@ -49,6 +52,7 @@ impl AccountsPage {
 }
 
 impl Render for AccountsPage {
+    /// Draws the accounts and the sign-in.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         accounts(self.store.read(cx), &self.offline_name, cx)
     }
@@ -114,6 +118,7 @@ fn accounts(
     )
 }
 
+/// One account, with what can be done with it.
 fn account_row(index: usize, account: &Account, store: &Store, cx: &App) -> impl IntoElement {
     let texts = texts(cx);
     let is_default = store.accounts.selected.as_ref() == Some(&account.id);

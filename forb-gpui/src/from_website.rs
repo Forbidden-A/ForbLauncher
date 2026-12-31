@@ -53,6 +53,7 @@ pub(crate) fn open_curseforge(
     }
 }
 
+/// Shows the dialog, and looks for new files until it's closed.
 fn show_with(title: &'static str, id: InstanceId, window: &mut Window, cx: &mut App) {
     let forb = Store::forb(cx);
     let view = cx.new(|cx: &mut Context<FromWebsite>| {
@@ -88,6 +89,7 @@ fn show_with(title: &'static str, id: InstanceId, window: &mut Window, cx: &mut 
 }
 
 impl FromWebsite {
+    /// Shows what was found, if that's something else than before.
     fn show(&mut self, found: ForbResult<Vec<NewDownload>>, cx: &mut Context<Self>) {
         let is_same = match (&self.found, &found) {
             (Ok(old), Ok(new)) => old == new,
@@ -99,6 +101,7 @@ impl FromWebsite {
         }
     }
 
+    /// One new file, with a button that adds it.
     fn row(&self, index: usize, found: &NewDownload, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let name = found.path.file_name().unwrap_or_default();
@@ -154,6 +157,7 @@ impl FromWebsite {
 }
 
 impl Render for FromWebsite {
+    /// Draws the files that arrived.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let page = div()

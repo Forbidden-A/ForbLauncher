@@ -23,6 +23,7 @@ pub(super) struct Form {
 }
 
 impl InstancePage {
+    /// Reads the instance's settings, notes and the presets.
     pub(super) fn read_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (forb, id) = (self.store.read(cx).forb.clone(), self.id.clone());
         let read = cx.background_spawn(async move {
@@ -42,6 +43,7 @@ impl InstancePage {
         });
     }
 
+    /// Fills the fields with what was read.
     fn fill_form(
         &mut self,
         settings: GameSettings,
@@ -110,6 +112,7 @@ impl InstancePage {
         });
     }
 
+    /// The sections of the settings.
     pub(super) fn settings(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let body = widgets::row(cx).size_full().items_stretch().gap(px(24.));
@@ -184,6 +187,7 @@ impl InstancePage {
         Some(widgets::setting(texts.plays_with, None, choices, cx))
     }
 
+    /// The switch for counting the time played.
     fn playtime(&self, instance: &Instance, cx: &App) -> Div {
         let texts = texts(cx);
         let change =

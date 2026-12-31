@@ -18,6 +18,7 @@ struct Missing {
     _loading: Task<()>,
 }
 
+/// Shows the dialog for an instance.
 pub(crate) fn show(id: &InstanceId, window: &mut Window, cx: &mut App) {
     let forb = Store::forb(cx);
     let id = id.clone();
@@ -37,6 +38,7 @@ pub(crate) fn show(id: &InstanceId, window: &mut Window, cx: &mut App) {
 }
 
 impl Render for Missing {
+    /// Draws the missing mods, with a button that installs each.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let page = div().py(px(8.)).flex().flex_col().gap(px(10.));

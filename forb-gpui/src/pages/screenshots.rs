@@ -1,3 +1,5 @@
+//! Screenshots, on their own page and in the panel of an instance.
+
 use std::{
     collections::{HashMap, HashSet},
     fs,
@@ -101,6 +103,7 @@ pub(crate) struct ScreenshotsPage {
 }
 
 impl ScreenshotsPage {
+    /// Creates the page, or the panel of the instance `only`.
     pub(crate) fn new(
         store: &Entity<Store>,
         only: Option<InstanceId>,
@@ -186,6 +189,7 @@ impl ScreenshotsPage {
         }
     }
 
+    /// Reads the screenshots again.
     fn read(&self, cx: &mut Context<Self>) {
         let forb = self.store.read(cx).forb.clone();
         ui::run(
@@ -206,6 +210,7 @@ impl ScreenshotsPage {
         .detach();
     }
 
+    /// Changes how much space the panel has.
     pub(crate) fn set_space(&mut self, space: Space, cx: &mut Context<Self>) {
         if self.space != space {
             self.space = space;
@@ -214,6 +219,7 @@ impl ScreenshotsPage {
         }
     }
 
+    /// How many screenshots there are, once that's known.
     pub(crate) fn count(&self) -> Option<usize> {
         self.all.as_ref().map(Vec::len)
     }
@@ -358,6 +364,7 @@ impl ScreenshotsPage {
         pictures.map(|(_, it)| it.path.clone()).collect()
     }
 
+    /// The visible lines, loading the pictures around them.
     fn rows(&mut self, range: Range<usize>, cx: &mut Context<Self>) -> Vec<Div> {
         // The list also asks for its first line alone to measure it, where loading what's near
         // would forget the pictures that are visible further down.
@@ -374,6 +381,7 @@ impl ScreenshotsPage {
             .collect()
     }
 
+    /// The name of an instance above its screenshots.
     fn group_title(&self, id: &InstanceId, count: usize, cx: &App) -> Div {
         let instance = self.store.read(cx).instances.get(id);
         let tile = instance.map(|it| widgets::instance_tile(it, px(24.), cx));
@@ -387,6 +395,7 @@ impl ScreenshotsPage {
             .child(widgets::note(count.to_string(), cx))
     }
 
+    /// One line of pictures.
     fn row(&self, pictures: &[usize], cx: &Context<Self>) -> Div {
         let is_large = self.space == Space::Large;
         let all = self.all.as_deref().unwrap_or_default();
@@ -410,6 +419,7 @@ impl ScreenshotsPage {
             .children(cells)
     }
 
+    /// A picture with its age, checkbox and menu.
     fn cell(
         &self,
         index: usize,
@@ -467,6 +477,7 @@ impl ScreenshotsPage {
             )
     }
 
+    /// A picture that a click enlarges.
     fn picture(
         &self,
         index: usize,
@@ -609,6 +620,7 @@ impl ScreenshotsPage {
         )
     }
 
+    /// What can be done with the chosen screenshots.
     fn chosen_bar(&self, cx: &mut Context<Self>) -> Option<Div> {
         if self.chosen.is_empty() {
             return None;
@@ -650,6 +662,7 @@ impl ScreenshotsPage {
     }
 }
 
+/// The name of a screenshot's file.
 fn name_of(screenshot: &Path) -> String {
     let name = screenshot.file_name().unwrap_or_default();
     name.to_string_lossy().into_owned()
@@ -756,6 +769,7 @@ fn screenshot_menu(
 }
 
 impl Render for ScreenshotsPage {
+    /// Draws the tools and the screenshots.
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         // Another page can have changed it.

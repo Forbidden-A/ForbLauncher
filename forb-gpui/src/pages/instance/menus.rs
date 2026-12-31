@@ -380,6 +380,7 @@ fn ask_offline_name(id: InstanceId, name: &str, window: &mut Window, cx: &mut Ap
     );
 }
 
+/// Lets the player choose a picture for the instance.
 fn choose_icon(id: InstanceId, cx: &mut App) {
     Store::global(cx).update(cx, |_, cx| {
         ui::choose(Wanted::File, cx, |store, mut paths, cx| {
@@ -448,6 +449,7 @@ fn folder_menu<'a>(
         }))
 }
 
+/// Asks before the modpack goes back to the version from before.
 fn ask_to_undo_pack(id: &InstanceId, window: &mut Window, cx: &mut App) {
     let (texts, id) = (texts(cx), id.clone());
     ui::confirm(
@@ -499,6 +501,7 @@ pub(crate) fn ask_for_kit(id: &InstanceId, window: &mut Window, cx: &mut App) {
     );
 }
 
+/// Asks before an instance goes to the Trash.
 pub(crate) fn ask_to_delete(id: &InstanceId, window: &mut Window, cx: &mut App) {
     let texts = texts(cx);
     let id = id.clone();

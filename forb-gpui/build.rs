@@ -4,6 +4,7 @@ use std::env;
 
 const FILES: [&str; 3] = ["Forb.rc", "Forb.ico", "Modpack.ico"];
 
+/// Builds the icon and the version into the program, which only does something for Windows.
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     for file in FILES {

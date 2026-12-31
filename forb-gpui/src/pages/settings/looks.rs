@@ -42,6 +42,7 @@ impl SettingsPage {
         ui::run(cx, draw, |this, pictures, _| this.pictures.extend(pictures)).detach();
     }
 
+    /// The themes to choose from, and what can be done with own ones.
     pub(super) fn themes(&self, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let appearance = &self.store.read(cx).settings.appearance;
@@ -319,6 +320,7 @@ impl SettingsPage {
             )
     }
 
+    /// Makes a new theme from the template and opens its file.
     fn make_theme(&mut self, name: String, cx: &mut Context<Self>) {
         let forb = self.store.read(cx).forb.clone();
         let made = {
@@ -336,6 +338,7 @@ impl SettingsPage {
         .detach();
     }
 
+    /// What the player can choose for the background.
     fn background(&self, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let chosen = self.store.read(cx).settings.appearance.background.clone();
@@ -368,6 +371,7 @@ impl SettingsPage {
         widgets::setting(texts.background, None, menu, cx)
     }
 
+    /// The menu with the languages.
     fn languages(&self, cx: &App) -> Div {
         let chosen = self.store.read(cx).settings.appearance.language;
         let usual = texts(cx).as_the_system;
@@ -385,6 +389,7 @@ impl SettingsPage {
         widgets::setting(texts(cx).language, None, menu, cx)
     }
 
+    /// The menu with the fonts.
     fn fonts(&self, cx: &App) -> Div {
         let chosen = self.store.read(cx).settings.appearance.font.clone();
         let usual = texts(cx).as_the_system;
@@ -412,6 +417,7 @@ impl SettingsPage {
         widgets::setting(texts(cx).font, None, menu, cx)
     }
 
+    /// The background and motion of the window.
     pub(super) fn window_section(&self, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let less_motion = self.store.read(cx).settings.appearance.less_motion;
@@ -439,6 +445,7 @@ impl SettingsPage {
         self.sections.section(texts.window, rows)
     }
 
+    /// The language, font and size of texts.
     pub(super) fn text_section(&self, cx: &App) -> Div {
         let size = percent(texts(cx).text_size, &self.text_size, cx);
         let rows = [
@@ -449,6 +456,7 @@ impl SettingsPage {
         self.sections.section(texts(cx).text_part, rows)
     }
 
+    /// What Home shows.
     pub(super) fn home_section(&self, cx: &App) -> Div {
         let texts = texts(cx);
         let appearance = &self.store.read(cx).settings.appearance;
@@ -505,6 +513,7 @@ const MENU_HEIGHT: Pixels = px(360.);
 /// The frame of the window in the picture of a theme.
 const FRAME: Frame = Frame::Mint;
 
+/// The name of a theme.
 fn name_of(theme: &Theme, cx: &App) -> SharedString {
     let texts = texts(cx);
     match theme {
@@ -542,6 +551,7 @@ fn tiles(themes: Vec<Stateful<Div>>, cx: &App) -> Div {
         .children(themes)
 }
 
+/// A theme with its picture and name.
 fn theme_button(
     index: usize,
     name: SharedString,
@@ -584,6 +594,7 @@ fn theme_button(
         .child(label)
 }
 
+/// A slider with its value next to it.
 fn percent(name: &'static str, slider: &Entity<SliderState>, cx: &App) -> impl IntoElement + use<> {
     let percent = slider.read(cx).value().end();
     widgets::row(cx)

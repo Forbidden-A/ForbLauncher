@@ -1,3 +1,5 @@
+//! Home, with every instance.
+
 mod card;
 mod side;
 
@@ -51,6 +53,7 @@ pub(crate) struct HomePage {
 }
 
 impl HomePage {
+    /// Creates the page.
     pub(crate) fn new(store: &Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(texts(cx).search));
         let subscriptions = [
@@ -109,6 +112,7 @@ impl HomePage {
         }
     }
 
+    /// The title, the search and the buttons next to it.
     fn header(&self, is_wide: bool, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let chips = self.chips(cx);
@@ -194,6 +198,7 @@ impl HomePage {
             .collect()
     }
 
+    /// The button that shows only one folder.
     fn chip(
         &self,
         index: usize,
@@ -241,6 +246,7 @@ impl HomePage {
     }
 }
 
+/// Asks for the new name of a folder.
 fn rename_folder(view: &WeakEntity<HomePage>, old: &str, window: &mut Window, cx: &mut App) {
     let texts = texts(cx);
     let (view, from) = (view.clone(), old.to_owned());
@@ -411,6 +417,7 @@ fn empty(store: &Store, cx: &App) -> impl IntoElement + use<> {
 }
 
 impl Render for HomePage {
+    /// Draws the instances, and what's next to them if there's space.
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let is_wide = widgets::is_wide(window);
         let header = self.header(is_wide, cx);
