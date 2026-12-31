@@ -7,15 +7,10 @@ use futures::StreamExt;
 use gpui_kit::*;
 
 use super::Store;
-#[cfg(target_os = "macos")]
-use crate::menu_bar;
-#[cfg(target_os = "linux")]
-use crate::tray as menu_bar;
-#[cfg(windows)]
-use crate::tray_windows as menu_bar;
 use crate::{
-    menu_bar_icon::{Line, MenuBarIcon},
-    texts, ui,
+    texts,
+    tray::{self, Line, MenuBarIcon},
+    ui,
 };
 
 /// How many instances the menu in the menu bar has.
@@ -35,7 +30,7 @@ pub(super) enum MenuBarItem {
 impl Store {
     /// Whether Forb can be opened again without its window.
     pub(crate) fn can_stay_in_menu_bar(&self) -> bool {
-        self.has_menu_bar_icon() && menu_bar::is_there()
+        self.has_menu_bar_icon() && tray::is_there()
     }
 
     /// Leaves only the icon of Forb while a game runs, or hides the window like any other if
@@ -68,11 +63,11 @@ impl Store {
     /// Shows the icon in the menu bar with what happens and what it can do now, or hides it.
     pub(super) fn show_menu_bar(&mut self, cx: &mut Context<Self>) {
         if !self.has_menu_bar_icon() {
-            menu_bar::hide();
+            tray::hide();
             return;
         }
 
-        if let Some(mut clicks) = menu_bar::show() {
+        if let Some(mut clicks) = tray::show() {
             cx.spawn(async move |this, cx| {
                 while let Some(line) = clicks.next().await {
                     let update_result = this.update(cx, |this, cx| this.menu_bar_clicked(line, cx));
@@ -106,9 +101,9 @@ impl Store {
             menu_lines.push(Line::Item(text));
             self.menu_bar_items.push(Some(item));
         }
-        menu_bar::set_lines(menu_lines);
+        tray::set_lines(menu_lines);
         let progress = self.tasks.fraction();
-        menu_bar::set_icon(MenuBarIcon::new(self.games.is_playing(), progress));
+        tray::set_icon(MenuBarIcon::new(self.games.is_playing(), progress));
     }
 
     /// Runs the action of a clicked line.

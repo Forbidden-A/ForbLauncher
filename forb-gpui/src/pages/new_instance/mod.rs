@@ -25,7 +25,6 @@ use gpui_kit::{
 use super::import::import;
 use crate::{
     browser::Browser,
-    full_text::full_text,
     names::Names,
     settings_form::{DEFAULT_MEMORY, memory_slider},
     store::{Creating, NewDetails, NewFrom, Store},
@@ -325,12 +324,7 @@ impl NewInstancePage {
                         .gap(px(7.))
                         .text_start(cx)
                         .child(widgets::row(cx).child(Icon::new(icon).with_size(px(19.))))
-                        .child(
-                            div()
-                                .truncate()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(full_text(name)),
-                        ),
+                        .child(widgets::name(name)),
                 )
         };
         let chosen = self.store.read(cx).navigation.new_from;

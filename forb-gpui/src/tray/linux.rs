@@ -15,10 +15,8 @@ use ksni::{
 };
 use tracing::info;
 
-use crate::{
-    menu_bar_icon::{Line, MenuBarIcon, SHOW_FORB, TRAY_COLOR, in_square},
-    ui::run_in_background,
-};
+use super::{Line, MenuBarIcon, SHOW_FORB, TRAY_COLOR, in_square};
+use crate::ui::run_in_background;
 
 const ID: &str = "io.github.forbidden-a.forb";
 

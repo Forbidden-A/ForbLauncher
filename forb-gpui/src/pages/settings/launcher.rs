@@ -132,13 +132,9 @@ fn while_playing(launcher: &LauncherSettings, cx: &App) -> Div {
     };
     let menu = widgets::dropdown("while-playing", name(chosen), px(190.), cx);
     let menu = menu.dropdown_menu(move |menu, _, _| {
-        WhilePlaying::ALL.into_iter().fold(menu, |menu, choice| {
-            let choose = move |_: &mut Window, cx: &mut App| {
-                change_settings(cx, |settings| {
-                    settings.launcher.while_playing = Some(choice)
-                });
-            };
-            menu.item(ui::item(name(choice), choose).checked(choice == chosen))
+        let choices = WhilePlaying::ALL.map(|it| (it, name(it)));
+        ui::choice_items(menu, choices, &chosen, |choice, _, cx| {
+            change_settings(cx, |it| it.launcher.while_playing = Some(choice));
         })
     });
     widgets::setting(texts.settings.forbs_window, hint, menu, cx)
@@ -155,11 +151,9 @@ fn play_reminder(launcher: &LauncherSettings, cx: &App) -> Div {
     let menu = widgets::dropdown("play-reminder", name(chosen), px(120.), cx);
     let menu = menu.dropdown_menu(move |menu, _, _| {
         let choices = [None, Some(60), Some(120), Some(180), Some(240)];
-        choices.into_iter().fold(menu, |menu, minutes| {
-            let choose = move |_: &mut Window, cx: &mut App| {
-                change_settings(cx, |it| it.launcher.play_reminder = minutes);
-            };
-            menu.item(ui::item(name(minutes), choose).checked(minutes == chosen))
+        let choices = choices.map(|it| (it, name(it)));
+        ui::choice_items(menu, choices, &chosen, |minutes, _, cx| {
+            change_settings(cx, |it| it.launcher.play_reminder = minutes);
         })
     });
     let hint = Some(texts.settings.play_reminder_hint.into());

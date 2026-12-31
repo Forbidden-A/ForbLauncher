@@ -6,7 +6,7 @@ use gpui_kit::{
     *,
 };
 
-use crate::{full_text::full_text, store::Store, texts::texts, theme::look, ui, widgets};
+use crate::{store::Store, texts::texts, theme::look, ui, widgets};
 
 /// The dialog with the instances of other launchers.
 struct Reimport {
@@ -81,16 +81,8 @@ impl Render for Reimport {
                 .label(texts.instance.reimport)
                 .on_click(move |_, window, cx| ask(id.clone(), from.clone(), window, cx));
             let version = texts.version_line(&it.version_id, it.loader.as_ref());
-            let about = div()
-                .flex_1()
-                .min_w_0()
-                .child(
-                    div()
-                        .truncate()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(full_text(it.name.clone())),
-                )
-                .child(widgets::note(format!("{} · {version}", it.launcher), cx).truncate());
+            let version = format!("{} · {version}", it.launcher);
+            let about = widgets::two_lines(it.name.clone(), version, cx);
             widgets::row(cx)
                 .flex_none()
                 .gap(px(16.))

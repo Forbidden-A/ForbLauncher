@@ -12,7 +12,7 @@ use gpui_kit::{
     *,
 };
 
-use crate::{tabs::TOP_BAR, texts::texts, theme::look, ui, widgets};
+use crate::{texts::texts, theme::look, ui, widgets, window::tabs::TOP_BAR};
 
 /// Shown when Forb can't start.
 pub(crate) struct FailedWindow {

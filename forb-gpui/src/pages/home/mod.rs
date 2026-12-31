@@ -278,12 +278,11 @@ fn sort_button(store: &Store, cx: &App) -> impl IntoElement + use<> {
         .label(texts(cx).library_sort(sort))
         .tooltip(texts(cx).common.sort_by)
         .dropdown_menu(move |menu, _, cx| {
-            LibrarySort::ALL.into_iter().fold(menu, |menu, choice| {
-                let name = texts(cx).library_sort(choice);
-                let item = ui::store_item(name, move |store, cx| {
+            let choices = LibrarySort::ALL.map(|it| (it, texts(cx).library_sort(it)));
+            ui::choice_items(menu, choices, &sort, |choice, _, cx| {
+                Store::global(cx).update(cx, |store, cx| {
                     store.change_settings(cx, |it| it.appearance.sort = Some(choice));
                 });
-                menu.item(item.checked(choice == sort))
             })
         })
 }

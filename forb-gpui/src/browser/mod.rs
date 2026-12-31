@@ -18,7 +18,7 @@ use gpui_kit::{
 };
 
 use crate::{
-    collection,
+    dialogs,
     names::Names,
     store::{InstallKey, Store},
     texts::texts,
@@ -84,7 +84,7 @@ impl Browser {
                     if let Some(id) = &this.instance
                         && collection_id(&value).is_some()
                     {
-                        collection::show(id.clone(), value.to_string(), window, cx);
+                        dialogs::add_collection::show(id.clone(), value.to_string(), window, cx);
                         text.update(cx, |text, cx| text.set_value("", window, cx));
                         this.search(0, Duration::ZERO, cx);
                         return;
@@ -206,10 +206,10 @@ impl Browser {
         });
         let versions = {
             let project = project.clone();
-            cx.background_spawn(async move {
+            async move {
                 let version_id = version_id.as_deref();
                 forb.project_versions(&project, version_id, loader).await
-            })
+            }
         };
         self.details = Some(Details {
             project: project.clone(),
@@ -219,12 +219,7 @@ impl Browser {
             versions: None,
             list,
             chosen: None,
-            _loading: cx.spawn_in(window, async move |this, cx| {
-                let versions = versions.await;
-                let _ = this.update_in(cx, |this, window, cx| {
-                    this.show_versions(versions, window, cx);
-                });
-            }),
+            _loading: ui::run_with_window(window, cx, versions, Self::show_versions),
             _page: Task::ready(()),
             _changelog: Task::ready(()),
             _chosen: chosen,

@@ -11,7 +11,6 @@ use gpui_kit::{
 };
 
 use crate::{
-    full_text::full_text,
     store::{Import, Page, Store, import_key},
     texts::texts,
     theme::{look, text_size},
@@ -136,12 +135,7 @@ fn row(index: usize, instance: &ImportableInstance, store: &Store, cx: &App) -> 
             div()
                 .flex_1()
                 .min_w_0()
-                .child(
-                    div()
-                        .truncate()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(full_text(instance.name.clone())),
-                )
+                .child(widgets::name(instance.name.clone()))
                 .child(widgets::note(version, cx))
                 .children(problem.map(|problem| {
                     let color = if failed {

@@ -100,8 +100,7 @@ impl Forb {
     ) -> ForbResult<()> {
         let own = self.find_instance(id).await?.game_folder();
         for other in others {
-            let folder = self.find_instance(other).await?.game_folder();
-            self.ensure_no_search(&folder).await?;
+            let (_, folder) = self.instance_to_change(other).await?;
             let (own, paths) = (own.clone(), paths.to_vec());
             self.change_record(&folder, move |_, folder, record| {
                 let (known, minecraft) = (load(&own), folder.minecraft());

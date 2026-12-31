@@ -240,9 +240,7 @@ impl Forb {
     /// Replaces mods with newer versions that stay off if they were, adding what those
     /// need, until `undo_update`.
     pub async fn install_updates(&self, id: &InstanceId, updates: Vec<Update>) -> ForbResult<()> {
-        let instance = self.find_instance(id).await?;
-        let folder = instance.game_folder();
-        self.ensure_no_search(&folder).await?;
+        let (instance, folder) = self.instance_to_change(id).await?;
         let task = self.start_task(TaskKind::UpdateMods {
             instance_id: id.clone(),
             count: updates.len(),
@@ -272,9 +270,7 @@ impl Forb {
 
     /// Puts the versions back that the last update replaced, if there was one.
     pub async fn undo_update(&self, id: &InstanceId) -> ForbResult<()> {
-        let instance = self.find_instance(id).await?;
-        let folder = instance.game_folder();
-        self.ensure_no_search(&folder).await?;
+        let (instance, folder) = self.instance_to_change(id).await?;
         self.change_record(&folder, |forb, folder, record| {
             undo(&forb.inner.dir, folder, record)
         })

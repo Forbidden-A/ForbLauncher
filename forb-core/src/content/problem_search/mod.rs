@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use tracing::{info, warn};
 
 use super::{NamedMod, read_mods};
-use crate::{Forb, ForbError, ForbResult, InstanceId, game::GameFolder};
+use crate::{Forb, ForbError, ForbResult, Instance, InstanceId, game::GameFolder};
 use folder::SearchFolder;
 use search::{Search, halves, sorted};
 
@@ -88,6 +88,17 @@ impl GameFolder {
 }
 
 impl Forb {
+    /// The instance `id` and its folder, failing while a search needs its mods as they are.
+    pub(crate) async fn instance_to_change(
+        &self,
+        id: &InstanceId,
+    ) -> ForbResult<(Instance, GameFolder)> {
+        let instance = self.find_instance(id).await?;
+        let folder = instance.game_folder();
+        self.ensure_no_search(&folder).await?;
+        Ok((instance, folder))
+    }
+
     /// Like `GameFolder::ensure_no_search`, without blocking.
     pub(crate) async fn ensure_no_search(&self, game: &GameFolder) -> ForbResult<()> {
         let game = game.clone();

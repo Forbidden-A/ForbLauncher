@@ -5,7 +5,7 @@ use std::time::Duration;
 use forb_core::{Day, Instance, PlayState};
 use gpui_kit::{
     base::LogicalStyledExt,
-    component::{IconName, Sizable, button::Button, menu::ContextMenuExt, tooltip::Tooltip},
+    component::{IconName, Sizable, button::Button, menu::ContextMenuExt},
     prelude::FluentBuilder,
     *,
 };
@@ -140,9 +140,7 @@ fn card_text(index: usize, instance: &Instance, frame: &FrameLook, store: &Store
                         })
                 })
                 .id(("card-facts", index))
-                .when_some(last, |it, last| {
-                    it.tooltip(move |window, cx| Tooltip::new(last.clone()).build(window, cx))
-                }),
+                .when_some(last, |it, last| it.tooltip(widgets::tooltip(last))),
         )
 }
 
@@ -168,9 +166,7 @@ pub(super) fn row(
                 .text_color(look(cx).coral)
         })
         .id(("row-facts", index))
-        .when_some(last, |it, last| {
-            it.tooltip(move |window, cx| Tooltip::new(last.clone()).build(window, cx))
-        });
+        .when_some(last, |it, last| it.tooltip(widgets::tooltip(last)));
     let menu_id = instance.id.clone();
     let chunk = (is_last && state == PlayState::Ready).then(|| Chunk::accent(cx));
     let content = widgets::row(cx).id(("instance-row", index));

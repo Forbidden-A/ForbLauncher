@@ -226,26 +226,18 @@ impl LogView {
             Some(file) => file.name.clone(),
             None => texts.games.last_game.into(),
         };
-        let view = cx.weak_entity();
+        let show = ui::on_choice(cx, |this: &mut Self, file, _, cx| this.show(file, cx));
         Button::new("choose-log")
             .small()
             .label(label)
             .dropdown_caret(true)
             .dropdown_menu(move |menu, _, _| {
-                let show = |file: Option<LogFile>| {
-                    let view = view.clone();
-                    move |_: &mut Window, cx: &mut App| {
-                        let file = file.clone();
-                        let _ = view.update(cx, |this, cx| this.show(file, cx));
-                    }
-                };
-                let last = ui::item(texts.games.last_game, show(None)).checked(current.is_none());
-                let menu = menu.max_h(px(360.)).scrollable(true).item(last).separator();
-                files.iter().fold(menu, |menu, (name, file)| {
-                    let is_shown = current.as_ref() == Some(file);
-                    let item = ui::item(name.clone(), show(Some(file.clone())));
-                    menu.item(item.checked(is_shown))
-                })
+                let last = [(None, texts.games.last_game)];
+                let menu = menu.max_h(px(360.)).scrollable(true);
+                let menu = ui::choice_items(menu, last, &current, show.clone()).separator();
+                let files = files.iter().cloned();
+                let files = files.map(|(name, file)| (Some(file), name));
+                ui::choice_items(menu, files, &current, show.clone())
             })
     }
 

@@ -12,10 +12,9 @@ use gpui_kit::{
     *,
 };
 
-use super::{InstancePage, Large, session::SessionView};
+use super::{InstancePage, Large, log::LogView, session::SessionView};
 use crate::{
-    from_website,
-    log_view::LogView,
+    dialogs,
     pages::{FilesPage, PlacesPage, ScreenshotsPage, files::WantsToBrowse, worlds::Shows},
     texts::{Texts, texts},
     theme::{RADIUS, look, text_size},
@@ -413,7 +412,7 @@ impl InstancePage {
                 },
             ))
             .item(ui::item(texts.common.from_website, move |window, cx| {
-                from_website::show(website.clone(), window, cx);
+                dialogs::from_website::show(website.clone(), window, cx);
             }))
         });
         Some(button.into_any_element())

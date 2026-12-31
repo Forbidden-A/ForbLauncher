@@ -3,7 +3,7 @@
 use forb_core::PageText;
 use gpui_kit::{component::text::TextView, *};
 
-use crate::viewer::{self, Shown, Source};
+use crate::dialogs::viewer::{self, Shown, Source};
 
 /// A text of a website, where a click on a picture enlarges it.
 pub(crate) fn website_text(id: String, text: &PageText) -> TextView {

@@ -5,9 +5,9 @@ use gpui_kit::{component::menu::PopupMenu, *};
 
 use super::FilesPage;
 use crate::{
-    added_packs, bad_mod, collection, missing,
+    dialogs,
+    pages::instance::bad_mod,
     store::Store,
-    suggestions,
     texts::{Texts, texts},
     ui,
 };
@@ -23,7 +23,8 @@ impl FilesPage {
         if self.kind != FileKind::Mod {
             return None;
         }
-        let (view, id, sort) = (cx.weak_entity(), self.id.clone(), self.view.sort);
+        let (id, sort) = (self.id.clone(), self.view.sort);
+        let choose_sort = ui::on_choice(cx, |this: &mut Self, sort, _, _| this.view.sort = sort);
         let is_searching = self.is_searching(cx);
         let mut problems = content.mods.iter().flat_map(|it| &it.problems);
         let has_missing = problems.any(|it| matches!(it, ModProblem::Missing(_)));
@@ -35,7 +36,7 @@ impl FilesPage {
                 menu = menu.item(ui::asking_item(
                     texts.common.get_missing,
                     &id,
-                    missing::show,
+                    dialogs::missing_mods::show,
                 ));
             }
             let bad_mod = ui::asking_item(texts.common.find_bad_mod, &id, bad_mod::ask_to_search);
@@ -52,14 +53,18 @@ impl FilesPage {
                 .item(ui::asking_item(
                     texts.files.suggestions,
                     &id,
-                    suggestions::show,
+                    dialogs::suggestions::show,
                 ))
                 .item(ui::asking_item(
                     texts.common.add_collection,
                     &id,
-                    collection::ask,
+                    dialogs::add_collection::ask,
                 ))
-                .item(ui::asking_item(texts.files.add_pack, &id, added_packs::ask))
+                .item(ui::asking_item(
+                    texts.files.add_pack,
+                    &id,
+                    dialogs::project_versions::ask_for_pack,
+                ))
                 .item(bad_mod.disabled(is_searching))
                 .item(list);
             for pack in packs.iter().cloned() {
@@ -69,16 +74,8 @@ impl FilesPage {
                 });
             }
             let menu = menu.separator().label(texts.common.sort_by);
-            ModSort::ALL.into_iter().fold(menu, |menu, way| {
-                let view = view.clone();
-                let item = ui::item(texts.mod_sort(way), move |_, cx| {
-                    let _ = view.update(cx, |this, cx| {
-                        this.view.sort = way;
-                        cx.notify();
-                    });
-                });
-                menu.item(item.checked(way == sort))
-            })
+            let choices = ModSort::ALL.map(|it| (it, texts.mod_sort(it)));
+            ui::choice_items(menu, choices, &sort, choose_sort.clone())
         });
         Some(menu)
     }

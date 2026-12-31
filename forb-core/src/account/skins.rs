@@ -18,6 +18,7 @@ use crate::{
     http::{ApiBody, ApiResponse},
     if_there::IfThere,
     trash::move_to_trash,
+    write::is_same_file,
     write::write_safe,
 };
 
@@ -385,9 +386,7 @@ impl Forb {
         let from = skin.path.clone();
         let to = from.with_file_name(file_of(name, skin.slim));
         blocking::unblock(move || {
-            // "A.png" is the same file as "a.png" on most Macs.
-            let is_same = fs::canonicalize(&to).ok() == fs::canonicalize(&from).ok();
-            if to.exists() && !is_same {
+            if to.exists() && !is_same_file(&to, &from) {
                 let name = to.file_name().unwrap_or_default().to_string_lossy();
                 return Err(ForbError::NameTaken(name.into_owned()));
             }

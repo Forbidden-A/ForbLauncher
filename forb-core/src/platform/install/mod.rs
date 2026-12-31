@@ -86,9 +86,7 @@ impl Forb {
         version: Option<&str>,
         world: Option<&str>,
     ) -> ForbResult<()> {
-        let instance = self.find_instance(id).await?;
-        let folder = instance.game_folder();
-        self.ensure_no_search(&folder).await?;
+        let (instance, folder) = self.instance_to_change(id).await?;
         let task = self.start_task(TaskKind::InstallProject {
             name: project.name.clone(),
         });
@@ -131,9 +129,7 @@ impl Forb {
         /// How many projects to ask about at once.
         const AT_ONCE: usize = 8;
 
-        let instance = self.find_instance(id).await?;
-        let folder = instance.game_folder();
-        self.ensure_no_search(&folder).await?;
+        let (instance, folder) = self.instance_to_change(id).await?;
         let task = self.start_task(TaskKind::InstallProject { name: name.into() });
         let record = self.content_record(&folder).await?;
 

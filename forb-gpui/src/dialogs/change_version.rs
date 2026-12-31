@@ -274,22 +274,20 @@ impl VersionDialog {
         let loader = self.loader.map(|kind| (kind, self.loader_version.clone()));
         let backs_up = self.backs_up;
         window.close_dialog(cx);
-        Store::global(cx).update(cx, |store, cx| {
-            store.run_file_command(cx, move |forb| async move {
-                let loader = match loader {
-                    Some((kind, Some(version))) => Some(Loader { kind, version }),
-                    Some((kind, None)) => {
-                        let best = forb.best_loader(kind, &version).await?;
-                        // Without a loader, the mods wouldn't load.
-                        Some(best.ok_or_else(|| ForbError::NothingFits(kind.to_string()))?)
-                    }
-                    None => None,
-                };
-                if backs_up {
-                    forb.back_up_worlds(&id).await?;
+        ui::run_file_command(cx, move |forb| async move {
+            let loader = match loader {
+                Some((kind, Some(version))) => Some(Loader { kind, version }),
+                Some((kind, None)) => {
+                    let best = forb.best_loader(kind, &version).await?;
+                    // Without a loader, the mods wouldn't load.
+                    Some(best.ok_or_else(|| ForbError::NothingFits(kind.to_string()))?)
                 }
-                forb.change_version(&id, &version, loader.as_ref()).await
-            });
+                None => None,
+            };
+            if backs_up {
+                forb.back_up_worlds(&id).await?;
+            }
+            forb.change_version(&id, &version, loader.as_ref()).await
         });
     }
 

@@ -18,61 +18,33 @@ use http_client::Url;
 use tracing::{error, info, warn};
 use tracing_subscriber::{EnvFilter, fmt, layer::SubscriberExt, util::SubscriberInitExt};
 
-mod about;
-mod added_packs;
-mod bad_mod;
 mod browser;
-mod collection;
-mod copy_dialog;
-mod export_dialog;
-mod failed_window;
-mod from_website;
+mod dialogs;
 mod full_text;
-mod give_packs;
 mod http;
 mod icons;
-mod load_chip;
-mod log_view;
-#[cfg(target_os = "macos")]
-mod menu_bar;
-mod menu_bar_icon;
-mod missing;
-mod mod_about;
 mod names;
 mod notify;
 mod pages;
-mod palettes;
 mod pictures;
-mod progress_bar;
-mod reimport;
 mod sections;
 mod settings_form;
 #[cfg(not(target_os = "macos"))]
 mod single;
 mod store;
-mod suggestions;
-mod tabs;
 mod texts;
 mod theme;
-#[cfg(target_os = "linux")]
 mod tray;
-#[cfg(windows)]
-mod tray_windows;
 mod ui;
-mod updates;
-mod version_dialog;
-mod versions;
-mod viewer;
 mod website_text;
 mod widgets;
 mod window;
 
-use failed_window::FailedWindow;
 use http::Pictures;
 use icons::Icons;
 use store::Store;
 use texts::texts;
-use window::MainWindow;
+use window::{FailedWindow, MainWindow};
 
 /// What systems know Forb by.
 const APP_ID: &str = "io.github.forbidden-a.forb";

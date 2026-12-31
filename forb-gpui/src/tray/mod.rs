@@ -1,4 +1,12 @@
-//! What the icon in the menu bar or tray shows, which fills up while Forb installs something.
+//! Forb's icon in the menu bar or tray, with the same functions for every system, and what it
+//! shows, which fills up while Forb installs something.
+
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(windows)]
+mod windows;
 
 #[cfg(any(target_os = "macos", test))]
 use std::io;
@@ -6,16 +14,23 @@ use std::io;
 pub(crate) use forb_blackmagic::menu::Line;
 use image::RgbaImage;
 
+#[cfg(target_os = "linux")]
+pub(crate) use linux::{hide, is_there, set_icon, set_lines, show};
+#[cfg(target_os = "macos")]
+pub(crate) use macos::{hide, is_there, set_icon, set_lines, show};
+#[cfg(windows)]
+pub(crate) use windows::{hide, is_there, set_icon, set_lines, show};
+
 /// The window from Forb's icon.
-const IDLE: &[u8] = include_bytes!("../assets/menu-bar/usual.png");
+const IDLE: &[u8] = include_bytes!("../../assets/menu-bar/usual.png");
 /// The same window with a dot next to it.
-const PLAYING: &[u8] = include_bytes!("../assets/menu-bar/playing.png");
+const PLAYING: &[u8] = include_bytes!("../../assets/menu-bar/playing.png");
 /// The colour of the icon in trays, which stands out on light and dark ones.
 #[cfg(not(target_os = "macos"))]
-pub(crate) const TRAY_COLOR: [u8; 3] = [0x7d, 0xb4, 0x5f];
+const TRAY_COLOR: [u8; 3] = [0x7d, 0xb4, 0x5f];
 /// The line of the menu that shows Forb's window.
 #[cfg(not(target_os = "macos"))]
-pub(crate) const SHOW_FORB: usize = 0;
+const SHOW_FORB: usize = 0;
 /// How many pixels a point has in the pictures.
 const SCALE: u32 = 2;
 /// How wide the window is in both pictures, in points.
@@ -80,7 +95,7 @@ impl MenuBarIcon {
 /// The picture in the middle of a square, with the side of that and `bytes_of` how solid each
 /// pixel is, for trays.
 #[cfg(not(target_os = "macos"))]
-pub(crate) fn in_square(picture: &RgbaImage, bytes_of: impl Fn(u8) -> [u8; 4]) -> (u32, Vec<u8>) {
+fn in_square(picture: &RgbaImage, bytes_of: impl Fn(u8) -> [u8; 4]) -> (u32, Vec<u8>) {
     let (width, height) = picture.dimensions();
     let side = width.max(height);
     let (left, top) = ((side - width) / 2, (side - height) / 2);

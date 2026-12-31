@@ -8,8 +8,8 @@ mod text;
 
 pub(crate) use buttons::{
     CONTROL_HEIGHT, Chunk, automatic_or_own, choices, chunky, close_button, dropdown,
-    header_button, icon_button, included_versions, loaders, main_button, main_button_if,
-    menu_beside, other_button, pressable, quiet_accent, search_field,
+    explained_icon, header_button, icon_button, included_versions, loaders, main_button,
+    main_button_if, menu_beside, named_slider, other_button, pressable, quiet_accent, search_field,
 };
 pub(crate) use instance::{
     FrameLook, flowers, flowers_of, head_corner, instance_tile, letter_tile, play_action, played,
@@ -25,7 +25,7 @@ pub(crate) use shapes::{
 };
 pub(crate) use text::{
     LOG_LINE_HEIGHT, facts, first_letter, first_line, heading, hint, log_box, log_text,
-    log_text_box, note, paragraph, pixels, quiet, subtitle, title,
+    log_text_box, name, note, paragraph, pixels, quiet, subtitle, title, tooltip,
 };
 // The tray mirrors its menu with it.
 #[cfg(windows)]

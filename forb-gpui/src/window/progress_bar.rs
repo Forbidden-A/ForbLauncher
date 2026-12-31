@@ -275,12 +275,7 @@ impl Render for ProgressBar {
                             it.flex_1().min_w_0()
                         }
                     })
-                    .child(
-                        div()
-                            .truncate()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(full_text(title)),
-                    )
+                    .child(widgets::name(title))
                     .child(widgets::facts(facts, cx)),
             )
             .children(flowers)
@@ -379,12 +374,7 @@ fn task_part(index: usize, task: &Task, store: &Store, cx: &App) -> Div {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .child(
-                            div()
-                                .truncate()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(full_text(texts.task(task))),
-                        )
+                        .child(widgets::name(texts.task(task)))
                         .child(widgets::facts(
                             speed.into_iter().chain(retrying).chain(state),
                             cx,

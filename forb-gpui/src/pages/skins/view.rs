@@ -4,21 +4,18 @@ use forb_core::{Flower, Frame};
 use gpui_kit::{
     assets,
     base::LogicalStyledExt,
-    component::{
-        Icon, IconName, Sizable, button::Button, menu::DropdownMenu, slider::Slider,
-        spinner::Spinner, tooltip::Tooltip,
-    },
+    component::{Icon, IconName, Sizable, button::Button, menu::DropdownMenu, spinner::Spinner},
     *,
 };
 
 use super::{FIGURE, SkinsPage};
 use crate::{
     store::Store,
-    tabs::TOP_BAR,
     texts::texts,
     theme::{RADIUS, look, text_size},
     ui,
     widgets::{self, FrameLook},
+    window::tabs::TOP_BAR,
 };
 
 /// How high the lines above capes and saved skins are, so that both start alike.
@@ -232,26 +229,17 @@ impl SkinsPage {
 
     /// How fast the figure spins.
     fn speed(&self, cx: &App) -> impl IntoElement + use<> {
-        let name = texts(cx).skins.spin_speed;
-        div()
-            .id("spin-speed")
-            .flex_1()
-            .tooltip(move |window, cx| Tooltip::new(name).build(window, cx))
-            .child(Slider::new(&self.speed).accessibility_label(name))
+        widgets::named_slider("spin-speed", texts(cx).skins.spin_speed, &self.speed).flex_1()
     }
 
     /// How big the figure is, in a line that's also there without one.
     fn zoom_line(&self, cx: &App) -> Div {
-        let name = texts(cx).skins.skin_zoom;
         let line = widgets::row(cx).h(px(24.)).gap(px(12.));
         if self.figure.is_none() {
             return line;
         }
-        let slider = div()
-            .id("skin-zoom")
-            .flex_1()
-            .tooltip(move |window, cx| Tooltip::new(name).build(window, cx))
-            .child(Slider::new(&self.zoom).accessibility_label(name));
+        let zoom = widgets::named_slider("skin-zoom", texts(cx).skins.skin_zoom, &self.zoom);
+        let slider = zoom.flex_1();
         line.child(Icon::new(assets::IconName::ZoomIn).with_size(px(18.)))
             .child(slider)
     }

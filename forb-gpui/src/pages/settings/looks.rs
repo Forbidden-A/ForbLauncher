@@ -1,5 +1,7 @@
 //! How Forb looks: the background, texts, and what's on Home.
 
+use std::iter;
+
 use forb_core::{Appearance, Background, Language};
 use gpui_kit::{
     base::LogicalStyledExt,
@@ -65,11 +67,9 @@ impl SettingsPage {
         let menu = widgets::dropdown("language", name(chosen), MENU, cx);
         let menu = menu.dropdown_menu(move |menu, _, _| {
             let languages = [None].into_iter().chain(Language::ALL.map(Some));
-            languages.fold(menu, |menu, language| {
-                let choose = move |_: &mut Window, cx: &mut App| {
-                    change_settings(cx, |it| it.appearance.language = language);
-                };
-                menu.item(ui::item(name(language), choose).checked(language == chosen))
+            let choices = languages.map(|it| (it, name(it)));
+            ui::choice_items(menu, choices, &chosen, |language, _, cx| {
+                change_settings(cx, |it| it.appearance.language = language);
             })
         });
         widgets::setting(texts(cx).settings.language, None, menu, cx)
@@ -81,24 +81,15 @@ impl SettingsPage {
         let default_name = texts(cx).settings.as_the_system;
         let name = chosen.clone().unwrap_or_else(|| default_name.into());
         let menu = widgets::dropdown("font", name, MENU, cx).dropdown_menu(move |menu, _, cx| {
-            let set = |font: Option<String>| {
-                move |_: &mut Window, cx: &mut App| {
-                    let font = font.clone();
-                    change_settings(cx, |it| it.appearance.font = font);
-                }
-            };
             let fonts = cx.text_system().all_font_names().into_iter();
             // The system's own ones start with a dot.
             let fonts = fonts.filter(|it| !it.starts_with('.'));
-            let first = ui::item(default_name, set(None)).checked(chosen.is_none());
-            fonts.fold(
-                menu.max_h(MENU_HEIGHT).scrollable(true).item(first),
-                |menu, font| {
-                    let is_chosen = chosen.as_ref() == Some(&font);
-                    let item = ui::item(font.clone(), set(Some(font)));
-                    menu.item(item.checked(is_chosen))
-                },
-            )
+            let fonts = fonts.map(|it| (Some(it.clone()), it));
+            let choices = iter::once((None, default_name.to_owned())).chain(fonts);
+            let menu = menu.max_h(MENU_HEIGHT).scrollable(true);
+            ui::choice_items(menu, choices, &chosen, |font, _, cx| {
+                change_settings(cx, |it| it.appearance.font = font);
+            })
         });
         widgets::setting(texts(cx).settings.font, None, menu, cx)
     }

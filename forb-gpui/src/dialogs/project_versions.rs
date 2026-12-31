@@ -85,8 +85,34 @@ pub(crate) fn show_for_pack(
     show(purpose, installed.clone(), kind, None, None, window, cx);
 }
 
+/// Asks for the link of a modpack, then for its version.
+pub(crate) fn ask_for_pack(id: &InstanceId, window: &mut Window, cx: &mut App) {
+    let id = id.clone();
+    let texts = texts(cx);
+    ui::ask_text(
+        texts.files.add_pack,
+        Some(texts.files.pack_link_hint.into()),
+        "",
+        texts.common.next,
+        move |link, window, cx| {
+            let id = id.clone();
+            let forb = Store::forb(cx);
+            let found = async move { forb.project_from_link(&link).await };
+            ui::run_in(window, cx, found, move |found, window, cx| match found {
+                Ok((project, _)) if project.kind == ProjectKind::Modpack => {
+                    show_to_add(&id, project, window, cx);
+                }
+                Ok((project, _)) => ui::show_problem(ForbError::NotAProject(project.page), cx),
+                Err(error) => ui::show_problem(error, cx),
+            });
+        },
+        window,
+        cx,
+    );
+}
+
 /// Lets the player choose the version of a modpack that's added to an instance.
-pub(crate) fn show_to_add(id: &InstanceId, project: Project, window: &mut Window, cx: &mut App) {
+fn show_to_add(id: &InstanceId, project: Project, window: &mut Window, cx: &mut App) {
     let store = Store::global(cx).read(cx);
     let version_id = store.instances.get(id).map(|it| it.version_id.clone());
     let wanted = InstalledProject {
@@ -111,10 +137,7 @@ fn show(
 ) {
     let view = cx.new(|cx| Versions::new(purpose, installed, kind, version_id, loader, cx));
     let title = texts(cx).common.other_version;
-    window.open_dialog(cx, move |dialog, window, cx| {
-        let height = ui::dialog_height(window);
-        ui::framed(dialog, title, px(700.), cx).child(div().h(height).child(view.clone()))
-    });
+    ui::show_tall_view(title, px(700.), view, window, cx);
 }
 
 impl Versions {

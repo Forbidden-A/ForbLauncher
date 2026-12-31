@@ -187,9 +187,7 @@ impl Forb {
 
     /// Writes an instance to the file `to`.
     pub async fn export(&self, id: &InstanceId, export: &Export, to: &Path) -> ForbResult<()> {
-        let instance = self.find_instance(id).await?;
-        let folder = instance.game_folder();
-        self.ensure_no_search(&folder).await?;
+        let (instance, folder) = self.instance_to_change(id).await?;
         let task = self.start_task(TaskKind::Export {
             name: instance.name.clone(),
         });

@@ -11,7 +11,6 @@ use super::{
     view::{CAPES_WIDTH, TITLE_LINE, worn_mark},
 };
 use crate::{
-    full_text::full_text,
     store::Store,
     texts::texts,
     theme::{RADIUS, look},
@@ -122,14 +121,7 @@ impl SkinsPage {
             .aria_selected(is_shown)
             .on_click(cx.listener(move |this, _, _, cx| this.choose_cape(id.clone(), cx)))
             .child(side.flex_none().w(CAPE.width).h(CAPE.height))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(full_text(name)),
-            )
+            .child(widgets::name(name).flex_1().min_w_0())
             .children(current)
     }
 }

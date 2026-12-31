@@ -13,11 +13,12 @@ use gpui_kit::{
 };
 
 use crate::{
+    dialogs,
     full_text::full_text,
     store::Store,
     texts::texts,
     theme::{RADIUS, look},
-    ui, versions, widgets,
+    ui, widgets,
 };
 
 /// The dialog with the updates.
@@ -65,7 +66,7 @@ impl Updates {
             version: update.version().id.clone(),
             ..update.installed.clone()
         };
-        self._changelog = versions::load_changelog(
+        self._changelog = dialogs::project_versions::load_changelog(
             version,
             |this: &mut Self, text| this.changelog = Some(text),
             cx,
@@ -111,7 +112,7 @@ impl Updates {
             .child(changes);
         let text = is_open.then(|| {
             let id = &version.id;
-            let text = versions::changelog(id, self.changelog.as_ref(), cx);
+            let text = dialogs::project_versions::changelog(id, self.changelog.as_ref(), cx);
             div()
                 .id("update-changelog")
                 .max_h(px(220.))

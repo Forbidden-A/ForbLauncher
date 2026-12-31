@@ -15,11 +15,11 @@ use gpui_kit::{
 };
 
 use crate::{
-    load_chip::LoadChip,
     store::{Page, Store},
     texts::texts,
     theme::{RADIUS, at_least, look},
     ui, widgets,
+    window::load_chip::LoadChip,
 };
 
 /// How high the bar is.

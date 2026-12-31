@@ -2,14 +2,13 @@
 
 use forb_core::{PlayState, Server, StartIn};
 use gpui_kit::{
-    component::{Disableable, checkbox::Checkbox, input::Input, tooltip::Tooltip},
+    component::{Disableable, checkbox::Checkbox, input::Input},
     prelude::FluentBuilder,
     *,
 };
 
 use super::{ICON_SIZE, PlacesPage};
 use crate::{
-    full_text::full_text,
     icons,
     pages::instance::panel::Space,
     pictures,
@@ -89,16 +88,9 @@ impl PlacesPage {
                     .id(("server-state", index))
                     .flex_1()
                     .min_w_0()
-                    .child(
-                        div()
-                            .truncate()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(full_text(server.shown_name())),
-                    )
+                    .child(widgets::name(server.shown_name()))
                     .child(facts.when_some(color, |it, color| it.text_color(color)))
-                    .when_some(names, |it, names| {
-                        it.tooltip(move |window, cx| Tooltip::new(names.clone()).build(window, cx))
-                    }),
+                    .when_some(names, |it, names| it.tooltip(widgets::tooltip(names))),
             )
             .child(self.server_menu(index, server, cx))
             .child(join)

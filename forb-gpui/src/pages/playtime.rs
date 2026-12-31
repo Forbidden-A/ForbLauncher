@@ -5,7 +5,7 @@ use std::time::Duration;
 use forb_core::{Day, Instance};
 use gpui_kit::{
     base::LogicalStyledExt,
-    component::{IconName, button::Button, tooltip::Tooltip},
+    component::{IconName, button::Button},
     *,
 };
 
@@ -89,7 +89,7 @@ pub(super) fn chart(days: &[(Day, Duration)], height: f32, cx: &App) -> Div {
             .flex()
             .flex_col()
             .justify_end()
-            .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+            .tooltip(widgets::tooltip(label))
             .child(div().h(px(bar)).rounded(px(3.)).bg(color))
     });
     let edge = |day: Option<&(Day, Duration)>| {

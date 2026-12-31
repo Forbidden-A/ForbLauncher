@@ -5,8 +5,8 @@ use std::array;
 use forb_core::{BoxColors, Theme};
 use gpui_kit::*;
 
+use super::palettes::{self, Palette};
 use super::{Look, PATCHES, PETALS, Patch};
-use crate::palettes::{self, Palette};
 
 /// How strong the patches of the gradient are in Forb's dark and light themes.
 const DARK_PATCHES: f32 = 0.3;
@@ -103,13 +103,35 @@ impl Look {
         }
     }
 
+    /// What themes with a coloured, dark window have in common, with `text` in its colour.
+    fn tinted_dark(text: Rgba) -> Self {
+        Self {
+            text: text.into(),
+            title: text.into(),
+            tint: 0.7,
+            is_tinted: true,
+            ..Self::dark()
+        }
+    }
+
+    /// What themes with a coloured, light window have in common, with `text` in its colour.
+    fn tinted_light(text: Rgba) -> Self {
+        let text = Hsla::from(text);
+        Self {
+            text,
+            hairline: text.opacity(0.12),
+            well: text.opacity(0.05),
+            off: text.opacity(0.24),
+            tint: 0.78,
+            is_tinted: true,
+            ..Self::light()
+        }
+    }
+
     /// The theme Ocean.
     pub(super) fn ocean() -> Self {
-        let text: Hsla = rgb(0xeaf4fb).into();
         Self {
             window: rgb(0x003b66).into(),
-            text,
-            title: text,
             quiet_text: rgb(0xa9c3d6).into(),
             accent: rgb(0x4fc3e0).into(),
             accent_hover: rgb(0x6fd2ea).into(),
@@ -124,23 +146,18 @@ impl Look {
             green: rgb(0x4fc3a0).into(),
             warning: rgb(0xf6cf5a).into(),
             coral: rgb(0xff9f94).into(),
-            tint: 0.7,
             patches: patches(
                 [0x41be98, 0x3f75c0, 0x39aac6, 0x41be98, 0xc6a339],
                 DARK_PATCHES,
             ),
-            is_tinted: true,
-            ..Self::dark()
+            ..Self::tinted_dark(rgb(0xeaf4fb))
         }
     }
 
     /// The theme Lavender.
     fn lavender() -> Self {
-        let text: Hsla = rgb(0xf4effb).into();
         Self {
             window: rgb(0x3a1a78).into(),
-            text,
-            title: text,
             quiet_text: rgb(0xc3b5d9).into(),
             accent: rgb(0xc79bf2).into(),
             accent_hover: rgb(0xd5b1f7).into(),
@@ -155,29 +172,24 @@ impl Look {
             green: rgb(0xa78bea).into(),
             warning: rgb(0xf6c96a).into(),
             coral: rgb(0xff9fae).into(),
-            tint: 0.7,
             patches: patches(
                 [0x6339c6, 0x3f75c0, 0x8039c6, 0x6339c6, 0xc69939],
                 DARK_PATCHES,
             ),
-            is_tinted: true,
-            ..Self::dark()
+            ..Self::tinted_dark(rgb(0xf4effb))
         }
     }
 
     /// The theme Cherry.
     fn cherry() -> Self {
-        let text: Hsla = rgb(0x43202e).into();
         Self {
             window: rgb(0xfcd3df).into(),
-            text,
             // The text's own colour looks brown on pink.
             title: rgb(0x8a1442).into(),
             quiet_text: rgb(0x704253).into(),
             accent: rgb(0xb8335f).into(),
             accent_hover: rgb(0xc84672).into(),
             accent_edge: rgb(0x861f42).into(),
-            on_accent: rgb(0xffffff).into(),
             menu: rgb(0xfff8f9).into(),
             panel: rgb(0xfff8f9).into(),
             card: rgb(0xf8dfe6).into(),
@@ -187,32 +199,24 @@ impl Look {
             green: rgb(0xb13a63).into(),
             warning: rgb(0x8a5a08).into(),
             coral: rgb(0xb5322a).into(),
-            tint: 0.78,
             patches: patches(
                 [0xde9bb2, 0x9bb7de, 0xe198b0, 0xde9bb2, 0xe1c698],
                 LIGHT_PATCHES,
             ),
-            is_tinted: true,
-            hairline: text.opacity(0.12),
-            well: text.opacity(0.05),
-            off: text.opacity(0.24),
-            ..Self::light()
+            ..Self::tinted_light(rgb(0x43202e))
         }
     }
 
     /// The theme Honey.
     fn honey() -> Self {
-        let text: Hsla = rgb(0x3b2a10).into();
         Self {
             window: rgb(0xfbe2a6).into(),
-            text,
             // Warmer than the text, like the main button.
             title: rgb(0x7a3a00).into(),
             quiet_text: rgb(0x6b5430).into(),
             accent: rgb(0x9c5a00).into(),
             accent_hover: rgb(0xa56200).into(),
             accent_edge: rgb(0x6e3e00).into(),
-            on_accent: rgb(0xffffff).into(),
             menu: rgb(0xfffaec).into(),
             panel: rgb(0xfffaec).into(),
             card: rgb(0xf3e4bf).into(),
@@ -222,16 +226,11 @@ impl Look {
             green: rgb(0x7a6a10).into(),
             warning: rgb(0x8a5400).into(),
             coral: rgb(0xb83a26).into(),
-            tint: 0.78,
             patches: patches(
                 [0xe1d698, 0x9bb7de, 0xe1c298, 0xe1d698, 0xe1c598],
                 LIGHT_PATCHES,
             ),
-            is_tinted: true,
-            hairline: text.opacity(0.12),
-            well: text.opacity(0.05),
-            off: text.opacity(0.24),
-            ..Self::light()
+            ..Self::tinted_light(rgb(0x3b2a10))
         }
     }
 

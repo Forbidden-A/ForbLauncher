@@ -54,6 +54,13 @@ pub(crate) fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
+/// Whether both paths lead to the same file that's there, as "A.png" is "a.png" on most Macs,
+/// blocking.
+pub(crate) fn is_same_file(one: &Path, other: &Path) -> bool {
+    let (one, other) = (fs::canonicalize(one), fs::canonicalize(other));
+    one.is_ok_and(|one| other.is_ok_and(|other| one == other))
+}
+
 /// Makes the disk keep a rename inside `folder`, which a crash could undo otherwise, blocking.
 #[cfg_attr(not(unix), expect(unused_variables))]
 pub(crate) fn sync_folder(folder: &Path) -> io::Result<()> {

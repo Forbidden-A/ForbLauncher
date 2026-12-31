@@ -3,20 +3,13 @@
 use forb_core::{FileKind, InstanceContent, Pack, Update};
 use gpui_kit::{
     assets::IconName,
-    component::{
-        Disableable, Icon, Sizable,
-        button::{Button, ButtonVariants},
-        switch::Switch,
-    },
+    component::{Disableable, Icon, Sizable, button::ButtonVariants, switch::Switch},
     prelude::FluentBuilder,
     *,
 };
 
 use super::{FilesPage, browse_button, filled, nothing, tile};
-use crate::{
-    full_text::full_text, give_packs, pages::instance::panel::Space, texts::texts, theme::look, ui,
-    widgets,
-};
+use crate::{dialogs, pages::instance::panel::Space, texts::texts, theme::look, ui, widgets};
 
 impl FilesPage {
     /// The resource packs or shaders.
@@ -78,27 +71,29 @@ impl FilesPage {
                 this.switch_files(vec![switched_path.clone()], *on, cx);
             }));
         let removed_path = pack.path.clone();
-        let remove = Button::new(("remove-pack", index))
-            .ghost()
-            .xsmall()
-            .icon(Icon::new(IconName::Trash))
-            .tooltip(texts.common.move_to_trash)
-            .accessibility_label(texts.common.move_to_trash)
-            .on_click(cx.listener(move |this, _, window, cx| {
-                cx.stop_propagation();
-                this.ask_to_remove(vec![removed_path.clone()], window, cx);
-            }));
+        let remove = widgets::explained_icon(
+            ("remove-pack", index),
+            Icon::new(IconName::Trash),
+            texts.common.move_to_trash,
+        )
+        .ghost()
+        .xsmall()
+        .on_click(cx.listener(move |this, _, window, cx| {
+            cx.stop_propagation();
+            this.ask_to_remove(vec![removed_path.clone()], window, cx);
+        }));
         let given_path = pack.path.clone();
-        let give = Button::new(("give-pack", index))
-            .ghost()
-            .xsmall()
-            .icon(Icon::new(IconName::CopyPlus))
-            .tooltip(texts.files.give_packs)
-            .accessibility_label(texts.files.give_packs)
-            .on_click(cx.listener(move |this, _, window, cx| {
-                cx.stop_propagation();
-                give_packs::ask(&this.id, vec![given_path.clone()], window, cx);
-            }));
+        let give = widgets::explained_icon(
+            ("give-pack", index),
+            Icon::new(IconName::CopyPlus),
+            texts.files.give_packs,
+        )
+        .ghost()
+        .xsmall()
+        .on_click(cx.listener(move |this, _, window, cx| {
+            cx.stop_propagation();
+            dialogs::give_packs::ask(&this.id, vec![given_path.clone()], window, cx);
+        }));
         let group = SharedString::from(format!("pack-{index}"));
         widgets::list_row(cx)
             .id(("pack-row", index))
@@ -115,12 +110,7 @@ impl FilesPage {
                     .flex_1()
                     .min_w_0()
                     .when(!pack.on, |it| it.opacity(0.55))
-                    .child(
-                        div()
-                            .truncate()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(full_text(pack.name.clone())),
-                    )
+                    .child(widgets::name(pack.name.clone()))
                     .children(description.map(|it| widgets::first_line(&it, cx))),
             )
             .children(update)

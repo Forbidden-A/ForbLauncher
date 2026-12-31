@@ -3,7 +3,7 @@
 use forb_core::{Daylight, Flower, Frame, Instance, WindowShape, one_flower};
 use gpui_kit::{
     assets,
-    component::{Icon, IconName, Selectable, Sizable, button::Button, tooltip::Tooltip},
+    component::{Icon, IconName, Selectable, Sizable, button::Button},
     prelude::FluentBuilder,
     *,
 };
@@ -103,7 +103,7 @@ impl NewInstancePage {
             .tab_index(0)
             .role(Role::Button)
             .aria_label(name)
-            .tooltip(move |window, cx| Tooltip::new(name).build(window, cx))
+            .tooltip(widgets::tooltip(name))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.shows_look = true;
                 cx.notify();

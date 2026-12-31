@@ -10,7 +10,6 @@ use gpui_kit::{
 };
 
 use crate::{
-    full_text::full_text,
     store::Store,
     texts::texts,
     theme::{look, text_size},
@@ -128,12 +127,7 @@ impl Render for CollectionView {
                 .py(px(6.))
                 .border_b_1()
                 .border_color(look(cx).hairline)
-                .child(
-                    div()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .truncate()
-                        .child(full_text(project.name.clone())),
-                )
+                .child(widgets::name(project.name.clone()))
                 .child(widgets::note(project.summary.clone(), cx).truncate())
         });
         let height = (widgets::content_size(window).height - px(360.)).min(px(360.));

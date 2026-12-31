@@ -1,6 +1,6 @@
 //! The colours of themes that are known from editors and terminals.
 
-use crate::theme::{PATCHES, PETALS};
+use super::{PATCHES, PETALS};
 
 /// The colours of one theme, as 0xRRGGBB.
 pub(crate) struct Palette {

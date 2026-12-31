@@ -5,7 +5,7 @@ use std::time::Duration;
 use forb_core::ComputerLoad;
 use gpui_kit::{
     assets::IconName,
-    component::{Icon, Sizable, tooltip::Tooltip},
+    component::{Icon, Sizable},
     *,
 };
 
@@ -87,7 +87,7 @@ impl Render for LoadChip {
             .text_size(text_size(12.))
             .role(Role::Label)
             .aria_label(name.clone())
-            .tooltip(move |window, cx| Tooltip::new(name.clone()).build(window, cx))
+            .tooltip(widgets::tooltip(name))
             .child(part(IconName::Cpu, cpu, 4.))
             .child(part(IconName::MemoryStick, memory, 10.))
             .into_any_element()

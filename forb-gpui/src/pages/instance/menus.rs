@@ -1,12 +1,14 @@
 //! Menus, and the questions behind them.
 
+use std::iter;
+
 use forb_core::{
     Account, AccountId, Flower, Forb, ForbError, Frame, Instance, InstanceId, PlayOptions,
     PlayState, PreviousPack, Scenery,
 };
 use gpui_kit::{
     component::{
-        IconName, WindowExt,
+        IconName,
         menu::{DropdownMenu, PopupMenu, PopupMenuItem},
     },
     *,
@@ -14,14 +16,12 @@ use gpui_kit::{
 
 use super::InstancePage;
 use crate::{
-    copy_dialog, export_dialog,
+    dialogs,
     pages::ScreenshotsPage,
-    reimport,
     store::{Page, Store},
     texts::{Texts, texts},
     theme::{RADIUS, look},
     ui::{self, Wanted},
-    version_dialog, versions,
     widgets::{self, Chunk},
 };
 
@@ -62,13 +62,21 @@ pub(crate) fn instance_menu(
         menu = menu.item(ui::asking_item(name, id, ask_to_undo_pack));
     }
     let change_version = texts.common.change_version;
-    menu = menu.item(ui::asking_item(change_version, id, version_dialog::show));
+    menu = menu.item(ui::asking_item(
+        change_version,
+        id,
+        dialogs::change_version::show,
+    ));
     if instance.is_modpack {
         let pack_version = texts.instance.pack_version;
         menu = menu.item(ui::asking_item(pack_version, id, change_pack));
     }
     if has_other_launchers {
-        menu = menu.item(ui::asking_item(texts.instance.reimport, id, reimport::show));
+        menu = menu.item(ui::asking_item(
+            texts.instance.reimport,
+            id,
+            dialogs::reimport::show,
+        ));
     }
 
     let (grouped, group) = (id.clone(), instance.group.clone());
@@ -85,12 +93,12 @@ pub(crate) fn instance_menu(
     .item(ui::asking_item(
         texts.common.duplicate,
         id,
-        copy_dialog::show,
+        dialogs::copy::show,
     ))
     .item(ui::asking_item(
         texts.common.export,
         id,
-        export_dialog::show,
+        dialogs::export::show,
     ))
     .item(ui::asking_item(texts.instance.save_kit, id, ask_for_kit))
     .item(ui::asking_item(
@@ -231,10 +239,7 @@ fn choose_screenshot(id: &InstanceId, window: &mut Window, cx: &mut App) {
     let store = Store::global(cx);
     let view = cx.new(|cx| ScreenshotsPage::to_choose(&store, id.clone(), window, cx));
     let title = texts(cx).instance.choose_screenshot;
-    window.open_dialog(cx, move |dialog, window, cx| {
-        let height = ui::dialog_height(window);
-        ui::framed(dialog, title, px(760.), cx).child(div().h(height).child(view.clone()))
-    });
+    ui::show_tall_view(title, px(760.), view, window, cx);
 }
 
 /// An item with one or two colours in front of its name.
@@ -438,7 +443,7 @@ fn change_pack(id: &InstanceId, window: &mut Window, cx: &mut App) {
     let changed = id.clone();
     ui::with_content(id, window, cx, move |content, window, cx| {
         match content.map(|it| it.modpack) {
-            Ok(Some(pack)) => versions::show_for_pack(&changed, &pack, window, cx),
+            Ok(Some(pack)) => dialogs::project_versions::show_for_pack(&changed, &pack, window, cx),
             Ok(None) => ui::show_problem(ForbError::NoModpack, cx),
             Err(error) => ui::show_problem(error, cx),
         }
@@ -454,20 +459,16 @@ fn folder_menu<'a>(
     cx: &App,
 ) -> PopupMenu {
     let texts = texts(cx);
-    let set = |group: Option<String>| {
-        let id = id.clone();
-        move |store: &mut Store, cx: &mut Context<Store>| {
-            let (id, group) = (id.clone(), group.clone());
-            store.run_command(cx, move |forb| async move {
-                forb.set_group(&id, group.as_deref()).await
-            });
-        }
+    let instance = id.clone();
+    let choose = move |group: Option<String>, _: &mut Window, cx: &mut App| {
+        let id = instance.clone();
+        ui::run_command(cx, move |forb| async move {
+            forb.set_group(&id, group.as_deref()).await
+        });
     };
-    let none = ui::store_item(texts.instance.no_folder, set(None)).checked(current.is_none());
-    let menu = groups.fold(menu.item(none), |menu, group| {
-        let item = ui::store_item(group.clone(), set(Some(group.clone())));
-        menu.item(item.checked(current == Some(group)))
-    });
+    let groups = groups.map(|it| (Some(it.clone()), it.clone()));
+    let choices = iter::once((None, texts.instance.no_folder.to_owned())).chain(groups);
+    let menu = ui::choice_items(menu, choices, &current.map(str::to_owned), choose);
     let id = id.clone();
     menu.separator()
         .item(ui::item(texts.instance.new_folder, move |window, cx| {
@@ -499,12 +500,10 @@ fn ask_to_undo_pack(id: &InstanceId, window: &mut Window, cx: &mut App) {
         ui::Risk::Harmless,
         move |_, cx| {
             let id = id.clone();
-            Store::global(cx).update(cx, |store, cx| {
-                store.run_file_command(
-                    cx,
-                    move |forb| async move { forb.undo_pack_update(&id).await },
-                );
-            });
+            ui::run_file_command(
+                cx,
+                move |forb| async move { forb.undo_pack_update(&id).await },
+            );
         },
         window,
         cx,

@@ -10,12 +10,13 @@ use gpui_kit::{
         button::{Button, ButtonCustomVariant, ButtonVariants},
         checkbox::Checkbox,
         input::{Input, InputState},
+        slider::{Slider, SliderState},
     },
     prelude::FluentBuilder,
     *,
 };
 
-use super::row;
+use super::{row, tooltip};
 use crate::{
     full_text::full_text,
     texts::texts,
@@ -118,12 +119,7 @@ pub(crate) fn chunky(button: Button, chunk: Chunk, height: Pixels, cx: &App) -> 
 
 /// The small × that closes or removes something, which `name` explains.
 pub(crate) fn close_button(id: impl Into<ElementId>, name: &'static str) -> Button {
-    Button::new(id)
-        .ghost()
-        .xsmall()
-        .icon(IconName::Close)
-        .tooltip(name)
-        .accessibility_label(name)
+    explained_icon(id, IconName::Close, name).ghost().xsmall()
 }
 
 /// The button beside a block that opens a menu, with the same colours.
@@ -189,15 +185,36 @@ pub(crate) fn icon_button(
     name: impl Into<SharedString>,
     side: Pixels,
 ) -> Button {
-    let name = name.into();
-    Button::new(id)
+    explained_icon(id, icon.into().with_size(px(16.)), name)
         .size(side)
         .p_0()
         .flex_none()
         .border_0()
-        .icon(icon.into().with_size(px(16.)))
+}
+
+/// A button that only has an icon, explained by `name` on hover and for screen readers.
+pub(crate) fn explained_icon(
+    id: impl Into<ElementId>,
+    icon: impl Into<Icon>,
+    name: impl Into<SharedString>,
+) -> Button {
+    let name = name.into();
+    Button::new(id)
+        .icon(icon)
         .tooltip(name.clone())
         .accessibility_label(name)
+}
+
+/// A slider that `name` explains on hover and for screen readers.
+pub(crate) fn named_slider(
+    id: &'static str,
+    name: &'static str,
+    state: &Entity<SliderState>,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .tooltip(tooltip(name))
+        .child(Slider::new(state).accessibility_label(name))
 }
 
 /// A button that shows what's `chosen`, for a menu with everything else.

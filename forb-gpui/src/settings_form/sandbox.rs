@@ -46,16 +46,17 @@ impl SettingsForm {
                     });
                 }));
             let remove = path.is_some().then(|| {
-                Button::new(SharedString::from(format!("no-{name}")))
-                    .ghost()
-                    .small()
-                    .icon(IconName::Close)
-                    .tooltip(texts.common.remove)
-                    .accessibility_label(texts.common.remove)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        *field(&mut this.settings.libraries) = None;
-                        this.changed(cx);
-                    }))
+                widgets::explained_icon(
+                    SharedString::from(format!("no-{name}")),
+                    IconName::Close,
+                    texts.common.remove,
+                )
+                .ghost()
+                .small()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    *field(&mut this.settings.libraries) = None;
+                    this.changed(cx);
+                }))
             });
             let control = widgets::row(cx).gap(px(4.)).child(choose).children(remove);
             let hint = shown.unwrap_or_else(|| texts.settings.library_from_game.into());
@@ -133,16 +134,17 @@ impl SettingsForm {
                 }))
         });
         let removed = path.to_path_buf();
-        let remove = Button::new(("folder-remove", index))
-            .ghost()
-            .small()
-            .icon(IconName::Close)
-            .tooltip(texts.common.remove)
-            .accessibility_label(texts.common.remove)
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.settings.sandbox.forget(&removed);
-                this.changed(cx);
-            }));
+        let remove = widgets::explained_icon(
+            ("folder-remove", index),
+            IconName::Close,
+            texts.common.remove,
+        )
+        .ghost()
+        .small()
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.settings.sandbox.forget(&removed);
+            this.changed(cx);
+        }));
         widgets::row(cx)
             .h(px(36.))
             .gap(px(8.))

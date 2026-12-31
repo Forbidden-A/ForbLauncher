@@ -18,13 +18,14 @@ use gpui_kit::{
 
 use super::FilesPage;
 use crate::{
+    dialogs,
     full_text::full_text,
     pages::instance::panel::Space,
     store::{ModUpdates, SearchedBy, Store},
     texts::texts,
     theme::text_size,
     ui::on_store,
-    updates, widgets,
+    widgets,
 };
 
 impl FilesPage {
@@ -95,7 +96,7 @@ impl FilesPage {
                 .xsmall()
                 .label(label)
                 .on_click(move |_, window, cx| {
-                    updates::show(&id, updates.clone(), window, cx);
+                    dialogs::choose_updates::show(&id, updates.clone(), window, cx);
                 });
             return buttons.child(install);
         }
@@ -253,7 +254,9 @@ impl FilesPage {
         let button = button
             .icon(Icon::new(IconName::ArrowUp))
             .accessibility_label(name.clone())
-            .on_click(move |_, window, cx| updates::show(&id, updates.clone(), window, cx));
+            .on_click(move |_, window, cx| {
+                dialogs::choose_updates::show(&id, updates.clone(), window, cx)
+            });
         Some(match self.space {
             Space::Narrow => button.label(updates_label(&name)).tooltip(name),
             _ => button.label(name),

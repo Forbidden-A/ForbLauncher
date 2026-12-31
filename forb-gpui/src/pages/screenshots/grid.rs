@@ -15,12 +15,12 @@ use super::{
     tools::{screenshot_menu, show_in_window},
 };
 use crate::{
+    dialogs,
     pages::instance::panel::Space,
     pictures,
     texts::texts,
     theme::{RADIUS, at_least, look},
-    ui, viewer,
-    widgets::{self},
+    ui, widgets,
 };
 
 /// The space between two screenshots.
@@ -327,11 +327,11 @@ impl ScreenshotsPage {
                     let _ = view.update(cx, |this, cx| {
                         let shown = this.shown_pictures();
                         let index = shown.iter().position(|it| *it == path).unwrap_or_default();
-                        let shown = shown.into_iter().map(|path| viewer::Shown {
+                        let shown = shown.into_iter().map(|path| dialogs::viewer::Shown {
                             title: Some(name_of(&path)),
-                            source: viewer::Source::File(path),
+                            source: dialogs::viewer::Source::File(path),
                         });
-                        viewer::show(shown.collect(), index, window, cx);
+                        dialogs::viewer::show(shown.collect(), index, window, cx);
                     });
                 }
             })

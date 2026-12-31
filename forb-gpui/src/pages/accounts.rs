@@ -12,7 +12,6 @@ use gpui_kit::{
 };
 
 use crate::{
-    full_text::full_text,
     store::{Page, Store},
     texts::texts,
     theme::{RADIUS, look, text_size},
@@ -163,14 +162,7 @@ fn account_row(index: usize, account: &Account, store: &Store, cx: &App) -> impl
         .border_b_1()
         .border_color(look(cx).hairline)
         .child(widgets::player_head(account, px(34.), cx))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .truncate()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(full_text(account.name.clone())),
-        )
+        .child(widgets::name(account.name.clone()).flex_1().min_w_0())
         .children(ended)
         .child(status)
         .child(skins)

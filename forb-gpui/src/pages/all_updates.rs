@@ -7,12 +7,13 @@ use gpui_kit::{
 };
 
 use crate::{
+    dialogs,
     full_text::full_text,
     store::{ModUpdates, SearchedBy, Store},
     texts::texts,
     theme::look,
     ui::on_store,
-    updates, widgets,
+    widgets,
 };
 
 /// The updates of every instance with mods.
@@ -108,7 +109,7 @@ fn row(index: usize, instance: &Instance, store: &Store, cx: &App) -> impl IntoE
                 let store = Store::global(cx).read(cx);
                 let found = store.found_updates(&id).map(|it| it.updates.clone());
                 if let Some(found) = found {
-                    updates::show(&id, found, window, cx);
+                    dialogs::choose_updates::show(&id, found, window, cx);
                 }
             })
     });

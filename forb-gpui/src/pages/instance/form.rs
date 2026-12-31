@@ -26,21 +26,19 @@ impl InstancePage {
     /// Reads the instance's settings, notes and the presets.
     pub(super) fn read_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (forb, id) = (self.store.read(cx).forb.clone(), self.id.clone());
-        let read = cx.background_spawn(async move {
+        let read = async move {
             let settings = forb.instance_settings(&id).await?;
             let (notes, presets) = (forb.notes(&id).await?, forb.presets().await?);
             ForbResult::Ok((settings, notes, presets))
-        });
-        self._reading = cx.spawn_in(window, async move |this, cx| {
-            let result = read.await;
-            let _ = this.update_in(cx, |this, window, cx| match result {
+        };
+        self._reading =
+            ui::run_with_window(window, cx, read, |this, result, window, cx| match result {
                 Ok((settings, notes, presets)) => {
                     this.presets = presets;
                     this.fill_form(settings, notes, window, cx);
                 }
                 Err(error) => ui::show_problem(error, cx),
             });
-        });
     }
 
     /// Fills the fields with what was read.

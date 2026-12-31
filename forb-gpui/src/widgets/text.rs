@@ -1,6 +1,10 @@
 //! Text in every style that pages use, and paragraphs from right to left.
 
-use gpui_kit::{base::LayoutDirection, component::ActiveTheme, *};
+use gpui_kit::{
+    base::LayoutDirection,
+    component::{ActiveTheme, tooltip::Tooltip},
+    *,
+};
 
 use super::row;
 use crate::{
@@ -10,6 +14,22 @@ use crate::{
 
 /// How high a line of a log is.
 pub(crate) const LOG_LINE_HEIGHT: Pixels = px(18.);
+
+/// A name in one line, which shows all of itself on hover if it's cut off.
+pub(crate) fn name(text: impl Into<SharedString>) -> Div {
+    div()
+        .truncate()
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(full_text(text.into()))
+}
+
+/// Shows `text` when the pointer is on something.
+pub(crate) fn tooltip(
+    text: impl Into<SharedString>,
+) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    let text = text.into();
+    move |window, cx| Tooltip::new(text.clone()).build(window, cx)
+}
 
 /// The title of a page, right on the background.
 pub(crate) fn title(text: impl Into<SharedString>, cx: &App) -> Div {

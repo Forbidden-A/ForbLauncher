@@ -215,21 +215,15 @@ impl SettingsPage {
         let menu = widgets::dropdown(id, name_of(&chosen, cx), MENU, cx);
         let menu = menu.dropdown_menu(move |menu, _, cx| {
             let menu = menu.max_h(MENU_HEIGHT).scrollable(true);
-            themes.iter().fold(menu, |menu, theme| {
-                let is_chosen = *theme == chosen;
-                let name = name_of(theme, cx);
-                let theme = theme.clone();
-                let choose = move |_: &mut Window, cx: &mut App| {
-                    let theme = Some(theme.clone());
-                    change_settings(cx, |settings| {
-                        if is_dark {
-                            settings.appearance.dark_theme = theme;
-                        } else {
-                            settings.appearance.light_theme = theme;
-                        }
-                    });
-                };
-                menu.item(ui::item(name, choose).checked(is_chosen))
+            let choices = themes.iter().map(|it| (it.clone(), name_of(it, cx)));
+            ui::choice_items(menu, choices, &chosen, move |theme, _, cx| {
+                change_settings(cx, |settings| {
+                    if is_dark {
+                        settings.appearance.dark_theme = Some(theme);
+                    } else {
+                        settings.appearance.light_theme = Some(theme);
+                    }
+                });
             })
         });
         widgets::setting(title, None, menu, cx)

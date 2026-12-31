@@ -22,20 +22,19 @@ use gpui_kit::{
 
 use super::{FilesPage, browse_button, filled, groups::group_items, nothing, tile};
 use crate::{
+    dialogs,
     full_text::full_text,
-    give_packs, missing, mod_about,
     pages::instance::panel::Space,
-    store::Store,
     texts::{Texts, texts},
     theme::look,
-    ui, version_dialog, versions, widgets,
+    ui, widgets,
 };
 
 /// Lets the player choose a mod loader for an instance that has none.
 pub(crate) fn add_loader_button(id: InstanceId, cx: &App) -> Div {
     let button = Button::new("add-loader")
         .label(texts(cx).files.add_loader)
-        .on_click(move |_, window, cx| version_dialog::show(&id, window, cx));
+        .on_click(move |_, window, cx| dialogs::change_version::show(&id, window, cx));
     widgets::row(cx).pt(px(12.)).child(button)
 }
 
@@ -97,14 +96,15 @@ impl FilesPage {
         let paths = |this: &Self| this.selected.iter().cloned().collect::<Vec<_>>();
         let group = (self.kind == FileKind::Mod).then(|| self.group_button(cx));
         let give = (self.kind != FileKind::Mod).then(|| {
-            Button::new("selected-give")
-                .small()
-                .icon(Icon::new(IconName::CopyPlus))
-                .tooltip(texts.files.give_packs)
-                .accessibility_label(texts.files.give_packs)
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    give_packs::ask(&this.id, paths(this), window, cx);
-                }))
+            widgets::explained_icon(
+                "selected-give",
+                Icon::new(IconName::CopyPlus),
+                texts.files.give_packs,
+            )
+            .small()
+            .on_click(cx.listener(move |this, _, window, cx| {
+                dialogs::give_packs::ask(&this.id, paths(this), window, cx);
+            }))
         });
         line.child(widgets::note((texts.files.selected)(self.selected.len()), cx).flex_1())
             .children(group)
@@ -116,26 +116,28 @@ impl FilesPage {
                 cx.listener(move |this, _, _, cx| this.switch_files(paths(this), false, cx)),
             ))
             .child(
-                Button::new("selected-remove")
-                    .small()
-                    .icon(Icon::new(IconName::Trash).text_color(look(cx).coral))
-                    .tooltip(texts.common.move_to_trash)
-                    .accessibility_label(texts.common.move_to_trash)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.ask_to_remove(paths(this), window, cx);
-                    })),
+                widgets::explained_icon(
+                    "selected-remove",
+                    Icon::new(IconName::Trash).text_color(look(cx).coral),
+                    texts.common.move_to_trash,
+                )
+                .small()
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.ask_to_remove(paths(this), window, cx);
+                })),
             )
             .child(
-                Button::new("selected-none")
-                    .ghost()
-                    .small()
-                    .icon(gpui_kit::component::IconName::Close)
-                    .tooltip(texts.common.cancel)
-                    .accessibility_label(texts.common.cancel)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.selected.clear();
-                        cx.notify();
-                    })),
+                widgets::explained_icon(
+                    "selected-none",
+                    gpui_kit::component::IconName::Close,
+                    texts.common.cancel,
+                )
+                .ghost()
+                .small()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.selected.clear();
+                    cx.notify();
+                })),
             )
     }
 
@@ -145,24 +147,16 @@ impl FilesPage {
         if self.kind != FileKind::Mod || !content.knows_own_mods {
             return None;
         }
-        let (view, shown) = (cx.weak_entity(), self.view.shown);
+        let shown = self.view.shown;
+        let choose = ui::on_choice(cx, |this: &mut Self, shown, _, _| this.view.shown = shown);
         let button = Button::new("shown-mods")
             .ghost()
             .small()
             .label(texts(cx).shown_mods(shown))
             .dropdown_caret(true)
             .dropdown_menu(move |menu, _, cx| {
-                let texts = texts(cx);
-                ShownMods::ALL.into_iter().fold(menu, |menu, other| {
-                    let view = view.clone();
-                    let item = ui::item(texts.shown_mods(other), move |_, cx| {
-                        let _ = view.update(cx, |this, cx| {
-                            this.view.shown = other;
-                            cx.notify();
-                        });
-                    });
-                    menu.item(item.checked(other == shown))
-                })
+                let choices = ShownMods::ALL.map(|it| (it, texts(cx).shown_mods(it)));
+                ui::choice_items(menu, choices, &shown, choose.clone())
             });
         Some(button)
     }
@@ -242,12 +236,7 @@ impl FilesPage {
                     .flex_1()
                     .min_w_0()
                     .when(!found.on, |it| it.opacity(0.55))
-                    .child(
-                        div()
-                            .truncate()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(full_text(name)),
-                    )
+                    .child(widgets::name(name))
                     .child(version),
             )
             .children(about)
@@ -293,15 +282,13 @@ impl FilesPage {
                     cx.stop_propagation();
                     if !off.is_empty() {
                         let (id, off) = (id.clone(), off.clone());
-                        Store::global(cx).update(cx, |store, cx| {
-                            store.run_file_command(cx, move |forb| async move {
-                                forb.switch_files(&id, &off, true).await
-                            });
+                        ui::run_file_command(cx, move |forb| async move {
+                            forb.switch_files(&id, &off, true).await
                         });
                     } else if needs_loader {
-                        version_dialog::show(&id, window, cx);
+                        dialogs::change_version::show(&id, window, cx);
                     } else {
-                        missing::show(&id, window, cx);
+                        dialogs::missing_mods::show(&id, window, cx);
                     }
                 })
             })
@@ -332,7 +319,7 @@ impl FilesPage {
                 let mut menu = menu.item(ui::item(texts.files.why_here, move |window, cx| {
                     let content = view_of_about.read_with(cx, |this, _| this.content.clone());
                     if let Ok(Some(content)) = content {
-                        mod_about::show(&about, &content, window, cx);
+                        dialogs::mod_about::show(&about, &content, window, cx);
                     }
                 }));
                 if let Some(origin) = found.origin.clone() {
@@ -341,7 +328,9 @@ impl FilesPage {
                     let kind = ProjectKind::Mod;
                     menu = menu
                         .item(ui::item(texts.common.other_version, move |window, cx| {
-                            versions::show_for_file(&id, &origin, kind, window, cx);
+                            dialogs::project_versions::show_for_file(
+                                &id, &origin, kind, window, cx,
+                            );
                         }))
                         .item(ui::item(texts.common.website, move |_, cx| {
                             cx.open_url(&page)

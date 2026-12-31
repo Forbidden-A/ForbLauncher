@@ -1,5 +1,12 @@
 //! The main window, which shows the current page.
 
+mod failed;
+mod load_chip;
+mod progress_bar;
+pub(crate) mod tabs;
+
+pub(crate) use failed::FailedWindow;
+
 use std::{collections::HashMap, ptr};
 
 use forb_core::{Background, InstanceId, WindowPlace};
@@ -14,20 +21,22 @@ use gpui_kit::{
 
 use crate::{
     About, CloseTab, Find, GoBack, Minimize, NewInstance, NextTab, OpenClosedTab, OpenSettings,
-    PageBefore, Play, PreviousTab, ShowTab, Zoom, about,
+    PageBefore, Play, PreviousTab, ShowTab, Zoom, dialogs,
     full_text::full_text,
-    load_chip::LoadChip,
     pages::{
         AccountsPage, HomePage, InstancePage, NewInstancePage, NewsPage, ScreenshotsPage,
         ServerPage, SettingsPage, SkinsPage, SupportPage, all_updates, playtime,
     },
-    progress_bar::ProgressBar,
     store::{ForbUpdateState, Neighbor, Page, Store},
-    tabs::{show_current, top_bar},
     texts::{Texts, texts},
     theme::{look, text_size},
     ui::{self, on_store},
     widgets,
+    window::{
+        load_chip::LoadChip,
+        progress_bar::ProgressBar,
+        tabs::{show_current, top_bar},
+    },
 };
 
 /// How strong the colours of the background picture are in a tinted theme.
@@ -550,7 +559,7 @@ impl MainWindow {
         .on_action(cx.listener(|this, _: &OpenClosedTab, _, cx| {
             this.store.update(cx, Store::open_closed);
         }))
-        .on_action(|_: &About, window, cx| about::show(window, cx))
+        .on_action(|_: &About, window, cx| dialogs::about::show(window, cx))
         .on_action(|_: &Minimize, window, _| window.minimize_window())
         .on_action(|_: &Zoom, window, _| window.zoom_window())
         .on_action(cx.listener(|this, _: &CloseTab, _, cx| {

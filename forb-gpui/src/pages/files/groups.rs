@@ -8,14 +8,13 @@ use gpui_kit::{
     base::LogicalStyledExt,
     component::{
         ActiveTheme, Icon, Sizable,
-        button::Button,
         menu::{DropdownMenu, PopupMenu},
     },
     *,
 };
 
 use super::FilesPage;
-use crate::{full_text::full_text, texts::texts, ui, widgets};
+use crate::{texts::texts, ui, widgets};
 
 impl FilesPage {
     /// The names of the groups that are there.
@@ -36,14 +35,15 @@ impl FilesPage {
         let (view, groups) = (cx.weak_entity(), self.groups());
         let paths: Vec<_> = self.selected.iter().cloned().collect();
         let texts = texts(cx);
-        Button::new("selected-group")
-            .small()
-            .icon(Icon::new(IconName::Folder))
-            .tooltip(texts.files.group)
-            .accessibility_label(texts.files.group)
-            .dropdown_menu(move |menu, _, cx| {
-                group_items(menu, &view, paths.clone(), &groups, None, cx)
-            })
+        widgets::explained_icon(
+            "selected-group",
+            Icon::new(IconName::Folder),
+            texts.files.group,
+        )
+        .small()
+        .dropdown_menu(move |menu, _, cx| {
+            group_items(menu, &view, paths.clone(), &groups, None, cx)
+        })
     }
 
     /// The name of a group, where a click hides or shows its mods.
@@ -77,13 +77,7 @@ impl FilesPage {
                     .xsmall()
                     .text_color(cx.theme().muted_foreground),
             )
-            .child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(full_text(shown)),
-            )
+            .child(widgets::name(shown).min_w_0())
             .child(widgets::note(count.to_string(), cx).flex_1())
             // The list's scrollbar needs some space.
             .child(div().pe(px(10.), cx).children(menu))

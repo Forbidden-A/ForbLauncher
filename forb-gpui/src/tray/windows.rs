@@ -6,11 +6,8 @@ use forb_blackmagic::tray::{Event, Picture, Tray};
 use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use tracing::warn;
 
-use crate::{
-    menu_bar_icon::{Line, MenuBarIcon, SHOW_FORB, TRAY_COLOR, in_square},
-    ui::run_in_background,
-    widgets::is_rtl,
-};
+use super::{Line, MenuBarIcon, SHOW_FORB, TRAY_COLOR, in_square};
+use crate::{ui::run_in_background, widgets::is_rtl};
 
 /// The icon that's shown now.
 struct Shown {

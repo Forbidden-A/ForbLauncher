@@ -27,7 +27,7 @@ use crate::{
 
 pub(crate) use dialogs::{
     Risk, ask_text, ask_to_remove, ask_to_trash, choose_world, confirm, dialog_height, framed,
-    show_dialog, show_dialog_if, show_view,
+    show_dialog, show_dialog_if, show_tall_view, show_view,
 };
 pub(crate) use front::{come_to_front, hide, may_close, quit, restart, stay_in_menu_bar};
 
@@ -48,6 +48,20 @@ pub(crate) fn run<V: 'static, T: Send + 'static>(
             done(this, result, cx);
             cx.notify();
         });
+    })
+}
+
+/// Like `run`, for a page that needs its window afterwards, e.g., to fill fields.
+pub(crate) fn run_with_window<V: 'static, T: Send + 'static>(
+    window: &mut Window,
+    cx: &mut Context<V>,
+    work: impl Future<Output = T> + Send + 'static,
+    done: impl FnOnce(&mut V, T, &mut Window, &mut Context<V>) + 'static,
+) -> Task<()> {
+    let work = cx.background_spawn(work);
+    cx.spawn_in(window, async move |this, cx| {
+        let result = work.await;
+        let _ = this.update_in(cx, |this, window, cx| done(this, result, window, cx));
     })
 }
 
@@ -285,6 +299,14 @@ where
     Store::global(cx).update(cx, |store, cx| store.run_command(cx, work));
 }
 
+/// Like `run_command`, for something that changes the files of an instance.
+pub(crate) fn run_file_command<T: Send + 'static, F>(cx: &mut App, work: impl FnOnce(Forb) -> F)
+where
+    F: Future<Output = ForbResult<T>> + Send + 'static,
+{
+    Store::global(cx).update(cx, |store, cx| store.run_file_command(cx, work));
+}
+
 /// Reads what's in the instance `id`, then runs `done` with it.
 pub(crate) fn with_content(
     id: &InstanceId,
@@ -360,6 +382,21 @@ pub(crate) fn asking_item(
 ) -> PopupMenuItem {
     let id = id.clone();
     item(label, move |window, cx| ask(&id, window, cx))
+}
+
+/// Adds `choices` with their names to `menu`, with a check at the one that's `chosen`, where a click
+/// gives one to `choose`.
+pub(crate) fn choice_items<T: Clone + PartialEq + 'static, N: Into<SharedString>>(
+    menu: PopupMenu,
+    choices: impl IntoIterator<Item = (T, N)>,
+    chosen: &T,
+    choose: impl Fn(T, &mut Window, &mut App) + Clone + 'static,
+) -> PopupMenu {
+    choices.into_iter().fold(menu, |menu, (choice, name)| {
+        let (is_chosen, choose) = (choice == *chosen, choose.clone());
+        let choose = move |window: &mut Window, cx: &mut App| choose(choice.clone(), window, cx);
+        menu.item(item(name, choose).checked(is_chosen))
+    })
 }
 
 /// Shows a short message that something is done.

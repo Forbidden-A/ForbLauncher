@@ -12,8 +12,8 @@ use crate::{WEBSITE, store::Store, texts::texts, ui, widgets};
 
 /// The lines of Forb's own license, and then of everything in it.
 static LICENSES: LazyLock<Vec<&str>> = LazyLock::new(|| {
-    let notices = include_str!("../../THIRD_PARTY_NOTICES.txt");
-    let own = include_str!("../../LICENSE");
+    let notices = include_str!("../../../THIRD_PARTY_NOTICES.txt");
+    let own = include_str!("../../../LICENSE");
     let (forb, others) = notices.split_at(notices.find("=== Icons").unwrap_or_default());
     let title = ["=== GNU General Public License ===", ""];
     let lines = forb.lines().chain(title).chain(own.lines()).chain([""]);

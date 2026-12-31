@@ -10,6 +10,7 @@ use tracing::info;
 use super::{Screenshot, entries};
 use crate::{
     Forb, ForbError, ForbResult, InstanceId, Scenery, http::ApiBody, trash::move_to_trash,
+    write::is_same_file,
 };
 
 /// The address of a site that keeps pictures for everyone who has their link.
@@ -122,9 +123,7 @@ impl Forb {
         let to = path.with_file_name(&new_name);
         let from = path.to_path_buf();
         let renamed = blocking::unblock(move || {
-            // "A.png" is the same file as "a.png" on most Macs.
-            let is_same = fs::canonicalize(&to).ok() == fs::canonicalize(&from).ok();
-            if to.exists() && !is_same {
+            if to.exists() && !is_same_file(&to, &from) {
                 return Err(ForbError::NameTaken(to.display().to_string()));
             }
             fs::rename(&from, &to)?;

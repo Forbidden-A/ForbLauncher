@@ -9,10 +9,8 @@ use gpui_kit::{
     *,
 };
 
-use super::{InstancePage, Large};
+use super::{InstancePage, Large, bad_mod};
 use crate::{
-    bad_mod,
-    full_text::full_text,
     store::{Ended, Store, needs_sign_in},
     texts::texts,
     theme::{look, text_size},
@@ -313,12 +311,7 @@ impl InstancePage {
         div()
             .flex_1()
             .min_w_0()
-            .child(
-                div()
-                    .truncate()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(full_text(path)),
-            )
+            .child(widgets::name(path))
             .child(widgets::paragraph(what, cx).text_size(text_size(12.)))
             .children(forever.map(|it| widgets::paragraph(it, cx).text_size(text_size(12.))))
     }

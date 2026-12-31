@@ -2,7 +2,7 @@
 
 use std::{collections::VecDeque, ops::Range};
 
-use forb_core::{Instance, InstanceId, ServerStart, World, own_address};
+use forb_core::{ForbResult, Instance, InstanceId, ServerStart, World, own_address};
 use gpui_kit::{
     component::{
         ActiveTheme, Disableable,
@@ -134,37 +134,34 @@ impl ServerPage {
     /// Fills the fields with what the server started with the last time.
     fn read_setup(&self, window: &mut Window, cx: &mut Context<Self>) {
         let (forb, id) = (self.store.read(cx).forb.clone(), self.id.clone());
-        let read = cx.background_spawn(async move {
+        let read = async move {
             let setup = forb.server_setup(&id).await?;
             let worlds = if setup.has_world {
                 Vec::new()
             } else {
                 forb.instance_content(&id).await?.worlds
             };
-            Ok((setup, worlds))
-        });
-        cx.spawn_in(window, async move |this, cx| {
-            let read = read.await;
-            let _ = this.update_in(cx, |this, window, cx| match read {
-                Ok((setup, worlds)) => {
-                    this.port.update(cx, |it, cx| {
-                        it.set_value(setup.port.to_string(), window, cx);
-                    });
-                    let memory = setup.memory_mb.unwrap_or(setup.default_memory_mb);
-                    this.memory.update(cx, |it, cx| {
-                        it.set_value(memory as f32, window, cx);
-                    });
-                    this.setup = Some(Setup {
-                        has_world: setup.has_world,
-                        memory_mb: setup.memory_mb,
-                        default_memory_mb: setup.default_memory_mb,
-                        worlds,
-                        world: None,
-                    });
-                    cx.notify();
-                }
-                Err(error) => ui::show_problem(error, cx),
-            });
+            ForbResult::Ok((setup, worlds))
+        };
+        ui::run_with_window(window, cx, read, |this, read, window, cx| match read {
+            Ok((setup, worlds)) => {
+                this.port.update(cx, |it, cx| {
+                    it.set_value(setup.port.to_string(), window, cx);
+                });
+                let memory = setup.memory_mb.unwrap_or(setup.default_memory_mb);
+                this.memory.update(cx, |it, cx| {
+                    it.set_value(memory as f32, window, cx);
+                });
+                this.setup = Some(Setup {
+                    has_world: setup.has_world,
+                    memory_mb: setup.memory_mb,
+                    default_memory_mb: setup.default_memory_mb,
+                    worlds,
+                    world: None,
+                });
+                cx.notify();
+            }
+            Err(error) => ui::show_problem(error, cx),
         })
         .detach();
     }
@@ -311,25 +308,19 @@ impl ServerPage {
             )
             .collect();
         let has_worlds = !setup.worlds.is_empty();
-        let (page, current) = (cx.weak_entity(), setup.world.clone());
-        let choose = widgets::dropdown("server-world", name, px(220.), cx)
+        let current = setup.world.clone();
+        let choose = ui::on_choice(cx, |this: &mut Self, world, _, _| {
+            if let Some(setup) = &mut this.setup {
+                setup.world = world;
+            }
+        });
+        let menu = widgets::dropdown("server-world", name, px(220.), cx)
             .disabled(!has_worlds)
             .dropdown_menu(move |menu, _, _| {
-                worlds.iter().fold(menu, |menu, (folder, name)| {
-                    let (page, chosen) = (page.clone(), folder.clone());
-                    let item = ui::item(name.clone(), move |_, cx| {
-                        let _ = page.update(cx, |this: &mut Self, cx| {
-                            if let Some(setup) = &mut this.setup {
-                                setup.world.clone_from(&chosen);
-                            }
-                            cx.notify();
-                        });
-                    });
-                    menu.item(item.checked(*folder == current))
-                })
+                ui::choice_items(menu, worlds.clone(), &current, choose.clone())
             });
         let hint = has_worlds.then(|| texts.server.server_world_hint.to_owned());
-        widgets::setting(texts.common.one_world, hint, choose, cx)
+        widgets::setting(texts.common.one_world, hint, menu, cx)
     }
 
     /// The visible lines of the log.

@@ -5,13 +5,12 @@ use forb_core::{
     WorldBackup,
 };
 use gpui_kit::{
-    component::{Disableable, Icon, IconName, menu::PopupMenuItem, tooltip::Tooltip},
+    component::{Disableable, Icon, IconName, menu::PopupMenuItem},
     *,
 };
 
 use super::PlacesPage;
 use crate::{
-    full_text::full_text,
     icons,
     store::Store,
     texts::{Texts, texts},
@@ -38,7 +37,7 @@ impl PlacesPage {
                 .id(("newer-world", index))
                 .flex_none()
                 .child(icon)
-                .tooltip(move |window, cx| Tooltip::new(texts.places.newer_world).build(window, cx))
+                .tooltip(widgets::tooltip(texts.places.newer_world))
         });
         let more = [version, packs].into_iter().flatten();
         // Small panels have no space for more.
@@ -66,12 +65,7 @@ impl PlacesPage {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(
-                        div()
-                            .truncate()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(full_text(world.name.clone())),
-                    )
+                    .child(widgets::name(world.name.clone()))
                     .child(widgets::facts([about].into_iter().chain(more), cx)),
             )
             .children(newer)
@@ -209,9 +203,7 @@ impl WorldFiles {
     where
         F: Future<Output = ForbResult<T>> + Send + 'static,
     {
-        Store::global(cx).update(cx, |store, cx| {
-            store.run_file_command(cx, |forb| work(forb, self.clone()));
-        });
+        ui::run_file_command(cx, |forb| work(forb, self.clone()));
     }
 
     /// An item that does something with the files.

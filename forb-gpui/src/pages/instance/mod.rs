@@ -1,6 +1,8 @@
 //! The page of one instance.
 
+pub(crate) mod bad_mod;
 mod form;
+pub(crate) mod log;
 pub(crate) mod menus;
 mod notices;
 pub(crate) mod panel;
@@ -13,8 +15,8 @@ use forb_core::{Blocked, Instance, InstanceId, Panel, Panels, PlayState, Preset,
 use gpui_kit::{base::LogicalStyledExt, *};
 
 use crate::{
-    browser::Browser, sections::Sections, store::Store, tabs::BELOW_BUTTONS, texts::texts,
-    theme::look, widgets,
+    browser::Browser, sections::Sections, store::Store, texts::texts, theme::look, widgets,
+    window::tabs::BELOW_BUTTONS,
 };
 use form::Form;
 use panel::{PanelView, Space};

@@ -6,7 +6,7 @@ use forb_blackmagic::menu_bar::Icon;
 use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use tracing::warn;
 
-use crate::menu_bar_icon::{Line, MenuBarIcon};
+use super::{Line, MenuBarIcon};
 
 /// What the icon is called, and what it says without a picture.
 const NAME: &str = "Forb";

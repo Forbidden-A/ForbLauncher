@@ -20,7 +20,7 @@ use gpui_kit::{
 
 use super::{Browser, ICON_SIDE, ICON_SIZE};
 use crate::{
-    from_website,
+    dialogs,
     full_text::full_text,
     pages::files::add_loader_button,
     pictures,
@@ -166,7 +166,11 @@ impl Browser {
             releases.iter().map(|it| it.id.clone()).collect::<Vec<_>>()
         });
         let ids = ids.unwrap_or_default();
-        let (chosen, page) = (self.wanted.0.clone(), cx.weak_entity());
+        let chosen = self.wanted.0.clone();
+        let choose = ui::on_choice(cx, |this: &mut Self, id, _, cx| {
+            this.wanted.0 = id;
+            this.search(0, Duration::ZERO, cx);
+        });
         Button::new("wanted-version")
             .ghost()
             .small()
@@ -174,19 +178,10 @@ impl Browser {
             .dropdown_caret(true)
             .disabled(ids.is_empty())
             .dropdown_menu(move |menu, _, _| {
-                let choices = iter::once(None).chain(ids.iter().cloned().map(Some));
-                choices.fold(menu.scrollable(true).max_h(px(360.)), |menu, id| {
-                    let page = page.clone();
-                    let is_chosen = id == chosen;
-                    let name = id.clone().unwrap_or_else(|| any.into());
-                    let item = ui::item(name, move |_, cx| {
-                        let _ = page.update(cx, |this, cx| {
-                            this.wanted.0.clone_from(&id);
-                            this.search(0, Duration::ZERO, cx);
-                        });
-                    });
-                    menu.item(item.checked(is_chosen))
-                })
+                let releases = ids.iter().map(|it| (Some(it.clone()), it.clone()));
+                let choices = iter::once((None, any.to_owned())).chain(releases);
+                let menu = menu.scrollable(true).max_h(px(360.));
+                ui::choice_items(menu, choices, &chosen, choose.clone())
             })
     }
 
@@ -197,24 +192,20 @@ impl Browser {
             Some(kind) => kind.to_string(),
             None => any.into(),
         };
-        let (chosen, page) = (self.wanted.1, cx.weak_entity());
+        let chosen = self.wanted.1;
+        let choose = ui::on_choice(cx, |this: &mut Self, kind, _, cx| {
+            this.wanted.1 = kind;
+            this.search(0, Duration::ZERO, cx);
+        });
         Button::new("wanted-loader")
             .ghost()
             .small()
             .label(name(chosen))
             .dropdown_caret(true)
             .dropdown_menu(move |menu, _, _| {
-                let choices = iter::once(None).chain(LoaderKind::ALL.map(Some));
-                choices.fold(menu, |menu, kind| {
-                    let page = page.clone();
-                    let item = ui::item(name(kind), move |_, cx| {
-                        let _ = page.update(cx, |this, cx| {
-                            this.wanted.1 = kind;
-                            this.search(0, Duration::ZERO, cx);
-                        });
-                    });
-                    menu.item(item.checked(kind == chosen))
-                })
+                let kinds = iter::once(None).chain(LoaderKind::ALL.map(Some));
+                let choices = kinds.map(|it| (it, name(it)));
+                ui::choice_items(menu, choices, &chosen, choose.clone())
             })
     }
 
@@ -260,7 +251,11 @@ impl Browser {
     /// The menu with the orders.
     fn sort_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
-        let (chosen, page) = (self.sort, cx.weak_entity());
+        let chosen = self.sort;
+        let choose = ui::on_choice(cx, |this: &mut Self, sort, _, cx| {
+            this.sort = sort;
+            this.search(0, Duration::ZERO, cx);
+        });
         let name = move |sort| match sort {
             ProjectSort::Best => texts.browser.sort_best,
             ProjectSort::Downloads => texts.browser.sort_downloads,
@@ -273,17 +268,8 @@ impl Browser {
             .label(name(chosen))
             .dropdown_caret(true)
             .dropdown_menu(move |menu, _, _| {
-                let items = ProjectSort::ALL.map(|sort| {
-                    let page = page.clone();
-                    ui::item(name(sort), move |_, cx| {
-                        let _ = page.update(cx, |this, cx| {
-                            this.sort = sort;
-                            this.search(0, Duration::ZERO, cx);
-                        });
-                    })
-                    .checked(sort == chosen)
-                });
-                items.into_iter().fold(menu, |menu, item| menu.item(item))
+                let choices = ProjectSort::ALL.map(|it| (it, name(it)));
+                ui::choice_items(menu, choices, &chosen, choose.clone())
             })
     }
 
@@ -347,7 +333,7 @@ impl Browser {
                     .on_click(cx.listener(|this, _, window, cx| {
                         let text = ui::text_of(&this.text, cx);
                         let id = this.instance.clone();
-                        from_website::open_curseforge(id, this.kind, &text, window, cx);
+                        dialogs::from_website::open_curseforge(id, this.kind, &text, window, cx);
                     }))
             });
             quiet(texts.error(problem), cx)
@@ -417,13 +403,7 @@ impl Browser {
                     .child(
                         widgets::row(cx)
                             .gap(px(10.))
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .truncate()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(full_text(project.name.clone())),
-                            )
+                            .child(widgets::name(project.name.clone()).min_w_0())
                             .child(widgets::facts(facts, cx).flex_none()),
                     )
                     .child(

@@ -15,7 +15,6 @@ use gpui_kit::{
 
 use super::{card, hint, note, paragraph, quiet, title};
 use crate::{
-    full_text::full_text,
     texts::texts,
     theme::{at_least, look, text_size},
 };
@@ -195,12 +194,7 @@ pub(crate) fn two_lines(
     div()
         .flex_1()
         .min_w_0()
-        .child(
-            div()
-                .truncate()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(full_text(name.into())),
-        )
+        .child(super::name(name))
         // The name alone stays in the middle.
         .children((!about.is_empty()).then(|| note(about, cx).truncate()))
 }

@@ -18,11 +18,12 @@ use std::iter;
 
 use super::Browser;
 use crate::{
+    dialogs,
     names::Names,
     store::{Install, ModUpdates, Page, Store},
     texts::{Texts, texts},
     theme::{RADIUS, look},
-    ui, viewer,
+    ui,
     website_text::website_text,
     widgets,
 };
@@ -323,12 +324,9 @@ impl Browser {
             (true, texts.common.whats_new.into()),
         ];
         let parts = widgets::choices("page-part", names, details.shows_changelog, choose, cx);
-        let close = Button::new("close-project")
+        let close = widgets::explained_icon("close-project", IconName::Close, texts.common.close)
             .ghost()
             .small()
-            .icon(IconName::Close)
-            .tooltip(texts.common.close)
-            .accessibility_label(texts.common.close)
             .on_click(cx.listener(|this, _, _, cx| {
                 this.details = None;
                 cx.notify();
@@ -404,8 +402,8 @@ fn links(project: &Project, page: Option<&ProjectPage>, cx: &App) -> Div {
 fn pictures(page: &ProjectPage, cx: &App) -> Option<impl IntoElement + use<>> {
     let look = look(cx);
     let all = page.pictures.iter().take(PICTURES);
-    let shown = all.clone().map(|picture| viewer::Shown {
-        source: viewer::Source::Website(picture.full_url.clone()),
+    let shown = all.clone().map(|picture| dialogs::viewer::Shown {
+        source: dialogs::viewer::Source::Website(picture.full_url.clone()),
         title: picture.title.clone(),
     });
     let shown: Vec<_> = shown.collect();
@@ -432,7 +430,7 @@ fn pictures(page: &ProjectPage, cx: &App) -> Option<impl IntoElement + use<>> {
                     .role(Role::Button)
                     .aria_label(SharedString::from(title))
                     .on_click(move |_, window, cx| {
-                        viewer::show(shown.clone(), index, window, cx);
+                        dialogs::viewer::show(shown.clone(), index, window, cx);
                     })
                     .child(
                         img(picture.url.clone())

@@ -57,6 +57,20 @@ pub(crate) fn show_view<V: Render>(
     });
 }
 
+/// Shows `view` in a dialog as high as something long can be.
+pub(crate) fn show_tall_view<V: Render>(
+    title: &'static str,
+    width: Pixels,
+    view: Entity<V>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    window.open_dialog(cx, move |dialog, window, cx| {
+        let body = div().h(dialog_height(window)).child(view.clone());
+        framed(dialog, title, width, cx).child(body)
+    });
+}
+
 /// How high something long can be in a dialog.
 pub(crate) fn dialog_height(window: &Window) -> Pixels {
     (widgets::content_size(window).height - px(240.)).min(px(520.))

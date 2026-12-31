@@ -1,25 +1,61 @@
 //! Lists from servers, saved so that they work offline and aren't loaded each time.
 
+mod sidecar;
+
 use std::{
-    fs,
+    fmt, fs,
     path::{Path, PathBuf},
+    time::Duration,
 };
 
 use serde::de::DeserializeOwned;
 use tracing::{trace, warn};
 
-mod item;
-mod kind;
-mod sidecar;
-
-pub(crate) use item::MetadataItem;
-pub use kind::MetadataKind;
-
 use crate::{
-    Forb, ForbResult,
+    Dir, Forb, ForbResult, JavaVendor, LoaderKind,
     download::{Ensured, RemoteFile},
-    metadata::sidecar::Sidecar,
 };
+use sidecar::Sidecar;
+
+/// Which list something is about, for messages.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MetadataKind {
+    /// Every version of Minecraft.
+    VersionManifest,
+    /// Mojang's own Javas.
+    JavaRuntimes,
+    /// Javas that someone else than Mojang made.
+    Javas(JavaVendor),
+    LoaderVersions(LoaderKind),
+}
+
+impl fmt::Display for MetadataKind {
+    /// Writes the kind for messages, e.g., "version manifest".
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            MetadataKind::VersionManifest => f.write_str("version manifest"),
+            MetadataKind::JavaRuntimes => f.write_str("Java runtime list"),
+            MetadataKind::Javas(vendor) => write!(f, "list of Javas from {}", vendor.id()),
+            MetadataKind::LoaderVersions(loader) => write!(f, "list of {loader} versions"),
+        }
+    }
+}
+
+/// A list from a server that `load_metadata` saves in the cache.
+pub(crate) trait MetadataItem: Sync {
+    /// What the JSON parses into.
+    type Output: DeserializeOwned + Send + 'static;
+
+    /// What it is, for messages about it.
+    fn kind(&self) -> MetadataKind;
+
+    /// Where it comes from and where it's cached, though `load_metadata` replaces `etag` and
+    /// `validate`.
+    fn remote_file(&self, dir: &Dir) -> RemoteFile;
+
+    /// How long the cached copy is used without asking the server.
+    fn max_age(&self) -> Duration;
+}
 
 /// Reads and parses a JSON file, blocking.
 pub(crate) fn parse_json<T: DeserializeOwned>(path: &Path) -> ForbResult<T> {
@@ -84,7 +120,7 @@ impl Forb {
 
 /// Marks `cache_file` as fetched just now, so that a test doesn't need the internet.
 #[cfg(all(test, unix))]
-pub(crate) fn mark_fresh(dir: &crate::Dir, cache_file: &Path) {
+pub(crate) fn mark_fresh(dir: &Dir, cache_file: &Path) {
     futures::executor::block_on(Sidecar::now(None).write(dir, cache_file)).unwrap();
 }
 

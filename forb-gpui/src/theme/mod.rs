@@ -1,6 +1,9 @@
 //! The colours, fonts and text sizes of the current theme, for Forb's own parts and those of the
 //! window library.
 
+mod built_in;
+mod palettes;
+
 use std::{
     borrow::Cow,
     sync::atomic::{AtomicU32, Ordering},
@@ -12,8 +15,6 @@ use gpui_kit::{
     *,
 };
 use tracing::warn;
-
-mod built_in;
 
 /// The theme until the player chooses one.
 pub(crate) const DEFAULT_THEME: Theme = Theme::System;

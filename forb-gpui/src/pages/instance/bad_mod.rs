@@ -9,7 +9,7 @@ use gpui_kit::{
 };
 
 use crate::{
-    missing,
+    dialogs,
     store::Store,
     texts::{Texts, texts},
     theme::look,
@@ -34,7 +34,7 @@ pub(crate) fn remedies(
         let get = Button::new("crash-missing")
             .small()
             .label(texts.common.get_missing)
-            .on_click(move |_, window, cx| missing::show(&id, window, cx));
+            .on_click(move |_, window, cx| dialogs::missing_mods::show(&id, window, cx));
         buttons.push(get);
     }
     let suspects = reason.into_iter().flat_map(CrashReason::suspects);

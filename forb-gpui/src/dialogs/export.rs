@@ -10,7 +10,6 @@ use gpui_kit::{
         checkbox::Checkbox,
         input::{Input, InputState},
         spinner::Spinner,
-        tooltip::Tooltip,
     },
     *,
 };
@@ -176,7 +175,7 @@ impl ExportDialog {
             .h(px(28.))
             .justify_between()
             .id(("export-row", index))
-            .tooltip(move |window, cx| Tooltip::new(file.clone()).build(window, cx))
+            .tooltip(widgets::tooltip(file))
             .child(choose)
             .child(widgets::note(texts.file_size(part.size), cx))
     }

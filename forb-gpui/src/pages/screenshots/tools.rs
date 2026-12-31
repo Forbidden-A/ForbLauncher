@@ -9,8 +9,6 @@ use gpui_kit::{
         Icon, Sizable,
         button::{Button, ButtonVariants},
         menu::DropdownMenu,
-        slider::Slider,
-        tooltip::Tooltip,
     },
     *,
 };
@@ -58,13 +56,13 @@ impl ScreenshotsPage {
             .label(texts.screenshot_sort(sort))
             .tooltip(texts.common.sort_by)
             .dropdown_menu(move |menu, _, _| {
-                let menu = ScreenshotSort::ALL.into_iter().fold(menu, |menu, choice| {
-                    let item = ui::store_item(texts.screenshot_sort(choice), move |store, cx| {
+                let choices = ScreenshotSort::ALL.map(|it| (it, texts.screenshot_sort(it)));
+                let menu = ui::choice_items(menu, choices, &sort, |choice, _, cx| {
+                    Store::global(cx).update(cx, |store, cx| {
                         store.change_settings(cx, |settings| {
                             settings.appearance.screenshot_sort = Some(choice);
                         });
                     });
-                    menu.item(item.checked(choice == sort))
                 });
                 if !can_group {
                     return menu;
@@ -77,14 +75,10 @@ impl ScreenshotsPage {
                     });
                 menu.separator().item(group.checked(is_grouped))
             });
-        let size = div()
-            .id("screenshot-size")
+        let picture_size = texts.screenshots.picture_size;
+        let size = widgets::named_slider("screenshot-size", picture_size, &self.size)
             .flex_none()
-            .w(px(110.))
-            .tooltip(move |window, cx| {
-                Tooltip::new(texts.screenshots.picture_size).build(window, cx)
-            })
-            .child(Slider::new(&self.size).accessibility_label(texts.screenshots.picture_size));
+            .w(px(110.));
         Some(
             widgets::row(cx)
                 .flex_none()
@@ -189,10 +183,8 @@ pub(super) fn screenshot_menu(
                 texts.common.save,
                 move |name, _, cx| {
                     let path = path.clone();
-                    Store::global(cx).update(cx, |store, cx| {
-                        store.run_file_command(cx, move |forb| async move {
-                            forb.rename_screenshot(&path, &name).await
-                        });
+                    ui::run_file_command(cx, move |forb| async move {
+                        forb.rename_screenshot(&path, &name).await
                     });
                 },
                 window,
@@ -231,10 +223,8 @@ pub(super) fn screenshot_menu(
                 let deleted = deleted.clone();
                 let work = move |_: &mut Window, cx: &mut App| {
                     let paths = vec![deleted.clone()];
-                    Store::global(cx).update(cx, |store, cx| {
-                        store.run_file_command(cx, move |forb| async move {
-                            forb.delete_screenshots(paths).await
-                        });
+                    ui::run_file_command(cx, move |forb| async move {
+                        forb.delete_screenshots(paths).await
                     });
                 };
                 ui::ask_to_trash(&[name], work, window, cx);

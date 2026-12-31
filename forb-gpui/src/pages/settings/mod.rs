@@ -28,7 +28,7 @@ use gpui_kit::{
 };
 
 use crate::{
-    about,
+    dialogs,
     sections::Sections,
     settings_form::SettingsForm,
     store::Store,
@@ -324,7 +324,7 @@ impl Render for SettingsPage {
             }));
         let about = Button::new("about")
             .label(texts.common.about_forb)
-            .on_click(|_, window, cx| about::show(window, cx));
+            .on_click(|_, window, cx| dialogs::about::show(window, cx));
         let header = widgets::header(texts.common.settings, cx)
             .child(widgets::header_button(about, cx))
             .child(widgets::header_button(file, cx));

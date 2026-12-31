@@ -15,7 +15,7 @@ use super::{ModCache, ModInfo, entries, jars, off_path, on_path, switch, worlds}
 use crate::{
     Forb, ForbError, ForbResult, InstanceId, ProjectKind, archive::read_zip,
     dir::ensure_is_relative, download::sha1_of, game::copy_with_links, platform::copy_safe,
-    trash::move_to_trash,
+    trash::move_to_trash, write::is_same_file,
 };
 
 /// The rest of a bigger file in a pack isn't read.
@@ -410,7 +410,7 @@ fn add(cache: &ModCache, minecraft: &Path, file: &Path, to: &WhereTo) -> ForbRes
     fs::create_dir_all(&folder)?;
     let mut dest = folder.join(name);
     // Dropped from its own folder.
-    if fs::canonicalize(&dest).ok() == fs::canonicalize(file).ok() && dest.exists() {
+    if is_same_file(&dest, file) {
         return Ok(kind);
     }
     // A mod takes the place of the same one instead.
