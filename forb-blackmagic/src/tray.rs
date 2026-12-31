@@ -69,7 +69,7 @@ pub struct Picture {
 }
 
 impl Picture {
-    /// Takes red, green, blue and how visible it is for each pixel, row by row.
+    /// Makes a picture from red, green, blue and how visible it is for each pixel, row by row.
     pub fn new(side: u32, mut colors: Vec<u8>) -> io::Result<Self> {
         if !(1..=LARGEST).contains(&side) || colors.len() != (side * side * 4) as usize {
             return Err(io::Error::new(
@@ -87,12 +87,14 @@ impl Picture {
     }
 }
 
+/// The lines of the menu, and whether they go from right to left.
 #[derive(Debug, Clone, Default)]
 struct Menu {
     lines: Vec<Line>,
     is_rtl: bool,
 }
 
+/// What the icon's thread has to show.
 enum Change {
     Picture(Option<Picture>),
     Menu(Menu),
@@ -125,7 +127,7 @@ pub struct Keeper {
 }
 
 impl Tray {
-    /// An icon called `name` that shows once its keeper runs, whose thread calls `tell`.
+    /// Makes an icon called `name` that shows once its keeper runs, whose thread calls `tell`.
     pub fn new(
         name: &str,
         picture: Option<Picture>,

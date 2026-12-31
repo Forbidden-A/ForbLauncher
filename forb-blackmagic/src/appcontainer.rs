@@ -112,7 +112,7 @@ impl<'a> Attributes<'a> {
         })
     }
 
-    /// Is valid as long as `self`.
+    /// The raw list, which is valid as long as `self`.
     fn raw(&mut self) -> LPPROC_THREAD_ATTRIBUTE_LIST {
         LPPROC_THREAD_ATTRIBUTE_LIST(self.space.as_mut_ptr().cast())
     }
@@ -148,7 +148,7 @@ impl Drop for Attributes<'_> {
     }
 }
 
-/// Something that ends every program in it when it's closed.
+/// Makes a job, which ends every program in it when it's closed.
 fn new_job() -> io::Result<OwnedHandle> {
     // SAFETY: It gets nothing.
     let job = unsafe { CreateJobObjectW(None, PCWSTR::null()) }.map_err(failed)?;
@@ -248,6 +248,16 @@ pub fn run(container: &OsStr, capabilities: &[Sid], command: &[OsString]) -> io:
     // SAFETY: The same.
     let thread = unsafe { OwnedHandle::from_raw_handle(started.hThread.0) };
 
+    add_to_job(&process, &job)?;
+    // SAFETY: The thread is open.
+    if unsafe { ResumeThread(HANDLE(thread.as_raw_handle())) } == u32::MAX {
+        return Err(last_error());
+    }
+    wait_for(&process)
+}
+
+/// Adds the suspended program `process` to `job`, or ends it if that fails.
+fn add_to_job(process: &OwnedHandle, job: &OwnedHandle) -> io::Result<()> {
     let (raw_job, raw_process) = (job.as_raw_handle(), process.as_raw_handle());
     // SAFETY: Both are open.
     let joined = unsafe { AssignProcessToJobObject(HANDLE(raw_job), HANDLE(raw_process)) };
@@ -260,11 +270,7 @@ pub fn run(container: &OsStr, capabilities: &[Sid], command: &[OsString]) -> io:
             Err(more) => io::Error::other(format!("{error}, and it can't be ended: {more}")),
         });
     }
-    // SAFETY: The thread is open.
-    if unsafe { ResumeThread(HANDLE(thread.as_raw_handle())) } == u32::MAX {
-        return Err(last_error());
-    }
-    wait_for(&process)
+    Ok(())
 }
 
 #[cfg(test)]

@@ -22,7 +22,7 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
-/// Nobody promises that the compiler can do two things at once.
+/// Lets only one thread compile, as nobody promises that more can do it at once.
 static COMPILER: Mutex<()> = Mutex::new(());
 
 /// `sandbox_profile_t` of WebKit and Chromium.

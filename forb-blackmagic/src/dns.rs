@@ -13,7 +13,9 @@ mod unix {
 
     use super::{ErrorKind, io};
 
+    /// The class of records that everything on the internet has.
     const INTERNET: c_int = 1;
+    /// How many bytes an answer can have.
     const SPACE: usize = 4096;
 
     /// The whole answer about the records of a `kind` that `name` has, or `NotFound` if there
@@ -90,7 +92,7 @@ mod unix {
         })
     }
 
-    /// Has more space than the 552 bytes of `struct __res_state` in macOS's `resolv.h`.
+    /// Space for a state, which is more than the 552 bytes of `struct __res_state` in macOS's `resolv.h`.
     #[cfg(target_os = "macos")]
     type RawState = [u64; 128];
 
@@ -175,10 +177,11 @@ mod windows {
     use super::{ErrorKind, io};
     use crate::windows_text::wide;
 
-    /// Frees the records on drop.
+    /// The records of an answer, freed on drop.
     struct Records(*mut DNS_RECORDA);
 
     impl Drop for Records {
+        /// Frees the records.
         fn drop(&mut self) {
             // SAFETY: The system made this list, and nothing uses it afterwards.
             unsafe { DnsFree(Some(self.0.cast_const().cast()), DnsFreeRecordList) };
