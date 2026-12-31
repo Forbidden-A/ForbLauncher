@@ -264,7 +264,7 @@ fn play_reminder(launcher: &LauncherSettings, cx: &App) -> Div {
 }
 
 fn field(input: Input) -> Div {
-    let input = input.h(widgets::CONTROL);
+    let input = input.h(widgets::CONTROL_HEIGHT);
     div().w(MENU).text_left().child(input)
 }
 

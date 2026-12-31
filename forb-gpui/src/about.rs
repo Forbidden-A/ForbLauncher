@@ -91,7 +91,7 @@ fn show_license(window: &mut Window, cx: &mut App) {
                 .iter()
                 .map(|it| {
                     div()
-                        .h(widgets::LOG_LINE)
+                        .h(widgets::LOG_LINE_HEIGHT)
                         .whitespace_nowrap()
                         .child(widgets::log_text(it))
                 })

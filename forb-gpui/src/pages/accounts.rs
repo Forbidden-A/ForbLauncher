@@ -61,7 +61,7 @@ fn accounts(
     cx: &App,
 ) -> impl IntoElement + use<> {
     let texts = texts(cx);
-    let offline_name = Input::new(offline_name).h(widgets::CONTROL);
+    let offline_name = Input::new(offline_name).h(widgets::CONTROL_HEIGHT);
     let accounts = &store.accounts.accounts;
     let rows = accounts
         .iter()
@@ -109,7 +109,7 @@ fn accounts(
     widgets::page(
         "accounts",
         header,
-        widgets::narrow(widgets::FORM, body, cx),
+        widgets::narrow(widgets::FORM_WIDTH, body, cx),
         cx,
     )
 }

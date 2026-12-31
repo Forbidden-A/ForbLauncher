@@ -1,3 +1,5 @@
+//! The bar at the top of the window, with the tabs, page buttons and window buttons.
+
 use std::mem;
 
 use gpui_kit::{
@@ -20,20 +22,22 @@ use crate::{
     ui, widgets,
 };
 
-/// How high the space for the tabs is.
+/// How high the bar is.
 pub(crate) const TOP_BAR: Pixels = px(58.);
 /// The empty space below its buttons.
 pub(crate) const BELOW_BUTTONS: Pixels = px(12.);
-const SIDE: Pixels = px(34.);
+/// How high tabs and the buttons beside them are.
+const BUTTON_SIZE: Pixels = px(34.);
 /// The space around the buttons in a group.
-const AROUND_GROUP: Pixels = px(3.);
+const GROUP_PADDING: Pixels = px(3.);
+/// The most width of a tab.
 const TAB_MAX_WIDTH: Pixels = px(210.);
-/// Enough for the picture and a few letters.
+/// The least width of a tab, enough for the picture and a few letters.
 const TAB_MIN_WIDTH: Pixels = px(110.);
-/// Where tabs start next to the window's buttons on a Mac.
-const AFTER_BUTTONS: Pixels = px(94.);
+/// Where tabs start on a Mac, after the window's buttons.
+const AFTER_MAC_BUTTONS: Pixels = px(94.);
 
-/// The open pages, the ones that are always there, and the player.
+/// The bar with the tabs, the buttons of pages, and the player.
 pub(crate) fn top_bar(
     store: &Store,
     load: &Entity<LoadChip>,
@@ -43,8 +47,8 @@ pub(crate) fn top_bar(
 ) -> impl IntoElement + use<> {
     let has_buttons = cfg!(target_os = "macos") && !window.is_fullscreen();
     // The buttons are on the left in every language.
-    let (left, right) = if has_buttons {
-        (AFTER_BUTTONS, widgets::MARGIN)
+    let (left_padding, right_padding) = if has_buttons {
+        (AFTER_MAC_BUTTONS, widgets::MARGIN)
     } else {
         (widgets::MARGIN, widgets::MARGIN)
     };
@@ -61,16 +65,16 @@ pub(crate) fn top_bar(
         left: [None; MAX_BUTTONS_PER_SIDE],
         right: [None; MAX_BUTTONS_PER_SIDE],
     };
-    let mut first = window_buttons(layout.left, window, cx);
-    let mut last = window_buttons(layout.right, window, cx);
+    let mut leading_buttons = window_buttons(layout.left, window, cx);
+    let mut trailing_buttons = window_buttons(layout.right, window, cx);
     // Their sides stay the same in every language, except on Windows.
     if !cfg!(windows) && LayoutDirection::global(cx).is_rtl() {
-        mem::swap(&mut first, &mut last);
+        mem::swap(&mut leading_buttons, &mut trailing_buttons);
     }
     TitleBar::new()
         .h(TOP_BAR)
-        .pl(left)
-        .pr(right)
+        .pl(left_padding)
+        .pr(right_padding)
         .bg(clear)
         .window_controls(false)
         .child(
@@ -79,12 +83,12 @@ pub(crate) fn top_bar(
                 .absolute()
                 .inset_0()
                 .gap(px(12.))
-                .children(first)
+                .children(leading_buttons)
                 .child(tabs(store, scroll, cx))
                 .children(shows_load.then(|| load.clone()))
                 .child(pages(store, cx))
                 .child(div().flex_none().occlude().child(player(store, cx)))
-                .children(last),
+                .children(trailing_buttons),
         )
 }
 
@@ -112,40 +116,40 @@ fn window_buttons(
     window: &Window,
     cx: &App,
 ) -> Option<Div> {
-    let is_ours =
+    let is_drawn_by_forb =
         cfg!(windows) || matches!(window.window_decorations(), Decorations::Client { .. });
-    if !is_ours {
+    if !is_drawn_by_forb {
         return None;
     }
     let texts = texts(cx);
-    let can = window.window_controls();
-    let buttons = buttons.into_iter().flatten().filter_map(|it| {
-        let (id, icon, name) = match it {
-            WindowButton::Minimize if can.minimize => {
+    let supported = window.window_controls();
+    let buttons = buttons.into_iter().flatten().filter_map(|kind| {
+        let (id, icon, name) = match kind {
+            WindowButton::Minimize if supported.minimize => {
                 ("minimize", ControlIcon::WindowMinimize, texts.minimize)
             }
-            WindowButton::Maximize if can.maximize && window.is_maximized() => {
+            WindowButton::Maximize if supported.maximize && window.is_maximized() => {
                 ("zoom", ControlIcon::WindowRestore, texts.zoom)
             }
-            WindowButton::Maximize if can.maximize => {
+            WindowButton::Maximize if supported.maximize => {
                 ("zoom", ControlIcon::WindowMaximize, texts.zoom)
             }
             WindowButton::Close => ("close", ControlIcon::WindowClose, texts.close),
             _ => return None,
         };
-        let button = widgets::icon_button(id, icon, name, SIDE - AROUND_GROUP * 2.)
+        let button = widgets::icon_button(id, icon, name, BUTTON_SIZE - GROUP_PADDING * 2.)
             .ghost()
-            .rounded(RADIUS - AROUND_GROUP);
+            .rounded(RADIUS - GROUP_PADDING);
         // Windows does the clicks itself, and shows its layouts over the middle one.
         if cfg!(windows) {
-            let area = match it {
+            let area = match kind {
                 WindowButton::Minimize => WindowControlArea::Min,
                 WindowButton::Maximize => WindowControlArea::Max,
                 WindowButton::Close => WindowControlArea::Close,
             };
             return Some(div().window_control_area(area).child(button));
         }
-        let button = button.on_click(move |_, window, cx| match it {
+        let button = button.on_click(move |_, window, cx| match kind {
             WindowButton::Minimize => window.minimize_window(),
             WindowButton::Maximize => window.zoom_window(),
             WindowButton::Close => close(window, cx),
@@ -158,7 +162,7 @@ fn window_buttons(
     is_there.then(|| group(cx).flex().items_center().children(buttons))
 }
 
-/// Closes the window like the system's own button.
+/// Closes the window like the system's own button, unless Forb has to ask first.
 fn close(window: &mut Window, cx: &mut App) {
     if ui::may_close(cx) {
         window.remove_window();
@@ -171,7 +175,7 @@ fn group(cx: &App) -> Div {
         .flex_none()
         .occlude()
         .gap(px(2.))
-        .p(AROUND_GROUP)
+        .p(GROUP_PADDING)
         .rounded(RADIUS)
         .bg(look(cx).panel)
 }
@@ -189,7 +193,7 @@ pub(crate) fn show_current(scroll: &ScrollHandle, store: &Store, cx: &App) {
     });
 }
 
-/// Like a browser's tabs, which get narrower first and scroll then.
+/// The row of tabs, which get narrower first and then scroll.
 fn tabs(store: &Store, scroll: &ScrollHandle, cx: &App) -> impl IntoElement + use<> {
     let pages = store.tabs.iter().enumerate();
     let mut tabs: Vec<_> = pages
@@ -222,7 +226,7 @@ fn tabs(store: &Store, scroll: &ScrollHandle, cx: &App) -> impl IntoElement + us
 }
 
 /// The pages that are always at the top, with their icons.
-const ICONS: [(Page, IconName); 5] = [
+const PAGE_BUTTONS: [(Page, IconName); 5] = [
     (Page::Skins, IconName::Shirt),
     (Page::Screenshots, IconName::Image),
     (Page::Playtime, IconName::Clock),
@@ -230,12 +234,13 @@ const ICONS: [(Page, IconName); 5] = [
     (Page::Settings, IconName::Settings),
 ];
 
+/// The tab of `page`, where `index` 0 is Home's.
 fn tab(index: usize, page: &Page, store: &Store, cx: &App) -> impl IntoElement + use<> {
     let texts = texts(cx);
     let look = look(cx);
     let is_current = store.page == *page;
     let icon = |icon| Icon::new(icon).with_size(px(16.)).into_any_element();
-    let nothing = || (SharedString::default(), div().into_any_element());
+    let missing_instance = || (SharedString::default(), div().into_any_element());
     let (name, icon) = match page {
         Page::Home => (texts.home.into(), icon(IconName::House)),
         Page::NewInstance => (texts.new_instance.into(), icon(IconName::Sprout)),
@@ -252,14 +257,14 @@ fn tab(index: usize, page: &Page, store: &Store, cx: &App) -> impl IntoElement +
                 (texts.server_of)(&instance.name).into(),
                 icon(IconName::Server),
             ),
-            None => nothing(),
+            None => missing_instance(),
         },
         Page::Instance(id) => match store.instances.get(id) {
             Some(instance) => (
                 store.tab_name(instance).into(),
                 widgets::instance_tile(instance, px(26.), cx).into_any_element(),
             ),
-            None => nothing(),
+            None => missing_instance(),
         },
     };
     let dot = match page {
@@ -274,7 +279,7 @@ fn tab(index: usize, page: &Page, store: &Store, cx: &App) -> impl IntoElement +
         .id(("tab", index))
         .group(group.clone())
         .relative()
-        .h(SIDE)
+        .h(BUTTON_SIZE)
         .min_w(at_least(TAB_MIN_WIDTH) + if has_close { px(36.) } else { px(0.) })
         .max_w(at_least(TAB_MAX_WIDTH))
         .gap(px(7.))
@@ -314,7 +319,7 @@ fn tab(index: usize, page: &Page, store: &Store, cx: &App) -> impl IntoElement +
             Store::global(cx).update(cx, |store, cx| store.close(&page, cx));
         }
     };
-    let middle_click = close.clone();
+    let close_on_middle_click = close.clone();
     let button = Button::new(("close-tab", index))
         .xsmall()
         .border_0()
@@ -336,13 +341,16 @@ fn tab(index: usize, page: &Page, store: &Store, cx: &App) -> impl IntoElement +
         let name = Tooltip::new(name.clone()).max_w(crate::full_text::WIDEST);
         name.build(window, cx)
     })
-    .on_mouse_down(MouseButton::Middle, move |_, _, cx| middle_click(cx))
+    .on_mouse_down(MouseButton::Middle, move |_, _, cx| {
+        close_on_middle_click(cx)
+    })
     .child(button)
 }
 
+/// The buttons of the pages that are always at the top.
 fn pages(store: &Store, cx: &App) -> impl IntoElement + use<> {
     let texts = texts(cx);
-    let buttons = ICONS.into_iter().map(|(page, icon)| {
+    let buttons = PAGE_BUTTONS.into_iter().map(|(page, icon)| {
         let name = match page {
             Page::Skins => texts.skins,
             Page::Screenshots => texts.screenshots,
@@ -351,9 +359,9 @@ fn pages(store: &Store, cx: &App) -> impl IntoElement + use<> {
             _ => texts.settings,
         };
         let is_current = store.page == page;
-        widgets::icon_button(name, icon, name, SIDE - AROUND_GROUP * 2.)
+        widgets::icon_button(name, icon, name, BUTTON_SIZE - GROUP_PADDING * 2.)
             .ghost()
-            .rounded(RADIUS - AROUND_GROUP)
+            .rounded(RADIUS - GROUP_PADDING)
             .selected(is_current)
             .when(is_current, |it| it.bg(look(cx).current))
             .on_click(ui::open(page))
@@ -370,15 +378,17 @@ fn player(store: &Store, cx: &App) -> impl IntoElement + use<> {
     let player = store.player();
     let name: SharedString = player.map_or(texts(cx).sign_in.into(), |it| (&it.name).into());
     let button = Button::new("player")
-        .size(SIDE)
+        .size(BUTTON_SIZE)
         .p_0()
         .flex_none()
-        .rounded(widgets::head_corner(SIDE))
+        .rounded(widgets::head_corner(BUTTON_SIZE))
         .tooltip(name.clone())
         .accessibility_label(name)
         .on_click(ui::open(Page::Accounts));
     match player {
-        Some(player) => button.ghost().child(widgets::player_head(player, SIDE, cx)),
+        Some(player) => button
+            .ghost()
+            .child(widgets::player_head(player, BUTTON_SIZE, cx)),
         None => button
             .border_0()
             .bg(look(cx).panel)

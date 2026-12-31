@@ -31,7 +31,7 @@ use crate::{
     texts::texts,
     theme::{RADIUS, at_least, look, text_size},
     ui::{self, on_store},
-    widgets::{self, CONTROL, FrameLook},
+    widgets::{self, CONTROL_HEIGHT, FrameLook},
 };
 
 /// How wide the card with the window is.
@@ -372,7 +372,7 @@ impl NewInstancePage {
     fn file_form(&self, cx: &App) -> Div {
         let texts = texts(cx);
         let choose = Button::new("choose-file")
-            .h(CONTROL)
+            .h(CONTROL_HEIGHT)
             .icon(assets::IconName::FileArchive)
             .label(texts.choose_file)
             .on_click(on_store(Store::choose_file_to_import));
@@ -387,7 +387,7 @@ impl NewInstancePage {
         let install = Button::new("install-link")
             .icon(IconName::Plus)
             .label(texts.install)
-            .h(CONTROL)
+            .h(CONTROL_HEIGHT)
             .disabled(!has_link)
             .on_click(move |_, _, cx: &mut App| {
                 if let Some(link) = ui::typed(&link, cx) {
@@ -401,7 +401,7 @@ impl NewInstancePage {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(Input::new(&self.link).h(CONTROL)),
+                    .child(Input::new(&self.link).h(CONTROL_HEIGHT)),
             )
             .child(install);
         let buttons = widgets::row(cx).pt(px(18.)).justify_end().child(cancel(cx));
@@ -427,7 +427,7 @@ impl NewInstancePage {
             .child(
                 div().w(at_least(px(160.))).child(
                     Select::new(&self.versions)
-                        .h(CONTROL)
+                        .h(CONTROL_HEIGHT)
                         .placeholder(texts.loading)
                         .search_placeholder(texts.search),
                 ),
@@ -459,7 +459,11 @@ impl NewInstancePage {
             .child(cancel(cx))
             .child(widgets::main_button_if(!is_waiting, create, cx));
         div()
-            .child(line(texts.name, Input::new(&self.name).h(CONTROL), cx))
+            .child(line(
+                texts.name,
+                Input::new(&self.name).h(CONTROL_HEIGHT),
+                cx,
+            ))
             .child(line(texts.minecraft, version, cx))
             .child(line(texts.mod_loader, loader, cx))
             .children(has_kits.then(|| self.kits(cx)))
@@ -565,7 +569,7 @@ impl NewInstancePage {
 
         div().w(at_least(px(160.))).child(
             Select::new(&self.loader_versions)
-                .h(CONTROL)
+                .h(CONTROL_HEIGHT)
                 .placeholder(texts.loading)
                 .disabled(self.listed_loader.as_ref() != Some(&key))
                 .search_placeholder(texts.search),
@@ -893,7 +897,7 @@ impl Render for NewInstancePage {
                 let form = if from == NewFrom::Launchers {
                     form
                 } else {
-                    widgets::narrow(widgets::FORM, form, cx)
+                    widgets::narrow(widgets::FORM_WIDTH, form, cx)
                 };
                 div().child(starts).child(form)
             }
@@ -913,7 +917,7 @@ impl Render for NewInstancePage {
             if widgets::content_size(window).width >= starts_width + CARD_SPACE {
                 let left = body
                     .min_w_0()
-                    .max_w(widgets::FORM.max(starts_width) + px(22.));
+                    .max_w(widgets::FORM_WIDTH.max(starts_width) + px(22.));
                 both.flex_row_dir(cx).child(left.w_full()).child(small)
             } else {
                 both.flex_col().child(body).child(small)

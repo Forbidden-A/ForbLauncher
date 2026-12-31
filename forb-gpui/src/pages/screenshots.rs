@@ -32,7 +32,7 @@ use crate::{
     texts::texts,
     theme::{RADIUS, at_least, look},
     ui, viewer,
-    widgets::{self, CONTROL},
+    widgets::{self, CONTROL_HEIGHT},
 };
 
 /// The space between two screenshots, and in a small panel.
@@ -546,7 +546,7 @@ impl ScreenshotsPage {
             look.panel
         };
         let search = widgets::row(cx)
-            .h(CONTROL)
+            .h(CONTROL_HEIGHT)
             .w(px(190.))
             .px(px(4.))
             .rounded(RADIUS)
@@ -566,7 +566,7 @@ impl ScreenshotsPage {
         let is_grouped = appearance.groups_screenshots();
         let can_group = self.only.is_none();
         let sort = Button::new("sort-screenshots")
-            .h(CONTROL)
+            .h(CONTROL_HEIGHT)
             .px(px(12.))
             .border_0()
             .bg(background)

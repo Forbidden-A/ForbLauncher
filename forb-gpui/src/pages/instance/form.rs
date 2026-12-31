@@ -135,7 +135,7 @@ impl InstancePage {
         });
         let form = div().flex().flex_col().gap(px(26.));
         let form = form.child(general).child(notes).child(settings);
-        let form = widgets::narrow(widgets::FORM, form, cx);
+        let form = widgets::narrow(widgets::FORM_WIDTH, form, cx);
         let page = self.sections.page("instance-settings").child(form);
         body.children(links)
             .child(div().flex_1().min_w_0().child(page))

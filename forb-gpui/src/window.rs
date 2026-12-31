@@ -1,3 +1,5 @@
+//! The main window, which shows the current page, and the window for when Forb can't start.
+
 use std::{collections::HashMap, path::Path, ptr};
 
 use forb_core::{Background, Dir, ForbError, InstanceId, WindowPlace};
@@ -28,10 +30,10 @@ use crate::{
     widgets,
 };
 
-/// How much of its colour the picture behind everything keeps in a theme with its own ones.
-const PICTURE_COLOR: f32 = 0.3;
+/// How strong the colours of the background picture are in a tinted theme.
+const TINTED_PICTURE_OPACITY: f32 = 0.3;
 
-/// Where keys work that something in front of the page can need first.
+/// The key context of shortcuts that something in front of the page can take first, e.g., a menu.
 pub(crate) const CONTEXT: &str = "Forb";
 
 /// Everything in Forb's window.
@@ -39,9 +41,9 @@ pub(crate) struct MainWindow {
     store: Entity<Store>,
     focus: FocusHandle,
     /// Where the row of tabs is scrolled to.
-    tabs: ScrollHandle,
+    tab_scroll: ScrollHandle,
     /// The page whose tab was scrolled to last.
-    shown: Page,
+    last_page: Page,
     /// The texts of the language that the pages were made for.
     texts: &'static Texts,
     home: Entity<HomePage>,
@@ -54,26 +56,27 @@ pub(crate) struct MainWindow {
     support: Option<Entity<SupportPage>>,
     instances: HashMap<InstanceId, Entity<InstancePage>>,
     servers: HashMap<InstanceId, Entity<ServerPage>>,
-    load: Entity<LoadChip>,
-    progress: Entity<ProgressBar>,
+    load_chip: Entity<LoadChip>,
+    progress_bar: Entity<ProgressBar>,
     _subscriptions: [Subscription; 5],
 }
 
 impl MainWindow {
+    /// Creates the window's content and listens to everything that changes it.
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let store = Store::global(cx);
         let focus = cx.focus_handle();
         focus.focus(window, cx);
-        let changed = cx.observe_in(&store, window, |this, store, window, cx| {
+        let store_changes = cx.observe_in(&store, window, |this, store, window, cx| {
             this.forget_closed_pages(&store, cx);
             this.remember_place(window, cx);
             if !ptr::eq(this.texts, texts(cx)) {
                 this.change_language(window, cx);
             }
             let store = store.read(cx);
-            if this.shown != store.page {
-                this.shown = store.page.clone();
-                show_current(&this.tabs, store, cx);
+            if this.last_page != store.page {
+                this.last_page = store.page.clone();
+                show_current(&this.tab_scroll, store, cx);
                 // Otherwise Return would still press the tab that was clicked.
                 if !window.last_input_was_keyboard() {
                     this.focus.focus(window, cx);
@@ -82,7 +85,7 @@ impl MainWindow {
             cx.notify();
         });
         // The player can have changed files while Forb was in the background.
-        let activated = cx.observe_window_activation(window, |this, window, cx| {
+        let activation = cx.observe_window_activation(window, |this, window, cx| {
             let is_active = window.is_window_active();
             this.store
                 .update(cx, |store, _| store.is_in_front = is_active);
@@ -100,11 +103,11 @@ impl MainWindow {
             this.store.update(cx, |store, cx| store.show_appearance(cx));
         });
 
-        let moved = cx.observe_window_bounds(window, |this, window, cx| {
+        let bounds_changes = cx.observe_window_bounds(window, |this, window, cx| {
             this.remember_place(window, cx);
         });
         // Keys only work while something in the window has the focus.
-        let unfocused = cx.on_focus_lost(window, |this, window, cx| {
+        let lost_focus = cx.on_focus_lost(window, |this, window, cx| {
             this.focus.focus(window, cx);
         });
 
@@ -112,12 +115,12 @@ impl MainWindow {
         window.on_window_should_close(cx, |_, cx| ui::may_close(cx));
 
         Self {
-            load: cx.new(|_| LoadChip::default()),
-            progress: cx.new(|cx| ProgressBar::new(&store, cx)),
+            load_chip: cx.new(|_| LoadChip::default()),
+            progress_bar: cx.new(|cx| ProgressBar::new(&store, cx)),
             home: cx.new(|cx| HomePage::new(&store, window, cx)),
-            shown: store.read(cx).page.clone(),
+            last_page: store.read(cx).page.clone(),
             texts: texts(cx),
-            tabs: ScrollHandle::new(),
+            tab_scroll: ScrollHandle::new(),
             store,
             focus,
             new_instance: None,
@@ -129,12 +132,17 @@ impl MainWindow {
             support: None,
             instances: HashMap::new(),
             servers: HashMap::new(),
-            _subscriptions: [changed, activated, system_theme, moved, unfocused],
+            _subscriptions: [
+                store_changes,
+                activation,
+                system_theme,
+                bounds_changes,
+                lost_focus,
+            ],
         }
     }
 
-    /// Forgets the pages whose tabs were closed, and those that look for something new each
-    /// time.
+    /// Drops the pages whose tabs were closed, and those that load anew each time they're opened.
     fn forget_closed_pages(&mut self, store: &Entity<Store>, cx: &App) {
         let store = store.read(cx);
         let tabs = &store.tabs;
@@ -149,7 +157,7 @@ impl MainWindow {
             .retain(|id, _| tabs.contains(&Page::Instance(id.clone())));
     }
 
-    /// Makes the pages again whose fields have hints in the last language.
+    /// Recreates the pages whose fields still have hints in the old language.
     fn change_language(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.texts = texts(cx);
         let store = self.store.clone();
@@ -160,10 +168,10 @@ impl MainWindow {
             settings.update(cx, |it, cx| it.change_language(window, cx));
         }
         // The tabs can also be in another order now.
-        show_current(&self.tabs, self.store.read(cx), cx);
+        show_current(&self.tab_scroll, self.store.read(cx), cx);
     }
 
-    /// Lets the next start put the window where it is now.
+    /// Saves where the window is, for the next start.
     fn remember_place(&self, window: &Window, cx: &mut Context<Self>) {
         let bounds = window.window_bounds();
         let is_maximized = matches!(bounds, WindowBounds::Maximized(_));
@@ -181,7 +189,7 @@ impl MainWindow {
             .update(cx, |store, cx| store.remember_window(Some(place), cx));
     }
 
-    /// The current page, made on the first look.
+    /// The current page, created when it's first shown.
     fn page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let store = &self.store;
         match store.read(cx).page.clone() {
@@ -423,13 +431,13 @@ impl MainWindow {
         }
     }
 
-    /// Goes back inside of an instance, and says whether that changed anything.
+    /// Goes back inside of an instance, returning whether that changed anything.
     fn go_back(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let page = self.instance(cx);
         page.is_some_and(|page| page.update(cx, |page, cx| page.go_back(window, cx)))
     }
 
-    /// Goes to the field of the page that searches, if it has one.
+    /// Focuses the search field of the page, if it has one.
     fn find(&self, window: &mut Window, cx: &mut Context<Self>) {
         match &self.store.read(cx).page {
             Page::Home => self.home.update(cx, |it, cx| it.find(window, cx)),
@@ -452,21 +460,23 @@ impl MainWindow {
         }
     }
 
+    /// Opens `page`.
     fn open(&mut self, page: Page, cx: &mut Context<Self>) {
         self.store.update(cx, |store, cx| store.open(page, cx));
     }
 }
 
 impl Render for MainWindow {
+    /// Draws the background, and on it the top bar, the page, messages and the progress bar.
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let page = self.page(window, cx);
-        let problem = self.problem(cx).map(IntoElement::into_any_element);
-        let update = self.forb_update(cx).map(IntoElement::into_any_element);
-        let copy = self.copy_hint(cx).map(IntoElement::into_any_element);
-        let blocked = self
+        let problem_strip = self.problem(cx).map(IntoElement::into_any_element);
+        let update_strip = self.forb_update(cx).map(IntoElement::into_any_element);
+        let copy_strip = self.copy_hint(cx).map(IntoElement::into_any_element);
+        let blocked_strip = self
             .blocked_downloads(cx)
             .map(IntoElement::into_any_element);
-        let strips = [problem, blocked, copy, update];
+        let strips = [problem_strip, blocked_strip, copy_strip, update_strip];
         let strips: Vec<_> = strips.into_iter().flatten().collect();
         let strips = (!strips.is_empty()).then(|| {
             div()
@@ -482,8 +492,8 @@ impl Render for MainWindow {
         let look = look(cx);
         let background = store.settings.appearance.background.clone();
         let has_gradient = background.unwrap_or_default() == Background::Gradient;
-        let picture = store.background().filter(|_| !has_gradient);
-        let picture = picture.map(|it| {
+        let background_picture = store.background().filter(|_| !has_gradient);
+        let background_picture = background_picture.map(|it| {
             let layer = |it| {
                 img(it)
                     .absolute()
@@ -493,14 +503,18 @@ impl Render for MainWindow {
             };
             // Blue under a yellow theme would only be grey.
             let grey = look.is_tinted.then(|| layer(it.clone()).grayscale(true));
-            let strength = if look.is_tinted { PICTURE_COLOR } else { 1. };
+            let strength = if look.is_tinted {
+                TINTED_PICTURE_OPACITY
+            } else {
+                1.
+            };
             div()
                 .absolute()
                 .inset_0()
                 .children(grey)
                 .child(layer(it).opacity(strength))
         });
-        let colors: Vec<_> = if has_gradient {
+        let color_layers: Vec<_> = if has_gradient {
             look.gradient(window.viewport_size().width).into()
         } else {
             let tint = look.window.opacity(look.tint);
@@ -569,13 +583,19 @@ impl Render for MainWindow {
                 this.store
                     .update(cx, |store, cx| store.open_files(paths, cx));
             }))
-            .children(picture)
-            .children(colors)
-            .child(top_bar(store, &self.load, &self.tabs, window, cx))
+            .children(background_picture)
+            .children(color_layers)
+            .child(top_bar(
+                store,
+                &self.load_chip,
+                &self.tab_scroll,
+                window,
+                cx,
+            ))
             .child(div().relative().flex_1().min_h_0().child(page))
             // Above the page, they would move what the player is about to click.
             .children(strips)
-            .child(self.progress.clone())
+            .child(self.progress_bar.clone())
     }
 }
 
@@ -591,7 +611,7 @@ impl FailedWindow {
             return None;
         }
         let texts = texts(cx);
-        let again = Button::new("try-again")
+        let retry = Button::new("try-again")
             .primary()
             .label(texts.try_again_now)
             .on_click(|_, _, cx| cx.restart());
@@ -604,14 +624,14 @@ impl FailedWindow {
                     }
                 });
             }));
-        let fresh = Button::new("start-fresh")
+        let start_fresh = Button::new("start-fresh")
             .label(texts.start_fresh)
             .on_click(cx.listener(|this, _, _, cx| this.use_folder(None, cx)));
         let buttons = widgets::row(cx)
             .gap(px(10.))
-            .child(again)
+            .child(retry)
             .child(choose)
-            .child(fresh);
+            .child(start_fresh);
         Some(
             div()
                 .flex()
@@ -622,6 +642,7 @@ impl FailedWindow {
         )
     }
 
+    /// Restarts Forb with its files in `folder`, or in the default place.
     fn use_folder(&mut self, folder: Option<&Path>, cx: &mut Context<Self>) {
         match Dir::use_folder(folder) {
             Ok(()) => cx.restart(),
@@ -632,6 +653,7 @@ impl FailedWindow {
 }
 
 impl Render for FailedWindow {
+    /// Draws what went wrong and what the player can do about it.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         div()

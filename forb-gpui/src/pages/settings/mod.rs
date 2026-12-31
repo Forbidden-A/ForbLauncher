@@ -344,7 +344,7 @@ impl Render for SettingsPage {
             Part::Presets => self.presets_part(cx),
             Part::Storage => self.storage_part(cx),
         };
-        let body = widgets::narrow(widgets::FORM, body, cx);
+        let body = widgets::narrow(widgets::FORM_WIDTH, body, cx);
         let file = Button::new("settings-file")
             .label(texts.open_settings_file)
             .on_click(on_store(|store, cx| {

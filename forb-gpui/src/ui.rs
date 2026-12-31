@@ -1,4 +1,4 @@
-//! Dialogs and menus that several pages need.
+//! Dialogs, menu items, messages and background work that several pages share.
 
 #[cfg(not(target_os = "macos"))]
 use std::thread;
@@ -61,7 +61,7 @@ pub(crate) fn run_in<T: Send + 'static>(
         .detach();
 }
 
-/// What the player can choose in Finder.
+/// What the player can choose in the system's file dialog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Wanted {
     File,
@@ -72,20 +72,20 @@ pub(crate) enum Wanted {
     Anything,
 }
 
-/// Lets the player choose something in Finder, then does `done` with it.
+/// Lets the player choose files or folders, then runs `done` with them.
 pub(crate) fn choose<V: 'static>(
     wanted: Wanted,
     cx: &mut Context<V>,
     done: impl FnOnce(&mut V, Vec<PathBuf>, &mut Context<V>) + 'static,
 ) {
-    let chosen = cx.prompt_for_paths(PathPromptOptions {
+    let path_prompt = cx.prompt_for_paths(PathPromptOptions {
         files: !matches!(wanted, Wanted::Folder | Wanted::Folders),
         directories: !matches!(wanted, Wanted::File | Wanted::Files),
         multiple: matches!(wanted, Wanted::Files | Wanted::Folders | Wanted::Anything),
         prompt: None,
     });
     cx.spawn(async move |this, cx| {
-        if let Ok(Ok(Some(paths))) = chosen.await {
+        if let Ok(Ok(Some(paths))) = path_prompt.await {
             let _ = this.update(cx, |this, cx| done(this, paths, cx));
         }
     })
@@ -96,7 +96,7 @@ pub(crate) fn choose<V: 'static>(
 #[cfg(target_os = "macos")]
 pub(crate) fn open_text(path: PathBuf, cx: &mut App) {
     // `open` fails for a type that no app claims, e.g., KDL.
-    let opened = cx.background_spawn(async move {
+    let open_task = cx.background_spawn(async move {
         let open = |options: &[&str]| {
             let mut command = Command::new("/usr/bin/open");
             command.args(options).arg("--").arg(&path).output()
@@ -112,7 +112,7 @@ pub(crate) fn open_text(path: PathBuf, cx: &mut App) {
         ForbResult::Err(io::Error::other(reason).into())
     });
     cx.spawn(async move |cx| {
-        if let Err(error) = opened.await {
+        if let Err(error) = open_task.await {
             cx.update(|cx| show_problem(error, cx));
         }
     })
@@ -174,7 +174,7 @@ pub(crate) fn come_to_front(cx: &mut App) {
     change_windows(cx, |window| window.activate_window());
 }
 
-/// Makes Forb's window small, as other systems have no Dock to bring it back.
+/// Minimizes Forb's window, as other systems have no Dock to bring it back.
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn hide(cx: &mut App) {
     change_windows(cx, |window| window.minimize_window());
@@ -235,7 +235,7 @@ pub(crate) fn open<E>(page: Page) -> impl Fn(&E, &mut Window, &mut App) + 'stati
     on_store(move |store, cx| store.open(page.clone(), cx))
 }
 
-/// Does something with core, or shows what went wrong.
+/// Runs `work` with core, or shows what went wrong.
 pub(crate) fn act<F>(cx: &mut App, work: impl FnOnce(Forb) -> F)
 where
     F: Future<Output = ForbResult<()>> + Send + 'static,
@@ -243,7 +243,7 @@ where
     Store::global(cx).update(cx, |store, cx| store.act(cx, work));
 }
 
-/// Looks what's in the instance `id`, then does `done` with it.
+/// Reads what's in the instance `id`, then runs `done` with it.
 pub(crate) fn with_content(
     id: &InstanceId,
     window: &mut Window,
@@ -258,13 +258,13 @@ pub(crate) fn with_content(
 /// The button that opens a menu with everything else, keeping clicks from what's behind it.
 pub(crate) fn more_menu(
     id: impl Into<ElementId>,
-    // What the menu is about, for players who don't see that.
-    of: Option<&str>,
+    // What the menu is about, for screen readers.
+    subject: Option<&str>,
     cx: &App,
     build: impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static,
 ) -> Div {
     let more = texts(cx).more;
-    let name = of.map_or(more.into(), texts(cx).more_for);
+    let name = subject.map_or(more.into(), texts(cx).more_for);
     let button = Button::new(id)
         .ghost()
         .xsmall()
@@ -277,6 +277,7 @@ pub(crate) fn more_menu(
         .child(button.dropdown_menu(build))
 }
 
+/// A menu item that runs `work` when it's clicked.
 pub(crate) fn item(
     label: impl Into<SharedString>,
     work: impl Fn(&mut Window, &mut App) + 'static,
@@ -319,7 +320,7 @@ pub(crate) fn asking_item(
     item(label, move |window, cx| ask(&id, window, cx))
 }
 
-/// Tells the player shortly that something is done.
+/// Shows a short message that something is done.
 pub(crate) fn say(text: impl Into<SharedString>, cx: &mut App) {
     let text = text.into();
     // A click still has the window until its handler returns.
@@ -332,7 +333,7 @@ pub(crate) fn say(text: impl Into<SharedString>, cx: &mut App) {
     });
 }
 
-/// Copies something and says so.
+/// Copies something to the clipboard and says so.
 pub(crate) fn copy(what: ClipboardItem, cx: &mut App) {
     cx.write_to_clipboard(what);
     say(texts(cx).copied, cx);
@@ -343,7 +344,7 @@ pub(crate) fn copy_text(text: impl Into<String>, cx: &mut App) {
     copy(ClipboardItem::new_string(text.into()), cx);
 }
 
-/// Does something with core, then says `text`, or what went wrong.
+/// Runs `work` with core, then shows `text`, or what went wrong.
 pub(crate) fn act_and_say<T: Send + 'static, F>(
     text: &'static str,
     work: impl FnOnce(Forb) -> F,
@@ -369,11 +370,11 @@ pub(crate) fn save_kit<T: Send + 'static, F>(
 ) where
     F: Future<Output = ForbResult<T>> + Send + 'static,
 {
-    let first = work(Store::forb(cx), false);
-    let saved = cx.background_spawn(first);
+    let save_new = work(Store::forb(cx), false);
+    let save_task = cx.background_spawn(save_new);
     let handle = window.window_handle();
     cx.spawn(async move |cx| {
-        let result = saved.await;
+        let result = save_task.await;
         let _ = handle.update(cx, |_, window, cx| match result {
             Ok(_) => {
                 Store::global(cx).update(cx, Store::files_changed);
@@ -417,12 +418,12 @@ pub(crate) fn quit(cx: &mut App) {
 /// Starts Forb again, after asking if that would throw somebody out of a server.
 pub(crate) fn restart(cx: &mut App) {
     let texts = texts(cx);
-    let (title, yes) = (texts.restart_server, texts.stop_and_restart);
-    leave(title, yes, |cx| cx.restart(), cx);
+    let (title, ok_label) = (texts.restart_server, texts.stop_and_restart);
+    leave(title, ok_label, |cx| cx.restart(), cx);
 }
 
 /// Runs `then`, which ends Forb, after asking if that would throw somebody out of a server.
-fn leave(title: &'static str, yes: &'static str, then: fn(&mut App), cx: &mut App) {
+fn leave(title: &'static str, ok_label: &'static str, then: fn(&mut App), cx: &mut App) {
     // The window or the store can be in use until then.
     cx.defer(move |cx| {
         let window = cx.windows().into_iter().next();
@@ -435,7 +436,7 @@ fn leave(title: &'static str, yes: &'static str, then: fn(&mut App), cx: &mut Ap
             confirm(
                 title,
                 texts(cx).quit_server_details,
-                yes,
+                ok_label,
                 true,
                 move |_, cx| {
                     let store = Store::global(cx);
@@ -455,7 +456,7 @@ fn pixelated<D: Styled>(dialog: D, cx: &App) -> D {
         .border_0()
         .rounded_none()
         .shadow(widgets::stepped_shadows(cx.theme().popover, widgets::STEP))
-        // Further in than the corners.
+        // Keeps the content out of the corners.
         .p(px(20.))
         .gap(px(16.))
 }
@@ -492,17 +493,17 @@ pub(crate) fn dialog_height(window: &Window) -> Pixels {
     (widgets::content_size(window).height - px(240.)).min(px(520.))
 }
 
-/// Asks whether to do something.
+/// Asks the player before running `work`.
 pub(crate) fn confirm(
     title: impl Into<SharedString>,
     details: impl Into<SharedString>,
-    ok: impl Into<SharedString>,
+    ok_label: impl Into<SharedString>,
     is_dangerous: bool,
     work: impl Fn(&mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
 ) {
-    let (title, details, ok) = (title.into(), details.into(), ok.into());
+    let (title, details, ok_label) = (title.into(), details.into(), ok_label.into());
     let work = Rc::new(work);
     window.open_alert_dialog(cx, move |dialog, _, cx| {
         let work = work.clone();
@@ -512,7 +513,7 @@ pub(crate) fn confirm(
             .text_start(cx)
             .title(title.clone())
             .map(|it| described(it, details.clone(), cx))
-            .ok_text(ok.clone())
+            .ok_text(ok_label.clone())
             .ok_variant(if is_dangerous {
                 ButtonVariant::Danger
             } else {
@@ -577,65 +578,65 @@ fn described(dialog: AlertDialog, text: SharedString, cx: &App) -> AlertDialog {
 pub(crate) fn ask_text(
     title: impl Into<SharedString>,
     hint: Option<SharedString>,
-    start: &str,
-    ok: impl Into<SharedString>,
+    initial_text: &str,
+    ok_label: impl Into<SharedString>,
     work: impl Fn(String, &mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
 ) {
-    let input = line(start.to_owned(), "", window, cx);
+    let input = line(initial_text.to_owned(), "", window, cx);
     input.update(cx, |input, cx| input.focus(window, cx));
-    let (shown, needed) = (input.clone(), input.clone());
+    let (shown_input, checked_input) = (input.clone(), input.clone());
     show_dialog_if(
         title,
-        ok,
-        move |cx| typed(&needed, cx).is_some(),
+        ok_label,
+        move |cx| typed(&checked_input, cx).is_some(),
         move |_, cx| {
             let hint = hint.clone().map(|it| widgets::hint(it, cx));
             div()
                 .flex()
                 .flex_col()
                 .gap(px(8.))
-                .child(Input::new(&shown))
+                .child(Input::new(&shown_input))
                 .children(hint)
                 .into_any_element()
         },
         move |window, cx| {
             let text = typed(&input, cx);
-            let is_there = text.is_some();
+            let has_text = text.is_some();
             if let Some(text) = text {
                 work(text, window, cx);
             }
-            is_there
+            has_text
         },
         window,
         cx,
     );
 }
 
-/// A dialog with `body` that closes if `work` says so.
+/// Shows a dialog with `body` that closes once `work` returns `true`.
 pub(crate) fn show_dialog(
     title: impl Into<SharedString>,
-    ok: impl Into<SharedString>,
+    ok_label: impl Into<SharedString>,
     body: impl Fn(&mut Window, &mut App) -> AnyElement + 'static,
     work: impl Fn(&mut Window, &mut App) -> bool + 'static,
     window: &mut Window,
     cx: &mut App,
 ) {
-    show_dialog_if(title, ok, |_| true, body, work, window, cx);
+    show_dialog_if(title, ok_label, |_| true, body, work, window, cx);
 }
 
 /// Like `show_dialog`, with a main button that's greyed out until `is_ready`.
 pub(crate) fn show_dialog_if(
     title: impl Into<SharedString>,
-    ok: impl Into<SharedString>,
+    ok_label: impl Into<SharedString>,
     is_ready: impl Fn(&App) -> bool + 'static,
     body: impl Fn(&mut Window, &mut App) -> AnyElement + 'static,
     work: impl Fn(&mut Window, &mut App) -> bool + 'static,
     window: &mut Window,
     cx: &mut App,
 ) {
-    let (title, ok) = (title.into(), ok.into());
+    let (title, ok_label) = (title.into(), ok_label.into());
     let (body, work) = (Rc::new(body), Rc::new(work));
     window.open_alert_dialog(cx, move |dialog, window, cx| {
         let work = work.clone();
@@ -643,13 +644,13 @@ pub(crate) fn show_dialog_if(
         let cancel = Button::new("cancel-dialog")
             .label(texts(cx).cancel)
             .on_click(|_, window, cx| window.close_dialog(cx));
-        let clicked = work.clone();
-        let ok = Button::new("confirm-dialog")
+        let work_on_click = work.clone();
+        let ok_button = Button::new("confirm-dialog")
             .primary()
-            .label(ok.clone())
+            .label(ok_label.clone())
             .disabled(!is_ready(cx))
             .on_click(move |_, window, cx| {
-                if clicked(window, cx) {
+                if work_on_click(window, cx) {
                     window.close_dialog(cx);
                 }
             });
@@ -657,7 +658,7 @@ pub(crate) fn show_dialog_if(
             .justify_end()
             .gap(px(8.))
             .child(cancel)
-            .child(ok);
+            .child(ok_button);
         pixelated(dialog, cx)
             .confirm()
             .centered()

@@ -275,7 +275,7 @@ impl LogView {
     /// Starts the wrapped lines from new, at the last one.
     fn show_end(&self) {
         self.wrapped
-            .reset_with_uniform_height(self.shown_count(), widgets::LOG_LINE);
+            .reset_with_uniform_height(self.shown_count(), widgets::LOG_LINE_HEIGHT);
         self.wrapped.set_follow_mode(FollowMode::Tail);
     }
 
@@ -287,7 +287,7 @@ impl LogView {
             if !is_at_end {
                 let above = -self.scroll.0.borrow().base_handle.offset().y;
                 self.wrapped.scroll_to(ListOffset {
-                    item_ix: (above / widgets::LOG_LINE) as usize,
+                    item_ix: (above / widgets::LOG_LINE_HEIGHT) as usize,
                     offset_in_item: px(0.),
                 });
             }
@@ -444,8 +444,10 @@ impl LogView {
                 div()
                     .flex()
                     .flex_row()
-                    .when(wraps, |it| it.min_h(widgets::LOG_LINE).w_full())
-                    .when(!wraps, |it| it.h(widgets::LOG_LINE).whitespace_nowrap())
+                    .when(wraps, |it| it.min_h(widgets::LOG_LINE_HEIGHT).w_full())
+                    .when(!wraps, |it| {
+                        it.h(widgets::LOG_LINE_HEIGHT).whitespace_nowrap()
+                    })
                     // The text of a file already says all this.
                     .when(!is_file, |it| {
                         it.child(cell(76.).text_color(quiet).child(line.time.clone()))

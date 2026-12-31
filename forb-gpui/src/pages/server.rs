@@ -258,7 +258,7 @@ impl ServerPage {
             is_wrong.then(|| texts.server_port_wrong.to_owned()),
             div()
                 .w(px(110.))
-                .child(Input::new(&self.port).h(widgets::CONTROL)),
+                .child(Input::new(&self.port).h(widgets::CONTROL_HEIGHT)),
             cx,
         );
 
@@ -294,7 +294,7 @@ impl ServerPage {
             .child(memory)
             .children(slider)
             .children(world);
-        Some(widgets::narrow(widgets::FORM, settings, cx))
+        Some(widgets::narrow(widgets::FORM_WIDTH, settings, cx))
     }
 
     /// Which world the server starts with.
@@ -343,7 +343,7 @@ impl ServerPage {
                 div()
                     // Many lines have the same text.
                     .id(("server-line", row))
-                    .h(widgets::LOG_LINE)
+                    .h(widgets::LOG_LINE_HEIGHT)
                     .whitespace_nowrap()
                     .child(full_text(line.clone()))
             })
