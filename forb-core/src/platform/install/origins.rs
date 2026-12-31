@@ -1,14 +1,18 @@
 //! Where files that Forb didn't install are from.
 
-use std::{fs, path::PathBuf, time::SystemTime};
+use std::{collections::HashMap, fs, path::PathBuf, time::SystemTime};
 
+use futures::join;
 use tracing::warn;
 
 use super::{
-    super::record::ContentRecord,
+    super::{
+        InstalledProject, Platform,
+        record::{ContentRecord, Twin},
+    },
     place::{load, placed_files},
 };
-use crate::{Forb, ForbResult, download::sha1_of, game::GameFolder, lock::lock};
+use crate::{Forb, ForbResult, InstanceId, download::sha1_of, game::GameFolder, lock::lock};
 
 /// A mod that Forb didn't install.
 struct UnknownMod {
@@ -18,6 +22,13 @@ struct UnknownMod {
     path: String,
     sha1: String,
     changed_at: SystemTime,
+}
+
+/// A file that Forb only knows from one platform.
+struct Single {
+    origin: InstalledProject,
+    file: PathBuf,
+    sha1: String,
 }
 
 impl Forb {
@@ -71,6 +82,79 @@ impl Forb {
             Ok(record.clone())
         })
         .await
+    }
+
+    /// Looks up what the instance's files are on the platform that they aren't from,
+    /// returning everything that it has on both.
+    pub async fn find_twins(&self, id: &InstanceId) -> ForbResult<Vec<InstalledProject>> {
+        let folder = self.find_instance(id).await?.game_folder();
+        let record = self.content_record(&folder).await?;
+        let read = blocking::unblock({
+            let (forb, folder) = (self.clone(), folder.clone());
+            move || forb.without_twin(&folder, &record)
+        });
+        let (modrinth, curseforge): (Vec<_>, Vec<_>) = read
+            .await?
+            .into_iter()
+            .partition(|it| it.origin.platform == Platform::Modrinth);
+
+        let files = modrinth.iter().map(|it| it.file.clone()).collect();
+        let hashes: Vec<_> = curseforge.iter().map(|it| it.sha1.clone()).collect();
+        let on_modrinth = async {
+            if hashes.is_empty() {
+                return Ok(HashMap::new());
+            }
+            self.modrinth_origins(&hashes).await
+        };
+        let (on_curseforge, on_modrinth) = join!(self.curseforge_origins(files), on_modrinth);
+        let mut twins = Vec::new();
+        for (files, found) in [(modrinth, on_curseforge), (curseforge, on_modrinth)] {
+            let found = match found {
+                Ok(found) => found,
+                Err(error) => {
+                    warn!("can't look for the same files elsewhere: {error}");
+                    continue;
+                }
+            };
+            for Single { origin, sha1, .. } in files {
+                if let Some(other) = found.get(&sha1).cloned() {
+                    twins.push(Twin { origin, other });
+                } else {
+                    lock(&self.inner.platforms.without_twin).insert(origin);
+                }
+            }
+        }
+        if !twins.is_empty() {
+            self.change_record(&folder, |_, _, record| {
+                record.twins.retain(|it| !twins.contains(it));
+                record.twins.extend(twins);
+                Ok(())
+            })
+            .await?;
+        }
+        self.installed_projects(id).await
+    }
+
+    /// Files that could be on another platform too, without the ones that aren't, blocking.
+    fn without_twin(&self, folder: &GameFolder, record: &ContentRecord) -> ForbResult<Vec<Single>> {
+        let has_key = self.has_curseforge_key();
+        let mut found = Vec::new();
+        for jar in placed_files(&folder.minecraft())? {
+            let Some(origin) = record.files.get(&jar.key()) else {
+                continue;
+            };
+            let can_ask = origin.platform == Platform::CurseForge || has_key;
+            let is_done = record.twin_of(origin).is_some()
+                || lock(&self.inner.platforms.without_twin).contains(origin);
+            if can_ask && !is_done {
+                found.push(Single {
+                    origin: origin.clone(),
+                    sha1: sha1_of(&jar.path)?,
+                    file: jar.path,
+                });
+            }
+        }
+        Ok(found)
     }
 
     /// Mods that aren't in `record`, without the ones that nobody knows, blocking.

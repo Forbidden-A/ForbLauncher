@@ -206,7 +206,10 @@ impl FilesPage {
         let updates = if self.kind == FileKind::Mod {
             self.update_buttons(content, &updates, cx)
         } else {
-            widgets::row(cx).children(self.undo_button(content, cx))
+            widgets::row(cx)
+                .gap(px(6.))
+                .children(self.undo_button(content, cx))
+                .children(self.unchecked_button(content, cx))
         };
         tools.child(updates).children(self.menu(content, cx))
     }

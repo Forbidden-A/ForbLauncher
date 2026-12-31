@@ -104,8 +104,10 @@ pub struct Texts {
     pub search_updates: &'static str,
     pub searching_updates: &'static str,
     pub up_to_date: &'static str,
-    /// With the number of mods that can't be checked.
-    pub unknown_mods: fn(usize) -> String,
+    /// With the number of files that can't be checked.
+    pub unknown_files: fn(usize) -> String,
+    /// Why a file can't be checked, with the name of its platform.
+    pub no_answer_from: fn(&str) -> String,
     pub update: &'static str,
     /// Short, with the number of mods.
     pub update_mods: fn(usize) -> String,
@@ -122,7 +124,7 @@ pub struct Texts {
     pub beta_hint: &'static str,
     pub use_beta: &'static str,
     pub undo: &'static str,
-    /// What that does, with the number of mods.
+    /// What that does, with the number of files.
     pub undo_update: fn(usize) -> String,
     pub worlds: &'static str,
     pub no_worlds: &'static str,
@@ -832,7 +834,6 @@ pub struct Texts {
     pub play_beside: &'static str,
     pub beside_hint: &'static str,
     pub more_ways_to_play: &'static str,
-    pub mod_count: fn(usize) -> String,
     /// With the number of updates, and of the instances that have some.
     pub updates_in: fn(usize, usize) -> String,
     pub waiting_for_server: &'static str,

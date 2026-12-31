@@ -96,10 +96,11 @@ pub(crate) const GERMAN: Texts = Texts {
     search_updates: "Nach Updates suchen",
     searching_updates: "Suche nach Updates…",
     up_to_date: "Aktuell",
-    unknown_mods: |count| match count {
-        1 => "1 Mod ohne Updateprüfung".into(),
-        _ => format!("{count} Mods ohne Updateprüfung"),
+    unknown_files: |count| match count {
+        1 => "1 Datei ohne Updateprüfung".into(),
+        _ => format!("{count} Dateien ohne Updateprüfung"),
     },
+    no_answer_from: |platform| format!("Keine Antwort von {platform}"),
     update: "Aktualisieren",
     update_mods: |count| format!("{count} aktualisieren"),
     update_to: |version, others| match others {
@@ -118,8 +119,8 @@ pub(crate) const GERMAN: Texts = Texts {
     use_beta: "Beta installieren",
     undo: "Rückgängig",
     undo_update: |count| match count {
-        1 => "Letztes Update rückgängig machen (1 Mod)".into(),
-        _ => format!("Letztes Update rückgängig machen ({count} Mods)"),
+        1 => "Letztes Update rückgängig machen (1 Datei)".into(),
+        _ => format!("Letztes Update rückgängig machen ({count} Dateien)"),
     },
     worlds: "Welten",
     no_worlds: "Keine Welten",
@@ -578,7 +579,7 @@ pub(crate) const GERMAN: Texts = Texts {
     data_folder: "Datenordner",
     move_data: "Verschieben",
     storage_minecraft: "Minecraft und Bibliotheken",
-    storage_downloads: "Alte Mod-Versionen",
+    storage_downloads: "Alte Dateiversionen",
     storage_downloads_hint: "Zum Rückgängigmachen von Updates erforderlich",
     storage_lists: "Cache",
     storage_again: "Wird bei Bedarf erneut heruntergeladen",
@@ -854,10 +855,6 @@ pub(crate) const GERMAN: Texts = Texts {
     play_beside: "Zusätzlich mit anderem Konto spielen",
     beside_hint: "Gleiche Mods und Pakete, eigene Welten",
     more_ways_to_play: "Startoptionen",
-    mod_count: |count| match count {
-        1 => "1 Mod".into(),
-        _ => format!("{count} Mods"),
-    },
     updates_in: |count, instances| match instances {
         1 => format!("{count} in 1 Instanz"),
         _ => format!("{count} in {instances} Instanzen"),

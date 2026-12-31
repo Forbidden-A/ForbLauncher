@@ -2,6 +2,9 @@
 
 An opinionated Minecraft launcher for MacOS, Windows and Linux, written in Rust.
 
+> [!WARNING]
+> Forb is currently in beta and not ready for general use.
+
 ![Home in the Light theme](screenshot.png)
 
 ![Home in the Dark theme](screenshot-dark.png)

@@ -87,9 +87,9 @@ impl Forb {
         let name = name::checked(name)?;
         self.ensure_no_kit(name, replace).await?;
         let ids: BTreeSet<_> = self
-            .installed_projects(id)
+            .installed_files(id)
             .await?
-            .into_iter()
+            .into_values()
             .map(|it| it.key())
             .collect();
         let found = self.projects_of(ids).await?;

@@ -280,7 +280,7 @@ fn finds_newer_files() {
     // Modrinth's part still works without the key.
     forb.inner.network.use_settings(&NetworkSettings::default());
     let found = block_on(forb.find_updates(&instance.id)).unwrap();
-    assert_eq!((found.betas.len(), found.unknown), (0, 2));
+    assert_eq!((found.betas.len(), found.unknown.len()), (0, 2));
 }
 
 /// The numbers are from the program that Prism Launcher uses for this.
@@ -309,14 +309,16 @@ fn finds_out_where_mods_are_from() {
     // Nothing is known without a key, until there is one.
     forb.inner.network.use_settings(&NetworkSettings::default());
     let found = block_on(forb.find_updates(&instance.id)).unwrap();
-    assert_eq!((found.updates.len(), found.unknown), (0, 2));
+    assert_eq!((found.updates.len(), found.unknown.len()), (0, 2));
     let settings = Settings {
         network: key,
         ..Settings::default()
     };
     block_on(forb.save_settings(&settings)).unwrap();
     let found = block_on(forb.find_updates(&instance.id)).unwrap();
-    assert_eq!((found.updates.len(), found.unknown), (1, 1));
+    assert_eq!((found.updates.len(), found.unknown.len()), (1, 1));
+    assert_eq!(found.unknown[0].path, "mods/homemade.jar");
+    assert_eq!(found.unknown[0].origin, None);
     assert_eq!(found.updates[0].version().id, "102");
 
     // What nobody knows is only asked about once.
@@ -534,4 +536,45 @@ fn ids_of_two_platforms_never_mix() {
     block_on(changed).unwrap();
     block_on(forb.install_project(&instance.id, &found(&forb, 10), None, None)).unwrap();
     assert_eq!(names(&mods), ["api-201.jar", "other.jar", "zoom-102.jar"]);
+}
+
+#[test]
+fn knows_the_same_file_on_both_platforms() {
+    let server = curseforge();
+    let (_root, forb, instance) = forb(&server);
+    let mods = mods_folder(&forb, &instance);
+    fs::create_dir_all(&mods).unwrap();
+    let from_modrinth = [("zoom-101.jar", "zoom"), ("homemade.jar", "other")];
+    for (name, _) in from_modrinth {
+        fs::write(mods.join(name), jar(name)).unwrap();
+    }
+    let folder = instance.game_folder();
+    let change = forb.change_record(&folder, move |_, _, record| {
+        for (name, project) in from_modrinth {
+            let origin = test_install::origin(project, "1");
+            record.files.insert(format!("mods/{name}"), origin);
+        }
+        Ok(())
+    });
+    block_on(change).unwrap();
+
+    let zoom = found(&forb, 10);
+    let is_there = |installed: &[InstalledProject]| installed.iter().any(|it| it.is_of(&zoom));
+    let installed = block_on(forb.installed_projects(&instance.id)).unwrap();
+    assert!(!is_there(&installed));
+    let installed = block_on(forb.find_twins(&instance.id)).unwrap();
+    assert!(is_there(&installed));
+    assert_eq!(installed.len(), 3);
+    // It's saved, and nothing is asked again.
+    let asked = server.asked.lock().unwrap().len();
+    let installed = block_on(forb.find_twins(&instance.id)).unwrap();
+    assert!(is_there(&installed));
+    assert_eq!(server.asked.lock().unwrap().len(), asked);
+
+    // The file on CurseForge takes its place.
+    block_on(forb.install_project(&instance.id, &zoom, Some("102"), None)).unwrap();
+    let now = names(&mods);
+    assert_eq!(now, ["api-201.jar", "homemade.jar", "zoom-102.jar"]);
+    let installed = block_on(forb.installed_projects(&instance.id)).unwrap();
+    assert!(!installed.contains(&test_install::origin("zoom", "1")));
 }

@@ -55,11 +55,13 @@ impl ContentFile {
 }
 
 impl Forb {
-    /// The projects in an instance, looking up mods that Forb didn't install itself.
+    /// The projects in an instance, looking up mods that Forb didn't install itself, on both
+    /// platforms if `find_twins` found that.
     pub async fn installed_projects(&self, id: &InstanceId) -> ForbResult<Vec<InstalledProject>> {
         let folder = self.find_instance(id).await?.game_folder();
         let record = self.content_record(&folder).await?;
-        Ok(record.files.into_values().collect())
+        let twins = record.files.values().filter_map(|it| record.twin_of(it));
+        Ok(record.files.values().chain(twins).cloned().collect())
     }
 
     /// Where the files of an instance are from, by their path in the `minecraft` folder.

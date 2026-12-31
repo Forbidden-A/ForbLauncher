@@ -85,7 +85,8 @@ impl Forb {
             wanted.extend(needs);
         }
 
-        let is_there = |project: &ProjectKey| files.values().any(|it| it.key() == *project);
+        let there = self.installed_projects(id).await?;
+        let is_there = |project: &ProjectKey| there.iter().any(|it| it.key() == *project);
         let wanted = wanted.into_iter().filter(|it| !is_there(it));
         let mut found = self.projects_of(wanted).await?;
         found.retain(|it| !is_there(&it.key()));

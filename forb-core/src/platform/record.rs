@@ -1,7 +1,8 @@
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     fs,
     path::Path,
+    slice,
 };
 
 use serde::{Deserialize, Serialize};
@@ -53,6 +54,9 @@ pub(super) struct ContentRecord {
     pub(super) pack: Option<InstalledProject>,
     /// By their path in the `minecraft` folder, as if they were switched on.
     pub(super) files: BTreeMap<String, InstalledProject>,
+    /// What some of `files` are on the other platform.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) twins: Vec<Twin>,
     /// How to undo updates, the last one at the end.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) undos: Vec<Undo>,
@@ -68,6 +72,13 @@ pub(super) struct ContentRecord {
     /// knows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) pack_mods: Option<BTreeSet<String>>,
+}
+
+/// The same file on two platforms.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Twin {
+    pub(super) origin: InstalledProject,
+    pub(super) other: InstalledProject,
 }
 
 /// A modpack that was added to an instance that has others.
@@ -121,6 +132,9 @@ fn forget_unknown(record: &mut Value) {
     let files = record.get_mut("files").and_then(Value::as_object_mut);
     if let Some(files) = files {
         files.retain(|_, origin| is_known(origin));
+    }
+    if let Some(twins) = record.get_mut("twins").and_then(Value::as_array_mut) {
+        twins.retain(|it| is_known(&it["origin"]) && is_known(&it["other"]));
     }
     if let Some(pack) = record.get_mut("pack").filter(|it| !is_known(it)) {
         *pack = Value::Null;
@@ -192,6 +206,8 @@ impl ContentRecord {
         };
         self.files.retain(|path, _| is_there(path));
         self.locked.retain(is_there);
+        let origins: HashSet<_> = self.files.values().collect();
+        self.twins.retain(|it| origins.contains(&it.origin));
     }
 
     pub(super) fn into_json(mut self) -> serde_json::Result<Vec<u8>> {
@@ -199,18 +215,28 @@ impl ContentRecord {
         serde_json::to_vec_pretty(&self)
     }
 
+    /// What a file from `origin` is on the other platform, if that's known.
+    pub(super) fn twin_of(&self, origin: &InstalledProject) -> Option<&InstalledProject> {
+        let twin = self.twins.iter().find(|it| it.origin == *origin)?;
+        Some(&twin.other)
+    }
+
+    /// Whether a file from `origin` belongs to one of `projects` on any platform.
+    pub(super) fn is_of(&self, origin: &InstalledProject, projects: &[ProjectKey]) -> bool {
+        let is_its = |it: &InstalledProject| projects.contains(&it.key());
+        is_its(origin) || self.twin_of(origin).is_some_and(is_its)
+    }
+
     /// Whether the instance has it, where data packs don't count since they're only for one
     /// world.
     pub(super) fn has(&self, project: &ProjectKey) -> bool {
-        let mut files = self.files.iter();
-        files.any(|(path, it)| it.key() == *project && world_of(path).is_none())
+        !self.paths_of(slice::from_ref(project), None).is_empty()
     }
 
-    /// Where the files of `projects` are, without data packs.
-    pub(super) fn paths_of(&self, projects: &[ProjectKey]) -> Vec<String> {
+    /// Where the files of `projects` are, only data packs with a `world` and none without.
+    pub(super) fn paths_of(&self, projects: &[ProjectKey], world: Option<&str>) -> Vec<String> {
         let files = self.files.iter();
-        let files =
-            files.filter(|(path, it)| projects.contains(&it.key()) && world_of(path).is_none());
+        let files = files.filter(|(path, it)| world_of(path) == world && self.is_of(it, projects));
         files.map(|(path, _)| path.clone()).collect()
     }
 }
@@ -258,6 +284,7 @@ mod test_record {
         let text = format!(
             r#"{{"version":1,"pack":{gone},"files":{{"mods/a.jar":{known},"mods/b.jar":{gone}}},
             "undos":[{},{}],"locked":["mods/b.jar"],
+            "twins":[{{"origin":{known},"other":{gone}}},{{"origin":{known},"other":{known}}}],
             "added_packs":[{{"name":"p","origin":{gone},"files":[],"on":true}}]}}"#,
             undo(&known),
             undo(&gone),
@@ -266,7 +293,7 @@ mod test_record {
         let record = ContentRecord::load(&path);
         assert_eq!(record.pack, None);
         assert_eq!(Vec::from_iter(record.files.keys()), ["mods/a.jar"]);
-        assert_eq!(record.undos.len(), 1);
+        assert_eq!((record.undos.len(), record.twins.len()), (1, 1));
         assert_eq!(record.added_packs[0].origin, None);
         assert!(record.locked.contains("mods/b.jar"));
 

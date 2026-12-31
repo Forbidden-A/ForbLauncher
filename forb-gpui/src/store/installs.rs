@@ -194,8 +194,16 @@ impl Store {
             let id = id.clone();
             async move { forb.installed_projects(&id).await }
         };
-        Self::run_or_show(cx, command, |this, installed, _| {
-            this.installed.insert(id, installed);
+        Self::run_or_show(cx, command, |this, installed, cx| {
+            this.installed.insert(id.clone(), installed);
+            let forb = this.forb.clone();
+            let command = {
+                let id = id.clone();
+                async move { forb.find_twins(&id).await }
+            };
+            Self::run_or_show(cx, command, |this, installed, _| {
+                this.installed.insert(id, installed);
+            });
         });
     }
 }

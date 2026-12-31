@@ -1,7 +1,7 @@
 //! Moves an instance from one version of its modpack to another.
 
 use std::{
-    collections::{BTreeSet, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
 };
@@ -13,7 +13,7 @@ use tracing::{info, warn};
 use super::{
     super::{
         ContentFile, InstalledProject,
-        install::{add, copy_safe, delete, delete_both},
+        install::{add, copy_safe, delete, delete_both, mod_id, mod_ids},
         pack, previous,
         record::ContentRecord,
     },
@@ -21,7 +21,7 @@ use super::{
 };
 use crate::{
     Dir, Forb, ForbError, ForbResult, InstanceId, LauncherSwitch, TaskKind,
-    content::{back_up_all, off_path},
+    content::{ModCache, back_up_all, jars, off_path},
     dir::inside,
     game::GameFolder,
     instance::config::with_version,
@@ -39,6 +39,7 @@ const PLAYERS: [&str; 4] = [
 /// Puts the new version of a pack in the place of the old one, blocking.
 pub(crate) fn change(
     dir: &Dir,
+    cache: &ModCache,
     folder: &GameFolder,
     record: &mut ContentRecord,
     old: Option<ReadyPack>,
@@ -51,7 +52,7 @@ pub(crate) fn change(
     let new_paths: HashSet<_> = new.files.iter().map(|it| it.path.clone()).collect();
 
     let old_files = old.map(|it| it.files).unwrap_or_default();
-    change_files(dir, &minecraft, record, old_files, new.files)?;
+    change_files(dir, cache, &minecraft, record, old_files, new.files)?;
     let overridden = change_overrides(&minecraft, old_overrides.path(), new_overrides.path())?;
 
     record.pack_mods = Some(mod_keys(&minecraft, |path| {
@@ -76,6 +77,7 @@ fn staged(dir: &Dir, pack: Option<&ReadyPack>) -> ForbResult<TempDir> {
 /// blocking.
 fn change_files(
     dir: &Dir,
+    cache: &ModCache,
     minecraft: &Path,
     record: &mut ContentRecord,
     old: Vec<ContentFile>,
@@ -86,11 +88,31 @@ fn change_files(
     let mut switched_off = HashSet::new();
     // The player could have updated some of the pack's mods.
     let packs: HashSet<_> = old.iter().chain(&new).filter_map(project).collect();
+    // Or have chosen another platform's file of the same mod.
+    let mut by_id = HashMap::new();
+    for file in new.iter().filter(|it| it.path.starts_with("mods/")) {
+        if let (Some(id), Some(key)) = (mod_id(dir, file)?, project(file)) {
+            by_id.insert(id, key);
+        }
+    }
+    let mut same = HashMap::new();
+    for jar in jars(&minecraft.join("mods"))? {
+        let id = cache.info(&jar)?.id;
+        if let Some(key) = id.and_then(|it| by_id.get(&it)) {
+            same.insert(jar.key(), key);
+        }
+    }
     for (path, origin) in &record.files {
-        let key = origin.key();
-        if packs.contains(&key) {
+        let twin = record.twin_of(origin).map(InstalledProject::key);
+        let keys = [
+            Some(origin.key()),
+            twin,
+            same.get(path).map(|it| (*it).clone()),
+        ];
+        let keys: Vec<_> = keys.into_iter().flatten().collect();
+        if keys.iter().any(|it| packs.contains(it)) {
             if minecraft.join(off_path(path)).exists() {
-                switched_off.insert(key);
+                switched_off.extend(keys);
             }
             unwanted.insert(path.clone());
         }
@@ -163,16 +185,20 @@ fn on_or_off(minecraft: &Path, path: &str) -> ForbResult<PathBuf> {
 /// Adds a pack's files next to what's there, and returns their paths, blocking.
 pub(crate) fn join_in(
     dir: &Dir,
+    cache: &ModCache,
     minecraft: &Path,
     record: &mut ContentRecord,
     pack: ReadyPack,
 ) -> ForbResult<Vec<String>> {
     let staged = staged(dir, Some(&pack))?;
+    let mods = jars(&minecraft.join("mods"))?;
+    let ids = mod_ids(cache, &mods)?;
     let mut added = Vec::new();
     for file in pack.files {
         let origin = file.origin.as_ref();
         let is_there = origin.is_some_and(|it| record.has(&it.key()))
-            || inside(minecraft, &file.path)?.exists();
+            || inside(minecraft, &file.path)?.exists()
+            || mod_id(dir, &file)?.is_some_and(|it| ids.contains_key(&it));
         if !is_there {
             added.push(file.path.clone());
             add(dir, minecraft, record, file)?;
@@ -242,7 +268,16 @@ impl Forb {
         self.change_record(&folder, move |forb, folder, record| {
             folder.while_unused(|| {
                 previous::keep(folder, &before)?;
-                change(&forb.inner.dir, folder, record, old, pack, new).inspect_err(|_| {
+                change(
+                    &forb.inner.dir,
+                    &forb.inner.mods,
+                    folder,
+                    record,
+                    old,
+                    pack,
+                    new,
+                )
+                .inspect_err(|_| {
                     if let Err(error) = previous::go_back(folder, &before) {
                         warn!("can't take the change back: {error}");
                     }

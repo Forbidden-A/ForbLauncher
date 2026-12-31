@@ -100,7 +100,7 @@ pub struct InstanceContent {
     pub shaders: Vec<Pack>,
     /// Newest first.
     pub screenshots: Vec<Screenshot>,
-    /// How many mods the last update replaced, if it can be undone.
+    /// How many files the last update replaced, if it can be undone.
     pub last_update: Option<usize>,
     /// The modpack that the instance was made from.
     pub modpack: Option<InstalledProject>,
