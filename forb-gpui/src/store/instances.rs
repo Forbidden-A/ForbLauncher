@@ -1,4 +1,4 @@
-//! Instances, and what the sandbox blocked in them.
+//! Making, changing and deleting instances, and what the sandbox blocked in them.
 
 use std::{future::Future, path::PathBuf};
 
@@ -49,6 +49,7 @@ impl Store {
         self.instances.sorted(sort, self.versions.as_ref())
     }
 
+    /// Whether the player doesn't want the deleted instance called `name` back.
     pub(crate) fn hides_deleted(&self, name: &str) -> bool {
         self.hidden_deleted.as_deref() == Some(name)
     }
@@ -59,6 +60,7 @@ impl Store {
         cx.notify();
     }
 
+    /// Reads all instances again, and how much space is left where Forb keeps its files.
     pub(crate) fn reload_instances(&mut self, cx: &mut Context<Self>) {
         let forb = self.forb.clone();
         let command = async move { forb.refresh_instances().await };
@@ -75,6 +77,7 @@ impl Store {
         .detach();
     }
 
+    /// Loads the list of Minecraft's versions.
     pub(crate) fn load_versions(&mut self, cx: &mut Context<Self>) {
         let forb = self.forb.clone();
         let command = async move { forb.game_versions().await };
@@ -113,21 +116,23 @@ impl Store {
         .detach();
     }
 
+    /// Makes an instance with its look and memory, installs the starter kit in it, and shows it if
+    /// the player waited there.
     pub(crate) fn create(
         &mut self,
         name: String,
         version_id: String,
         loader: Option<Loader>,
         kit: Option<Kit>,
-        chosen: NewDetails,
+        details: NewDetails,
         cx: &mut Context<Self>,
     ) {
-        let again = {
+        let retry = {
             let (name, version_id) = (name.clone(), version_id.clone());
             let (loader, kit) = (loader.clone(), kit.clone());
             move |this: &mut Self, cx: &mut Context<Self>| {
                 let (name, version_id) = (name.clone(), version_id.clone());
-                this.create(name, version_id, loader.clone(), kit.clone(), chosen, cx);
+                this.create(name, version_id, loader.clone(), kit.clone(), details, cx);
             }
         };
         let command = {
@@ -136,11 +141,11 @@ impl Store {
             async move {
                 let loader = loader.as_ref();
                 let instance = forb.create_instance(&name, &version_id, loader).await?;
-                forb.set_frame(&instance.id, chosen.frame).await?;
-                forb.set_flower(&instance.id, chosen.flower).await?;
-                if chosen.memory_mb.is_some() {
+                forb.set_frame(&instance.id, details.frame).await?;
+                forb.set_flower(&instance.id, details.flower).await?;
+                if details.memory_mb.is_some() {
                     let mut settings = forb.instance_settings(&instance.id).await?;
-                    settings.memory_mb = chosen.memory_mb;
+                    settings.memory_mb = details.memory_mb;
                     forb.save_instance_settings(&instance.id, &settings).await?;
                 }
                 Ok(instance)
@@ -153,13 +158,13 @@ impl Store {
                     if let Some(kit) = kit {
                         this.install_kit(&instance, kit, cx);
                     }
-                    let waiting = this.page == Page::NewInstance;
+                    let has_waited = this.page == Page::NewInstance;
                     this.close(&Page::NewInstance, cx);
-                    if waiting {
+                    if has_waited {
                         this.open(Page::Instance(instance.id), cx);
                     }
                 }
-                Err(error) => this.show_problem_or_retry(Some(error), again),
+                Err(error) => this.show_problem_or_retry(Some(error), retry),
             }
         });
         self.problem = None;
@@ -172,12 +177,14 @@ impl Store {
         cx.notify();
     }
 
+    /// Installs everything in a starter kit.
     fn install_kit(&mut self, instance: &Instance, kit: Kit, cx: &mut Context<Self>) {
         let (forb, id) = (self.forb.clone(), instance.id.clone());
         let command = async move { forb.install_kit(&id, &kit).await };
         self.install_many(instance.id.clone(), instance.name.clone(), command, cx);
     }
 
+    /// Installs everything in a collection from Modrinth.
     pub(crate) fn install_collection(
         &mut self,
         id: &InstanceId,
@@ -186,12 +193,13 @@ impl Store {
     ) {
         self.problem = None;
         let name = collection.name.clone();
-        let (forb, into) = (self.forb.clone(), id.clone());
-        let command = async move { forb.install_collection(&into, &collection).await };
+        let (forb, target_id) = (self.forb.clone(), id.clone());
+        let command = async move { forb.install_collection(&target_id, &collection).await };
         self.install_many(id.clone(), name, command, cx);
     }
 
-    /// Runs `command`, which installs things in an instance until `name` is ready.
+    /// Runs `command`, which installs several things in an instance, and tells the player when
+    /// `name` is ready.
     fn install_many(
         &mut self,
         id: InstanceId,
@@ -208,11 +216,13 @@ impl Store {
         .detach();
     }
 
+    /// Cancels the instance that's being made by dropping its task.
     pub(crate) fn cancel_creating(&mut self, cx: &mut Context<Self>) {
         self.creating = None;
         cx.notify();
     }
 
+    /// Gives an instance another name.
     pub(crate) fn rename(&mut self, id: &InstanceId, name: String, cx: &mut Context<Self>) {
         let id = id.clone();
         self.act(cx, move |forb| async move {
@@ -220,6 +230,7 @@ impl Store {
         });
     }
 
+    /// Copies the chosen parts of an instance into a new one, and shows it.
     pub(crate) fn duplicate(
         &mut self,
         id: &InstanceId,
@@ -235,6 +246,7 @@ impl Store {
         );
     }
 
+    /// Moves an instance to the Trash and offers to bring it back.
     pub(crate) fn delete(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
         let id = id.clone();
         self.hidden_deleted = None;
@@ -261,12 +273,13 @@ impl Store {
         self.notes.insert(id.clone(), (notes, task));
     }
 
+    /// Saves the notes that are waiting, if there are any.
     fn save_notes_now(&mut self, id: InstanceId, cx: &mut Context<Self>) {
-        let Some((notes, waiting)) = self.notes.remove(&id) else {
+        let Some((notes, waiting_task)) = self.notes.remove(&id) else {
             return;
         };
         // It's the task that called this.
-        waiting.detach();
+        waiting_task.detach();
 
         let forb = self.forb.clone();
         let save = async move { forb.save_notes(&id, notes).await };
@@ -286,16 +299,17 @@ impl Store {
     /// Lets the instance use `path` from the next start on.
     pub(crate) fn allow_blocked(&mut self, id: &InstanceId, path: PathBuf, cx: &mut Context<Self>) {
         // Otherwise it would undo this a moment later.
-        let waiting = self.take_save(&SettingsOf::Instance(id.clone()));
+        let waiting_save = self.take_save(&SettingsOf::Instance(id.clone()));
         let id = id.clone();
         self.act(cx, move |forb| async move {
-            if let Some(save) = waiting {
+            if let Some(save) = waiting_save {
                 save.await?;
             }
             forb.allow_blocked(&id, &path).await
         });
     }
 
+    /// Doesn't show anymore that the sandbox blocked `path`, which stays blocked.
     pub(crate) fn dismiss_blocked(
         &mut self,
         id: &InstanceId,

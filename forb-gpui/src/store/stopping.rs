@@ -1,4 +1,4 @@
-//! Cancelling what's in the progress bar.
+//! Cancelling the tasks that the progress bar shows.
 
 use forb_core::{AccountId, InstanceId, PlayState, Task, TaskKind};
 use gpui_kit::*;
@@ -56,6 +56,7 @@ impl Store {
         }
     }
 
+    /// Stops a task the way that `stopper` found for it.
     pub(crate) fn stop_task(&mut self, stopper: &Stopper, cx: &mut Context<Self>) {
         match stopper {
             Stopper::Creating => self.cancel_creating(cx),

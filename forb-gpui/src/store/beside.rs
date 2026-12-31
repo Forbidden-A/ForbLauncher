@@ -1,4 +1,4 @@
-//! Games that other accounts play next to an instance's own one.
+//! Games that other accounts play in the same instance, next to its own game.
 
 use forb_core::{AccountId, InstanceId, PlayOptions, PlayState, TaskPhase};
 use gpui_kit::*;
@@ -27,11 +27,11 @@ impl Store {
 
     /// Everyone who plays or starts next to the instance's own game.
     pub(crate) fn playing_beside(&self, id: &InstanceId) -> Vec<AccountId> {
-        let known = self.accounts.accounts.iter().map(|it| &it.id);
+        let signed_in = self.accounts.accounts.iter().map(|it| &it.id);
         // Somebody could have signed out meanwhile.
         let running = self.games.beside(id).filter_map(|it| it.beside.as_ref());
         let mut playing: Vec<AccountId> = Vec::new();
-        for account in known.chain(running) {
+        for account in signed_in.chain(running) {
             if !playing.contains(account) && self.state_beside(id, account) != PlayState::Ready {
                 playing.push(account.clone());
             }
@@ -57,6 +57,7 @@ impl Store {
         failed
     }
 
+    /// Doesn't show anymore how the last game of `account` ended.
     pub(crate) fn forget_beside(&mut self, id: &InstanceId, account: &AccountId) {
         self.ended_beside.remove(&(id.clone(), account.clone()));
     }

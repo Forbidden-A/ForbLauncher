@@ -1,4 +1,4 @@
-//! Forb itself: its own updates, the menu bar, files that the player opens with it.
+//! Forb itself: its own updates, making room for games, and files that the player opens with it.
 
 use std::path::PathBuf;
 
@@ -71,7 +71,8 @@ impl Store {
         .detach();
     }
 
-    /// The same because the player asked for it, so they hear about it either way.
+    /// Looks for a newer Forb because the player asked, telling them also if there's none or it
+    /// failed.
     pub(crate) fn look_for_forb_update_now(&mut self, cx: &mut Context<Self>) {
         self.act_and(
             cx,
@@ -86,6 +87,7 @@ impl Store {
         );
     }
 
+    /// Downloads the newest list of known malware, unless the player switched that check off.
     pub(super) fn refresh_malware_list(&self, cx: &mut Context<Self>) {
         if !self.settings.launcher.is_on(LauncherSwitch::MalwareCheck) {
             return;
@@ -99,6 +101,7 @@ impl Store {
         .detach();
     }
 
+    /// Installs the newer Forb that was found, which starts the next time.
     pub(crate) fn install_forb_update(&mut self, cx: &mut Context<Self>) {
         let Some(update) = self.forb_update.clone() else {
             return;

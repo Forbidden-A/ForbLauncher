@@ -1,4 +1,5 @@
-//! Imports, one after the other since each one can download a lot.
+//! Imports from other launchers and from files, one after the other since each one can download a
+//! lot.
 
 use std::{mem, path::PathBuf};
 
@@ -19,6 +20,7 @@ use crate::{
 /// The launcher that an instance is from, and the name of its folder there.
 pub(crate) type ImportKey = (OtherLauncher, String);
 
+/// What `Store::imports` knows an instance of another launcher by.
 pub(crate) fn import_key(instance: &ImportableInstance) -> ImportKey {
     (instance.launcher, instance.folder.clone())
 }
@@ -67,16 +69,17 @@ impl Store {
     /// with optional ones.
     pub(super) fn say_what_is_off(&self, id: &InstanceId, cx: &mut Context<Self>) {
         let (forb, id) = (self.forb.clone(), id.clone());
-        let read = async move { forb.instance_content(&id).await };
-        ui::run(cx, read, |_, content, cx| {
-            let count = content.map_or(0, |it| it.mods.iter().filter(|it| !it.on).count());
-            if count > 0 {
-                ui::say((texts::texts(cx).mods_are_off)(count), cx);
+        let read_content = async move { forb.instance_content(&id).await };
+        ui::run(cx, read_content, |_, content, cx| {
+            let off_count = content.map_or(0, |it| it.mods.iter().filter(|it| !it.on).count());
+            if off_count > 0 {
+                ui::say((texts::texts(cx).mods_are_off)(off_count), cx);
             }
         })
         .detach();
     }
 
+    /// Looks again for instances of other launchers on this computer.
     pub(crate) fn reload_importable(&mut self, cx: &mut Context<Self>) {
         let forb = self.forb.clone();
         let command = async move { forb.all_importable().await };
@@ -94,11 +97,13 @@ impl Store {
         instance.problem.is_none() && is_open
     }
 
+    /// Imports an instance of another launcher once those before it are done.
     pub(crate) fn import(&mut self, key: ImportKey, cx: &mut Context<Self>) {
         self.imports.insert(key, Import::Waiting);
         self.import_next(cx);
     }
 
+    /// Imports every instance of a launcher that can be imported.
     pub(crate) fn import_all(&mut self, from: OtherLauncher, cx: &mut Context<Self>) {
         let instances = self
             .importable
@@ -111,6 +116,7 @@ impl Store {
         self.import_next(cx);
     }
 
+    /// Lets the player choose modpacks or shared instances, asking about each before it's imported.
     pub(crate) fn choose_file_to_import(&mut self, cx: &mut Context<Self>) {
         ui::choose(Wanted::Files, cx, |this, paths, cx| {
             for path in paths {
@@ -121,9 +127,9 @@ impl Store {
 
     /// Imports a file after asking, which small ones only need if `always` is set.
     pub(crate) fn offer_file(&mut self, path: PathBuf, always: bool, cx: &mut Context<Self>) {
-        let looked_at = path.clone();
-        let look = move |forb: Forb| async move { forb.look_at_pack(&looked_at).await };
-        self.act_and(cx, look, move |this, about, cx| {
+        let path_to_check = path.clone();
+        let check_pack = move |forb: Forb| async move { forb.look_at_pack(&path_to_check).await };
+        self.act_and(cx, check_pack, move |this, about, cx| {
             if always || about.download.saturating_add(about.unpacked) > BIG_PACK {
                 ask_to_import(path, &about, cx);
             } else {
@@ -164,6 +170,7 @@ impl Store {
         });
     }
 
+    /// Starts the next waiting import unless one is running, or tells the player that all are done.
     fn import_next(&mut self, cx: &mut Context<Self>) {
         cx.notify();
         let mut states = self.imports.values();

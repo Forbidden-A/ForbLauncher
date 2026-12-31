@@ -1,4 +1,4 @@
-//! Games, and what the player hears about them.
+//! Starting and stopping games and servers, and what the player hears about them.
 
 use std::time::{Duration, Instant};
 
@@ -15,6 +15,7 @@ use crate::{notify, texts, ui};
 const REMINDER_DELAY: Duration = Duration::from_secs(60);
 /// How long servers get to save their worlds before Forb quits.
 const LONGEST_STOP: Duration = Duration::from_secs(30);
+/// How often to look whether every server has stopped.
 const STOP_CHECK: Duration = Duration::from_millis(100);
 
 /// How the last game of an instance ended, or why it didn't start.
@@ -36,6 +37,7 @@ pub(crate) fn how_it_failed(ended: &Ended, texts: &forb_texts::Texts) -> &'stati
 }
 
 impl Store {
+    /// What the instance's own game is doing.
     pub(crate) fn play_state(&self, id: &InstanceId) -> PlayState {
         match self.games.state_of(id, &self.tasks) {
             // Core hears about it in a moment.
@@ -80,6 +82,7 @@ impl Store {
         }
     }
 
+    /// How the instance's last game ended, or `None` if there's nothing to show about it.
     pub(crate) fn ended(&self, id: &InstanceId) -> Option<&Ended> {
         self.ended.get(id)
     }
@@ -94,10 +97,12 @@ impl Store {
         self.ended.remove(id);
     }
 
+    /// Starts the instance's game.
     pub(crate) fn play(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
         self.play_with(id, PlayOptions::default(), cx);
     }
 
+    /// Starts the game right in a world or on a server.
     pub(crate) fn play_in(&mut self, id: &InstanceId, place: StartIn, cx: &mut Context<Self>) {
         let options = PlayOptions {
             start_in: Some(place),
@@ -106,6 +111,8 @@ impl Store {
         self.play_with(id, options, cx);
     }
 
+    /// Starts the game with `options` unless it already runs, and again after it if the player
+    /// asked for a restart.
     pub(crate) fn play_with(
         &mut self,
         id: &InstanceId,
@@ -117,7 +124,7 @@ impl Store {
         }
 
         self.ended.remove(id);
-        let same = options.clone();
+        let same_options = options.clone();
         let command = self.save_and_play(id, options);
         let task = ui::run(cx, command, {
             let id = id.clone();
@@ -125,7 +132,7 @@ impl Store {
                 this.plays.remove(&id);
                 if this.restarting.remove(&id) {
                     this.files_changed(cx);
-                    this.play_with(&id, same, cx);
+                    this.play_with(&id, same_options, cx);
                     return;
                 }
                 this.game_ended(&id, &result, cx);
@@ -136,7 +143,7 @@ impl Store {
         cx.notify();
     }
 
-    /// Plays the instance with the settings that the player sees.
+    /// Saves the settings that are still waiting, then plays the instance with them.
     pub(super) fn save_and_play(
         &mut self,
         id: &InstanceId,
@@ -158,15 +165,15 @@ impl Store {
 
     /// Shows the games that an earlier Forb started, which went on without it.
     pub(super) fn take_over_games(cx: &mut Context<Self>, forb: Forb) {
-        let left = {
+        let left_games = {
             let forb = forb.clone();
             async move { forb.left_games().await }
         };
-        Self::run_or_show(cx, left, move |_, left, cx| {
-            for game in left {
+        Self::run_or_show(cx, left_games, move |_, left_games, cx| {
+            for game in left_games {
                 let forb = forb.clone();
-                let over = async move { forb.take_over_game(&game).await };
-                Self::run_or_show(cx, over, |this, (), cx| {
+                let take_over = async move { forb.take_over_game(&game).await };
+                Self::run_or_show(cx, take_over, |this, (), cx| {
                     this.files_changed(cx);
                     this.come_back(cx);
                 });
@@ -182,7 +189,8 @@ impl Store {
         }
     }
 
-    /// Tells the player that something worked while they were elsewhere.
+    /// Tells the player that something worked if they aren't looking at Forb, and nothing if
+    /// `result` is an error.
     pub(super) fn finished<T>(&self, title: &str, text: &str, result: &ForbResult<T>, cx: &App) {
         if result.is_ok() {
             self.notify_player(title, text, cx);
@@ -209,22 +217,24 @@ impl Store {
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(REMINDER_DELAY).await;
-                let reminded = this.update(cx, |this, cx| {
-                    let after = this.settings.launcher.play_reminder;
-                    if let Some(played) = after.and_then(|it| this.forb.take_break_reminder(it)) {
+                let update_result = this.update(cx, |this, cx| {
+                    let remind_after = this.settings.launcher.play_reminder;
+                    if let Some(played) =
+                        remind_after.and_then(|it| this.forb.take_break_reminder(it))
+                    {
                         let texts = texts::texts(cx);
                         let title = (texts.break_title)(&(texts.duration)(played));
                         notify::notify(&title, texts.break_text, false, cx);
                     }
                 });
-                if reminded.is_err() {
+                if update_result.is_err() {
                     return;
                 }
             }
         })
     }
 
-    /// Shows Forb again after the last game that it was hidden for.
+    /// Shows Forb again if it was hidden for games and the last one ended.
     fn come_back(&mut self, cx: &mut Context<Self>) {
         if self.wants_hidden && self.forb.games().games.is_empty() {
             self.wants_hidden = false;
@@ -279,6 +289,7 @@ impl Store {
 
 // Servers for friends.
 impl Store {
+    /// Whether this Forb runs any server.
     pub(crate) fn has_servers(&self) -> bool {
         !self.servers.is_empty()
     }
@@ -303,10 +314,12 @@ impl Store {
         .detach();
     }
 
+    /// Whether this Forb runs the instance's server.
     pub(crate) fn runs_server(&self, id: &InstanceId) -> bool {
         self.servers.contains_key(id)
     }
 
+    /// Starts the instance's server unless it already runs.
     pub(crate) fn run_server(
         &mut self,
         id: &InstanceId,

@@ -1,4 +1,4 @@
-//! The open pages.
+//! Which page is shown, the tabs, the way back, and remembering all of it for the next start.
 
 use std::{mem, time::Duration};
 
@@ -101,11 +101,11 @@ impl Store {
             self.new_from = NewFrom::default();
         }
         if self.page == *page {
-            let next = match index {
+            let next_page = match index {
                 Some(index) => self.tabs.get(index).or(self.tabs.last()),
                 None => self.before.last().filter(|it| self.tabs.contains(it)),
             };
-            self.page = next.cloned().unwrap_or(Page::Home);
+            self.page = next_page.cloned().unwrap_or(Page::Home);
         }
         cx.notify();
     }
@@ -146,12 +146,13 @@ impl Store {
     /// Shows the tab after the current one, or the one before it, going around at the ends.
     pub(crate) fn show_neighbor(&mut self, forward: bool, cx: &mut Context<Self>) {
         let count = self.tabs.len() + 1;
-        let current = self.tabs.iter().position(|it| *it == self.page);
-        let current = current.map_or(0, |it| it + 1);
+        let current_index = self.tabs.iter().position(|it| *it == self.page);
+        let current_index = current_index.map_or(0, |it| it + 1);
         let step = if forward { 1 } else { count - 1 };
-        self.show_tab((current + step) % count, cx);
+        self.show_tab((current_index + step) % count, cx);
     }
 
+    /// Whether `page` can be shown, which it can't once its instance is gone.
     fn is_known(&self, page: &Page) -> bool {
         match page {
             Page::Instance(id) | Page::Server(id) => self.instances.get(id).is_some(),
@@ -159,6 +160,7 @@ impl Store {
         }
     }
 
+    /// Closes the tabs of instances that are gone, showing Home if one was open.
     pub(super) fn close_missing_tabs(&mut self) {
         let mut tabs = mem::take(&mut self.tabs);
         tabs.retain(|it| self.is_known(it));

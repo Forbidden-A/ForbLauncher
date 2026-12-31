@@ -1,4 +1,4 @@
-//! What the icon in the menu bar or tray offers.
+//! The menu of Forb's icon in the menu bar or tray, and what its lines do.
 
 use std::time::Duration;
 
@@ -24,6 +24,7 @@ const MENU_BAR_INSTANCES: usize = 6;
 const ICON_CHECKS: usize = 20;
 const ICON_DELAY: Duration = Duration::from_millis(50);
 
+/// What clicking a line of the menu does.
 #[derive(Debug, Clone)]
 pub(super) enum MenuBarItem {
     ShowForb,
@@ -74,8 +75,8 @@ impl Store {
         if let Some(mut clicks) = menu_bar::show() {
             cx.spawn(async move |this, cx| {
                 while let Some(line) = clicks.next().await {
-                    let done = this.update(cx, |this, cx| this.menu_bar_clicked(line, cx));
-                    if done.is_err() {
+                    let update_result = this.update(cx, |this, cx| this.menu_bar_clicked(line, cx));
+                    if update_result.is_err() {
                         return;
                     }
                 }
@@ -94,22 +95,23 @@ impl Store {
         }
         lines.push((MenuBarItem::Quit, texts.quit.to_owned()));
 
-        let last = lines.len() - 1;
-        let mut shown = Vec::new();
+        let last_index = lines.len() - 1;
+        let mut menu_lines = Vec::new();
         self.menu_bar_items.clear();
         for (index, (item, text)) in lines.into_iter().enumerate() {
-            if index == 1 || index == last {
-                shown.push(Line::Separator);
+            if index == 1 || index == last_index {
+                menu_lines.push(Line::Separator);
                 self.menu_bar_items.push(None);
             }
-            shown.push(Line::Item(text));
+            menu_lines.push(Line::Item(text));
             self.menu_bar_items.push(Some(item));
         }
-        menu_bar::set_lines(shown);
+        menu_bar::set_lines(menu_lines);
         let progress = self.tasks.fraction();
         menu_bar::set_icon(MenuBarIcon::new(self.games.is_playing(), progress));
     }
 
+    /// Does what the clicked line of the menu says, where separators do nothing.
     fn menu_bar_clicked(&mut self, line: usize, cx: &mut Context<Self>) {
         match self.menu_bar_items.get(line).cloned().flatten() {
             Some(MenuBarItem::ShowForb) => ui::come_to_front(cx),

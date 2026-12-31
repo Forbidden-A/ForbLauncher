@@ -1,3 +1,6 @@
+//! The state between core and the pages: core's newest snapshots, what the player does in the
+//! window, and the commands that pages run.
+
 mod accounts;
 mod beside;
 mod games;
@@ -155,11 +158,14 @@ pub(crate) struct Store {
 /// Does something again that went wrong.
 pub(crate) type Retry = Rc<dyn Fn(&mut Store, &mut Context<Store>)>;
 
+/// Makes the store reachable from everywhere in the window.
 struct GlobalStore(Entity<Store>);
 
 impl Global for GlobalStore {}
 
 impl Store {
+    /// Makes the store and starts what it loads in the background, blocking until the settings are
+    /// read.
     pub(crate) fn start(forb: Forb, cx: &mut App) {
         let loaded = cx.foreground_executor().block_on(forb.settings());
         let last_window = forb.last_window();
@@ -238,6 +244,7 @@ impl Store {
         cx.set_global(GlobalStore(store));
     }
 
+    /// The store, which panics if Forb couldn't start.
     pub(crate) fn global(cx: &App) -> Entity<Self> {
         cx.global::<GlobalStore>().0.clone()
     }
@@ -247,13 +254,13 @@ impl Store {
         cx.try_global::<GlobalStore>().map(|it| it.0.clone())
     }
 
-    /// Reads the snapshots again after each change.
+    /// Reads core's snapshots again after each change, for as long as the store exists.
     fn watch(forb: Forb, cx: &mut Context<Self>) -> Task<()> {
         cx.spawn(async move |this, cx| {
             let mut seen = 0;
             loop {
                 seen = forb.wait_for_change(seen).await;
-                let read = this.update(cx, |this, cx| {
+                let update_result = this.update(cx, |this, cx| {
                     this.instances = this.forb.instances();
                     this.games = this.forb.games();
                     this.tasks = this.forb.tasks();
@@ -275,7 +282,7 @@ impl Store {
                     }
                     cx.notify();
                 });
-                if read.is_err() {
+                if update_result.is_err() {
                     return;
                 }
                 cx.background_executor().timer(REFRESH_DELAY).await;
@@ -303,8 +310,8 @@ impl Store {
         let saves = mem::take(&mut self.saves);
         let notes = mem::take(&mut self.notes);
         async move {
-            for (of, (game, _)) in saves {
-                let _ = save(&forb, &of, &settings, &game).await;
+            for (scope, (game_settings, _)) in saves {
+                let _ = save(&forb, &scope, &settings, &game_settings).await;
             }
             for (id, (text, _)) in notes {
                 let _ = forb.save_notes(&id, text).await;
@@ -377,13 +384,14 @@ impl Store {
         self.retry = can_help.then(|| Rc::new(retry) as Retry);
     }
 
-    /// Lets pages look at the files of instances again.
+    /// Tells pages to read the files of instances again, by counting up `file_changes`.
     pub(crate) fn files_changed(&mut self, cx: &mut Context<Self>) {
         self.file_changes += 1;
         self.draw_windows(cx);
     }
 
-    /// Looks for pictures that a game made while Forb was in the background.
+    /// Draws the windows of instances again if a game made new screenshots while Forb was in the
+    /// background.
     pub(crate) fn files_seen(&mut self, cx: &mut Context<Self>) {
         self.draw_windows(cx);
     }

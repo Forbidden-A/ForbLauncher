@@ -1,4 +1,4 @@
-//! Accounts.
+//! The player's accounts: signing in and out, and the pictures of their heads.
 
 use std::{mem, sync::Arc};
 
@@ -26,6 +26,7 @@ pub(crate) fn needs_sign_in(error: &ForbError) -> bool {
 }
 
 impl Store {
+    /// Reads the accounts again, whose snapshot then arrives through `watch`.
     pub(super) fn reload_accounts(&mut self, cx: &mut Context<Self>) {
         let forb = self.forb.clone();
         Self::run_or_show(
@@ -60,11 +61,11 @@ impl Store {
     /// Gets the heads of new accounts: the one that Forb knows, then the current one.
     pub(super) fn look_at_heads(&mut self, cx: &mut Context<Self>) {
         let accounts = &self.accounts.accounts;
-        let gone = self
+        let removed_heads = self
             .heads
             .extract_if(|id, _| !accounts.iter().any(|it| it.id == *id));
-        for old in gone.filter_map(|(_, it)| it.picture) {
-            cx.drop_image(old, None);
+        for old_picture in removed_heads.filter_map(|(_, it)| it.picture) {
+            cx.drop_image(old_picture, None);
         }
         for account in accounts {
             let id = &account.id;
@@ -76,13 +77,16 @@ impl Store {
         }
     }
 
+    /// Shows the head that Forb saved for an account, then the current one from Mojang.
     fn load_head(forb: Forb, account: AccountId, cx: &mut Context<Self>) -> Task<()> {
-        let (known_by, id) = (forb.clone(), account.clone());
-        let known =
-            cx.background_spawn(async move { pictures::drawn(known_by.known_head(&id).await?) });
+        let (forb_for_saved, id) = (forb.clone(), account.clone());
+        let saved_head =
+            cx.background_spawn(
+                async move { pictures::drawn(forb_for_saved.known_head(&id).await?) },
+            );
         cx.spawn(async move |this, cx| {
-            let known = known.await;
-            let _ = this.update(cx, |this, cx| this.show_head(&account, known, cx));
+            let saved_head = saved_head.await;
+            let _ = this.update(cx, |this, cx| this.show_head(&account, saved_head, cx));
             let id = account.clone();
             let current = cx.background_spawn(async move {
                 let head = forb.current_head(&id).await?;
@@ -98,6 +102,7 @@ impl Store {
         })
     }
 
+    /// Replaces the picture of an account's head, freeing the old one.
     fn show_head(
         &mut self,
         account: &AccountId,
@@ -107,8 +112,8 @@ impl Store {
         let Some(head) = self.heads.get_mut(account) else {
             return;
         };
-        if let Some(old) = mem::replace(&mut head.picture, picture) {
-            cx.drop_image(old, None);
+        if let Some(old_picture) = mem::replace(&mut head.picture, picture) {
+            cx.drop_image(old_picture, None);
         }
         cx.notify();
     }
@@ -131,11 +136,13 @@ impl Store {
         Some(&self.accounts.choose(self.dressed.as_ref())?.id)
     }
 
+    /// Chooses the account that the skins page is about, where `None` is the default one.
     pub(crate) fn dress(&mut self, account: Option<AccountId>, cx: &mut Context<Self>) {
         self.dressed = account;
         cx.notify();
     }
 
+    /// Starts a sign-in, which clears the failed starts that it solves.
     pub(crate) fn sign_in(&mut self, cx: &mut Context<Self>) {
         let forb = self.forb.clone();
         let command = async move { forb.sign_in().await };
@@ -164,11 +171,13 @@ impl Store {
         }
     }
 
+    /// Stops waiting for the player to sign in.
     pub(crate) fn cancel_sign_in(&mut self, cx: &mut Context<Self>) {
         self.sign_in = None;
         cx.notify();
     }
 
+    /// Makes an account the default one.
     pub(crate) fn select_account(&mut self, id: &AccountId, cx: &mut Context<Self>) {
         let id = id.clone();
         self.act(
@@ -177,6 +186,7 @@ impl Store {
         );
     }
 
+    /// Signs out of an account.
     pub(crate) fn sign_out(&mut self, id: &AccountId, cx: &mut Context<Self>) {
         let id = id.clone();
         self.act(cx, move |forb| async move { forb.sign_out(&id).await });

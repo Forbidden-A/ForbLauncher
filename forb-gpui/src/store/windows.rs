@@ -1,4 +1,4 @@
-//! The pictures of instances' windows, and the one behind everything.
+//! The drawn windows that stand for instances, and the picture behind the whole page.
 
 use std::{collections::HashMap, path::PathBuf, sync::Arc, time::Duration};
 
@@ -24,6 +24,7 @@ pub(crate) enum Place {
 }
 
 impl From<WindowShape> for Place {
+    /// The place that a shape is drawn for.
     fn from(shape: WindowShape) -> Self {
         match shape {
             WindowShape::Tile => Self::Tile,
@@ -33,6 +34,7 @@ impl From<WindowShape> for Place {
     }
 }
 
+/// A picture on the screen, with the key that says what it was drawn from.
 struct Shown {
     key: String,
     picture: Arc<RenderImage>,
@@ -61,6 +63,7 @@ pub(crate) struct Windows {
 }
 
 impl Default for Windows {
+    /// No pictures, with nothing being drawn.
     fn default() -> Self {
         Self {
             background: None,
@@ -106,6 +109,7 @@ impl Store {
         }
     }
 
+    /// What the pictures of all instances depend on right now.
     fn to_draw(&self, cx: &App) -> Vec<Drawn> {
         let instances = self.instances.instances.iter();
         let drawn = instances.map(|it| Drawn {
@@ -124,8 +128,8 @@ impl Store {
         let drawn = self.windows.drawn.clone();
         let is_there = |id: &InstanceId| drawn.iter().any(|it| it.id == *id);
         self.windows.widths.retain(|id, _| is_there(id));
-        let gone: Vec<_> = self.windows.pictures.keys().cloned().collect();
-        for key in gone.into_iter().filter(|(id, _)| !is_there(id)) {
+        let picture_keys: Vec<_> = self.windows.pictures.keys().cloned().collect();
+        for key in picture_keys.into_iter().filter(|(id, _)| !is_there(id)) {
             if let Some(old) = self.windows.pictures.remove(&key) {
                 cx.drop_image(old.picture, None);
             }
@@ -133,12 +137,12 @@ impl Store {
 
         let forb = self.forb.clone();
         self.windows.drawing = cx.spawn(async move |this, cx| {
-            let known = this.read_with(cx, |this, _| {
+            let known_key = this.read_with(cx, |this, _| {
                 let background = this.windows.background.as_ref();
                 background.map(|it| it.key.clone())
             });
-            let known = known.ok().flatten();
-            match forb.background(known.as_deref()).await {
+            let known_key = known_key.ok().flatten();
+            match forb.background(known_key.as_deref()).await {
                 Ok(new) => {
                     let _ = this.update(cx, |this, cx| this.show_background(new, cx));
                 }
@@ -192,11 +196,13 @@ impl Store {
         }
     }
 
-    fn show_background(&mut self, new: Option<WindowPicture>, cx: &mut Context<Self>) {
-        let Some(new) = new.and_then(shown) else {
+    /// Replaces the picture behind everything, freeing the old one, or keeps it if there's no new
+    /// one.
+    fn show_background(&mut self, new_picture: Option<WindowPicture>, cx: &mut Context<Self>) {
+        let Some(new_picture) = new_picture.and_then(shown) else {
             return;
         };
-        if let Some(old) = self.windows.background.replace(new) {
+        if let Some(old) = self.windows.background.replace(new_picture) {
             cx.drop_image(old.picture, None);
         }
         cx.notify();
@@ -211,6 +217,7 @@ impl Store {
         }
     }
 
+    /// Draws the wide windows that pages show after `delay`, where a newer call replaces this one.
     fn draw_wide_windows(&mut self, delay: Duration, cx: &mut Context<Self>) {
         let wide = self.windows.widths.iter().filter_map(|(id, width)| {
             let light = self.light(self.instances.get(id)?, cx);
@@ -228,6 +235,7 @@ impl Store {
     }
 }
 
+/// Prepares a picture from core for GPUI, or `None` if that fails.
 fn shown(new: WindowPicture) -> Option<Shown> {
     let picture = pictures::drawn(new.drawing)?;
     Some(Shown {

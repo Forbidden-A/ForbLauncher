@@ -1,4 +1,4 @@
-//! Mods, modpacks and other files from a platform or the player.
+//! Installing mods, modpacks and other files, from a platform or from the player's computer.
 
 use std::path::PathBuf;
 
@@ -54,7 +54,7 @@ impl Store {
             project: project.id.clone(),
         };
         let name = project.name.clone();
-        let again = {
+        let retry = {
             let (project, version, world) = (project.clone(), version.clone(), world.clone());
             let instance = key.instance.clone();
             move |this: &mut Self, cx: &mut Context<Self>| {
@@ -99,7 +99,7 @@ impl Store {
                         this.leave_modpacks(made, cx);
                     }
                     Ok(None) => {}
-                    Err(error) => this.show_problem_or_retry(Some(error), again),
+                    Err(error) => this.show_problem_or_retry(Some(error), retry),
                 }
             }
         });
@@ -126,6 +126,7 @@ impl Store {
         }
     }
 
+    /// Lets the player choose files and adds them to an instance.
     pub(crate) fn choose_files_to_add(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
         let id = id.clone();
         ui::choose(Wanted::Anything, cx, move |this, paths, cx| {
@@ -183,11 +184,14 @@ impl Store {
         }
     }
 
+    /// Cancels an install by dropping its task.
     pub(crate) fn cancel_install(&mut self, key: &InstallKey, cx: &mut Context<Self>) {
         self.installs.remove(key);
         cx.notify();
     }
 
+    /// Reads which projects an instance has, first those on record and then with what they are on
+    /// the other platform.
     pub(crate) fn reload_installed(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
         let (forb, id) = (self.forb.clone(), id.clone());
         let command = {

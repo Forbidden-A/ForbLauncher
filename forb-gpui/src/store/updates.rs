@@ -1,4 +1,4 @@
-//! Updates of mods.
+//! Finding, installing and undoing updates of an instance's mods.
 
 use std::{
     future::Future,
@@ -27,17 +27,19 @@ pub(crate) struct ModUpdates {
 }
 
 impl ModUpdates {
+    /// Whether a search for updates is going on.
     pub(crate) fn searching(&self) -> bool {
         self.search.is_some()
     }
 
+    /// Whether updates are being installed or undone.
     pub(crate) fn installing(&self) -> bool {
         self.install.is_some()
     }
 }
 
 impl Store {
-    /// Searches unless that happened a short while ago.
+    /// Searches for updates unless the last search is newer than `UPDATES_AGE`.
     pub(crate) fn search_updates_sometimes(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
         let searched_at = self.updates.get(id).and_then(|it| it.searched_at);
         if searched_at.is_none_or(|it| it.elapsed() > UPDATES_AGE) {
@@ -45,7 +47,7 @@ impl Store {
         }
     }
 
-    /// Searches in every instance with mods, one after the other.
+    /// Searches for updates in every instance with a mod loader, one after the other.
     pub(super) fn count_updates(&mut self, cx: &mut Context<Self>) {
         let instances = self.instances.instances.iter();
         let modded = instances.filter(|it| it.loader.is_some());
@@ -55,7 +57,7 @@ impl Store {
         }
     }
 
-    /// Searches in the next instance.
+    /// Searches in the next waiting instance whose last search is too old.
     fn count_next(&mut self, cx: &mut Context<Self>) {
         while let Some(id) = self.uncounted.pop() {
             self.search_updates_sometimes(&id, cx);
@@ -65,7 +67,8 @@ impl Store {
         }
     }
 
-    /// `asked` says whether the player wants to know what went wrong.
+    /// Searches for updates of an instance, showing what went wrong only if the player `asked` for
+    /// it.
     pub(crate) fn search_updates(&mut self, id: &InstanceId, asked: bool, cx: &mut Context<Self>) {
         let (forb, id) = (self.forb.clone(), id.clone());
         let command = {
@@ -97,6 +100,7 @@ impl Store {
         cx.notify();
     }
 
+    /// What the last search found, or `None` if none worked.
     pub(crate) fn found_updates(&self, id: &InstanceId) -> Option<&FoundUpdates> {
         self.updates.get(id)?.found.as_ref()
     }
@@ -108,6 +112,7 @@ impl Store {
         }
     }
 
+    /// Installs `updates` in an instance.
     pub(crate) fn install_updates(
         &mut self,
         id: &InstanceId,
@@ -122,6 +127,7 @@ impl Store {
         self.change_mods(id, command, cx);
     }
 
+    /// Brings back the mods from before the last update.
     pub(crate) fn undo_update(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
         let (forb, id) = (self.forb.clone(), id.clone());
         let command = {
@@ -131,6 +137,8 @@ impl Store {
         self.change_mods(id, command, cx);
     }
 
+    /// Runs `command`, which changes an instance's mods, unless another one still does, then
+    /// searches again.
     fn change_mods(
         &mut self,
         id: InstanceId,
@@ -158,6 +166,7 @@ impl Store {
         cx.notify();
     }
 
+    /// Cancels the update of an instance by dropping its task.
     pub(crate) fn cancel_updates(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
         if let Some(updates) = self.updates.get_mut(id) {
             updates.install = None;
