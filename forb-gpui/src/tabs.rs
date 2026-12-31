@@ -236,37 +236,9 @@ const PAGE_BUTTONS: [(Page, IconName); 5] = [
 
 /// The tab of `page`, where `index` 0 is Home's.
 fn tab(index: usize, page: &Page, store: &Store, cx: &App) -> impl IntoElement + use<> {
-    let texts = texts(cx);
     let look = look(cx);
     let is_current = store.page == *page;
-    let icon = |icon| Icon::new(icon).with_size(px(16.)).into_any_element();
-    let missing_instance = || (SharedString::default(), div().into_any_element());
-    let (name, icon) = match page {
-        Page::Home => (texts.home.into(), icon(IconName::House)),
-        Page::NewInstance => (texts.new_instance.into(), icon(IconName::Sprout)),
-        Page::Settings => (texts.settings.into(), icon(IconName::Settings)),
-        Page::Accounts => (texts.accounts.into(), icon(IconName::User)),
-        Page::Skins => (texts.skins.into(), icon(IconName::Shirt)),
-        Page::Screenshots => (texts.screenshots.into(), icon(IconName::Image)),
-        Page::News => (texts.news.into(), icon(IconName::Newspaper)),
-        Page::Playtime => (texts.playtime.into(), icon(IconName::Clock)),
-        Page::Updates => (texts.all_updates.into(), icon(IconName::Download)),
-        Page::Support => (texts.support_creators.into(), icon(IconName::Heart)),
-        Page::Server(id) => match store.instances.get(id) {
-            Some(instance) => (
-                (texts.server_of)(&instance.name).into(),
-                icon(IconName::Server),
-            ),
-            None => missing_instance(),
-        },
-        Page::Instance(id) => match store.instances.get(id) {
-            Some(instance) => (
-                store.tab_name(instance).into(),
-                widgets::instance_tile(instance, px(26.), cx).into_any_element(),
-            ),
-            None => missing_instance(),
-        },
-    };
+    let (name, icon) = name_and_icon(page, store, cx);
     let dot = match page {
         Page::Instance(id) => widgets::state_color(store, id, cx).map(widgets::dot),
         _ => None,
@@ -312,39 +284,76 @@ fn tab(index: usize, page: &Page, store: &Store, cx: &App) -> impl IntoElement +
         return tab.flex_none();
     }
 
-    let close = {
-        let page = page.clone();
-        move |cx: &mut App| {
-            cx.stop_propagation();
-            Store::global(cx).update(cx, |store, cx| store.close(&page, cx));
-        }
-    };
-    let close_on_middle_click = close.clone();
+    let page = page.clone();
+    let button = close_button(index, page.clone(), has_close, group, cx);
+    tab.tooltip(move |window, cx| {
+        let name = Tooltip::new(name.clone()).max_w(crate::full_text::WIDEST);
+        name.build(window, cx)
+    })
+    .on_mouse_down(MouseButton::Middle, move |_, _, cx| close_tab(&page, cx))
+    .child(button)
+}
+
+/// What a tab is called, and its picture, both empty once its instance is gone.
+fn name_and_icon(page: &Page, store: &Store, cx: &App) -> (SharedString, AnyElement) {
+    let texts = texts(cx);
+    let icon = |icon| Icon::new(icon).with_size(px(16.)).into_any_element();
+    let missing_instance = || (SharedString::default(), div().into_any_element());
+    match page {
+        Page::Home => (texts.home.into(), icon(IconName::House)),
+        Page::NewInstance => (texts.new_instance.into(), icon(IconName::Sprout)),
+        Page::Settings => (texts.settings.into(), icon(IconName::Settings)),
+        Page::Accounts => (texts.accounts.into(), icon(IconName::User)),
+        Page::Skins => (texts.skins.into(), icon(IconName::Shirt)),
+        Page::Screenshots => (texts.screenshots.into(), icon(IconName::Image)),
+        Page::News => (texts.news.into(), icon(IconName::Newspaper)),
+        Page::Playtime => (texts.playtime.into(), icon(IconName::Clock)),
+        Page::Updates => (texts.all_updates.into(), icon(IconName::Download)),
+        Page::Support => (texts.support_creators.into(), icon(IconName::Heart)),
+        Page::Server(id) => match store.instances.get(id) {
+            Some(instance) => (
+                (texts.server_of)(&instance.name).into(),
+                icon(IconName::Server),
+            ),
+            None => missing_instance(),
+        },
+        Page::Instance(id) => match store.instances.get(id) {
+            Some(instance) => (
+                store.tab_name(instance).into(),
+                widgets::instance_tile(instance, px(26.), cx).into_any_element(),
+            ),
+            None => missing_instance(),
+        },
+    }
+}
+
+/// The button at the end of a tab, which other tabs than the current one only show under the
+/// pointer.
+fn close_button(index: usize, page: Page, is_visible: bool, group: SharedString, cx: &App) -> Div {
+    let texts = texts(cx);
     let button = Button::new(("close-tab", index))
         .xsmall()
         .border_0()
         .icon(gpui_kit::component::IconName::Close)
         .tooltip(texts.close_tab)
         .accessibility_label(texts.close_tab)
-        .on_click(move |_, _, cx| close(cx));
-    let button = div()
+        .on_click(move |_, _, cx| close_tab(&page, cx));
+    div()
         .absolute()
         .top_0()
         .h_full()
         .flex()
         .items_center()
         .inset_e(px(6.), cx)
-        .when(!has_close, |it| it.invisible())
+        .when(!is_visible, |it| it.invisible())
         .group_hover(group, |it| it.visible())
-        .child(button);
-    tab.tooltip(move |window, cx| {
-        let name = Tooltip::new(name.clone()).max_w(crate::full_text::WIDEST);
-        name.build(window, cx)
-    })
-    .on_mouse_down(MouseButton::Middle, move |_, _, cx| {
-        close_on_middle_click(cx)
-    })
-    .child(button)
+        .child(button)
+}
+
+/// Closes the tab of `page` without also clicking what's behind the button.
+fn close_tab(page: &Page, cx: &mut App) {
+    cx.stop_propagation();
+    Store::global(cx).update(cx, |store, cx| store.close(page, cx));
 }
 
 /// The buttons of the pages that are always at the top.
