@@ -27,3 +27,6 @@ pub(crate) use text::{
     LOG_LINE_HEIGHT, facts, first_letter, first_line, heading, hint, log_box, log_text,
     log_text_box, note, paragraph, pixels, quiet, subtitle, title,
 };
+// The tray mirrors its menu with it.
+#[cfg(windows)]
+pub(crate) use text::is_rtl;
