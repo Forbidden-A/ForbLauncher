@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use tracing::{info, warn};
+use tracing::info;
 
 use super::{
     modpack::mod_keys,
@@ -50,6 +50,7 @@ pub(crate) struct NewFiles {
     pub(crate) loader: Option<Loader>,
 }
 
+/// Copies a file or folder, blocking.
 fn copy(from: &Path, to: &Path) -> io::Result<()> {
     if from.is_dir() {
         copy_with_links(from, to)
@@ -58,6 +59,7 @@ fn copy(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
+/// Deletes a file or folder if it's there, blocking.
 fn remove(path: &Path) -> io::Result<()> {
     if path.is_dir() {
         fs::remove_dir_all(path)
@@ -66,7 +68,7 @@ fn remove(path: &Path) -> io::Result<()> {
     }
 }
 
-/// Copies what `from` has and `to` doesn't, only looking at the first level of a folder.
+/// Copies what `from` has and `to` doesn't, only looking at the first level of a folder, blocking.
 fn add_missing(from: &Path, to: &Path) -> io::Result<()> {
     if !to.exists() {
         return copy(from, to);
@@ -84,7 +86,7 @@ fn add_missing(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Copies everything in `from`, leaving other files in `to`.
+/// Copies everything in `from`, leaving other files in `to`, blocking.
 fn overlay(from: &Path, to: &Path) -> io::Result<()> {
     if !(from.is_dir() && to.is_dir()) {
         remove(to)?;
@@ -195,11 +197,7 @@ impl Forb {
                     keep_own_mods(&old, &minecraft, record.pack_mods.as_ref())?;
                     Ok(mods)
                 });
-                replaced.inspect_err(|_| {
-                    if let Err(error) = previous::go_back(folder, &before) {
-                        warn!("can't take the change back: {error}");
-                    }
-                })
+                replaced.inspect_err(|_| previous::take_back(folder, &before))
             })?;
             record.pack = None;
             record.pack_mods = Some(mods);

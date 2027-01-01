@@ -1,126 +1,44 @@
 //! What an account looks like, with every skin that the player keeps.
 
+mod capes;
+mod collection;
+mod pose;
 mod view;
 
 use std::{
     collections::HashMap,
     f32::consts::{PI, TAU},
-    fs, mem,
+    mem,
     sync::Arc,
     time::{Duration, Instant},
 };
 
-use forb_core::{
-    AccountId, Back, Camera, Daylight, Forb, ForbError, ForbResult, Looks, SavedSkin, Skin,
-    draw_cape, draw_player,
-};
+use forb_core::{AccountId, Back, Daylight, Forb, ForbResult, Looks, Skin, draw_cape, draw_player};
 use gpui_kit::{
     component::slider::{SliderEvent, SliderState, ValueMapping},
     *,
 };
 
-use crate::{
-    pictures,
-    store::Store,
-    texts::texts,
-    theme::look,
-    ui::{self, Wanted},
-};
+use crate::{pictures, store::Store, texts::texts, theme::look, ui};
+use collection::Saved;
+use pose::{MOST_ZOOM, Pose, YAW};
 
-/// How many pixels a picture has for each of the window's, for Retina displays.
-const SHARPNESS: f32 = 2.;
 /// How wide and high the picture of the figure is.
 const FIGURE: (f32, f32) = (336., 504.);
-/// How big a pixel of the figure's skin is.
-const UNIT: f32 = 10.75;
-/// The same for a saved skin.
-const SMALL: (f32, f32) = (150., 270.);
-const SMALL_UNIT: f32 = 6.75;
-/// Shows a bit of the side too.
-const YAW: f32 = 0.5;
-const SMALL_YAW: f32 = 0.35;
-/// Looks down a little at the top of the head.
-const PITCH: f32 = 0.22;
-/// How much bigger the figure can get.
-const MOST_ZOOM: f32 = 4.;
 /// The least time between two pictures of the spinning figure.
 const FRAME: Duration = Duration::from_millis(12);
 /// The figure doesn't make up for longer breaks.
 const LONGEST_FRAME: Duration = Duration::from_millis(50);
-/// In turns per minute.
+/// How slowly and how fast the figure can spin, in turns per minute.
 const SPEEDS: (f32, f32) = (1., 30.);
-const USUAL_SPEED: f32 = 6.;
+/// How fast it spins at first.
+const DEFAULT_SPEED: f32 = 6.;
 
-/// A skin in the player's collection.
-struct Saved {
-    skin: SavedSkin,
-    /// What's in its file.
-    content: Skin,
-    picture: Option<Arc<RenderImage>>,
-}
-
-/// From where the figure is seen.
-#[derive(Clone, Copy, PartialEq)]
-struct Pose {
-    yaw: f32,
-    pitch: f32,
-    zoom: f32,
-    /// How far the figure is from the middle of its picture, to the right and down.
-    shift: (f32, f32),
-}
-
-impl Pose {
-    const START: Self = Self {
-        yaw: YAW,
-        pitch: PITCH,
-        zoom: 1.,
-        shift: (0., 0.),
-    };
-
-    /// Turns the figure after the pointer.
-    fn turn(&mut self, (right, down): (f32, f32)) {
-        /// How far the pointer moves for one radian.
-        const WAY: f32 = 80.;
-
-        self.yaw = (self.yaw + right / WAY) % TAU;
-        self.pitch = (self.pitch + down / WAY).clamp(-PI / 2., PI / 2.);
-    }
-
-    /// Makes the figure `times` as big, where what's at `place` from the middle stays there.
-    fn zoom(&mut self, times: f32, place: (f32, f32)) {
-        let zoom = (self.zoom * times).clamp(1., MOST_ZOOM);
-        let times = zoom / self.zoom;
-        let shift = |shift: f32, place: f32, side: f32| {
-            let most = side / 2. * (zoom - 1.);
-            (place - (place - shift) * times).clamp(-most, most)
-        };
-        self.shift = (
-            shift(self.shift.0, place.0, FIGURE.0),
-            shift(self.shift.1, place.1, FIGURE.1),
-        );
-        self.zoom = zoom;
-    }
-
-    fn camera(&self) -> Camera {
-        Camera {
-            yaw: self.yaw,
-            pitch: self.pitch,
-            unit: UNIT * SHARPNESS * self.zoom,
-            shift: (self.shift.0 * SHARPNESS, self.shift.1 * SHARPNESS),
-            size: sharp(FIGURE),
-        }
-    }
-}
-
-/// How many pixels a picture with this size in the window has.
-fn sharp((width, height): (f32, f32)) -> (u32, u32) {
-    ((width * SHARPNESS) as u32, (height * SHARPNESS) as u32)
-}
-
-/// What an account looks like, and the player's collection.
+/// The page with what an account looks like, and the player's collection.
 pub(crate) struct SkinsPage {
     store: Entity<Store>,
     account: Option<AccountId>,
+    /// What the account wears, or `None` while Forb asks.
     looks: Option<ForbResult<Looks>>,
     /// The bytes of the capes' pictures, by ID.
     capes: HashMap<String, Vec<u8>>,
@@ -135,7 +53,7 @@ pub(crate) struct SkinsPage {
     saved: Vec<Saved>,
     /// The place in `saved` of the skin that the account wears.
     current: Option<usize>,
-    /// The same for the skin that's shown.
+    /// The place in `saved` of the skin that's shown.
     chosen: Option<usize>,
     /// The window behind the figure, and whether it's dark.
     window: Option<(bool, Arc<RenderImage>)>,
@@ -161,12 +79,14 @@ pub(crate) struct SkinsPage {
     /// The next picture of the figure while it turns.
     spinning: Option<Task<()>>,
     spun_at: Instant,
+    /// Whether the account is getting its new looks.
     working: bool,
     _loading: Task<()>,
     _subscriptions: [Subscription; 3],
 }
 
 impl SkinsPage {
+    /// Creates the page and loads what the account wears.
     pub(crate) fn new(store: &Entity<Store>, cx: &mut Context<Self>) -> Self {
         let zoom = cx.new(|_| {
             SliderState::new()
@@ -205,7 +125,7 @@ impl SkinsPage {
                 .min(SPEEDS.0)
                 .max(SPEEDS.1)
                 .step(1.)
-                .default_value(USUAL_SPEED)
+                .default_value(DEFAULT_SPEED)
         });
         let mut page = Self {
             store: store.clone(),
@@ -281,6 +201,7 @@ impl SkinsPage {
         cx.notify();
     }
 
+    /// What the account wears, once that's known.
     fn worn(&self) -> Option<&Looks> {
         self.looks.as_ref()?.as_ref().ok()
     }
@@ -297,6 +218,7 @@ impl SkinsPage {
         self.shown.is_some() && self.shown.as_ref() != worn
     }
 
+    /// Whether another cape is chosen than the account wears.
     fn has_new_cape(&self) -> bool {
         self.cape != self.worn_cape()
     }
@@ -313,41 +235,7 @@ impl SkinsPage {
         (self.current, self.chosen) = (current, chosen);
     }
 
-    fn load_saved(&mut self, cx: &mut Context<Self>) {
-        let forb = self.store.read(cx).forb.clone();
-        let camera = Camera {
-            yaw: SMALL_YAW,
-            pitch: PITCH,
-            unit: SMALL_UNIT * SHARPNESS,
-            shift: (0., 0.),
-            size: sharp(SMALL),
-        };
-        let saved = async move {
-            let saved = forb.saved_skins().await.unwrap_or_default().into_iter();
-            let saved = saved.filter_map(|skin| {
-                let png = fs::read(&skin.path).ok()?;
-                let slim = skin.slim;
-                let content = Skin { png, slim };
-                let picture = draw_player(Some(&content), None, camera);
-                Some(Saved {
-                    skin,
-                    content,
-                    picture: picture.and_then(pictures::drawn),
-                })
-            });
-            saved.collect::<Vec<_>>()
-        };
-        ui::run(cx, saved, |this, saved, cx| {
-            let old = mem::replace(&mut this.saved, saved);
-            for old in old.into_iter().filter_map(|it| it.picture) {
-                cx.drop_image(old, None);
-            }
-            this.compare();
-        })
-        .detach();
-    }
-
-    /// Draws the figure from the side that it's seen from now.
+    /// Makes a function that draws the figure as it's seen now, so that it can run anywhere.
     fn picture(&self) -> impl FnOnce() -> Option<Arc<RenderImage>> + Send + use<> {
         let cape = self.cape.as_ref().and_then(|it| self.capes.get(it));
         let (skin, cape, camera) = (self.shown.clone(), cape.cloned(), self.pose.camera());
@@ -363,6 +251,7 @@ impl SkinsPage {
         }
     }
 
+    /// Draws the figure right away as it's seen now.
     fn draw(&mut self, cx: &mut Context<Self>) {
         // It would still show what was there before.
         self.spinning = None;
@@ -372,6 +261,7 @@ impl SkinsPage {
         self.replace_figure(picture, cx);
     }
 
+    /// Shows a new picture of the figure, freeing the old one.
     fn replace_figure(&mut self, new: Option<Arc<RenderImage>>, cx: &mut Context<Self>) {
         if let Some(old) = mem::replace(&mut self.figure, new) {
             cx.drop_image(old, None);
@@ -379,6 +269,7 @@ impl SkinsPage {
         cx.notify();
     }
 
+    /// Whether the figure turns by itself.
     fn spins(&self, cx: &App) -> bool {
         self.spins.unwrap_or(!cx.reduce_motion())
     }
@@ -408,6 +299,7 @@ impl SkinsPage {
         }));
     }
 
+    /// Shows a skin on the figure without wearing it.
     fn show(&mut self, skin: Skin, cx: &mut Context<Self>) {
         self.shown = Some(skin);
         self.compare();
@@ -451,9 +343,9 @@ impl SkinsPage {
             let cape = cape.filter(|_| matches!(results.1, Some(Ok(()))));
             let texts = texts(cx);
             let text = match (&skin, &cape) {
-                (Some(_), Some(_)) => Some(texts.looks_changed),
-                (Some(_), None) => Some(texts.skin_changed),
-                (None, Some(_)) => Some(texts.cape_changed),
+                (Some(_), Some(_)) => Some(texts.skins.looks_changed),
+                (Some(_), None) => Some(texts.skins.skin_changed),
+                (None, Some(_)) => Some(texts.skins.cape_changed),
                 (None, None) => None,
             };
             if let Some(text) = text {
@@ -467,7 +359,7 @@ impl SkinsPage {
                 this.working = false;
                 if let Some(skin) = &skin {
                     this.store
-                        .update(cx, |store, cx| store.has_new_skin(&wearer, skin, cx));
+                        .update(cx, |store, cx| store.show_new_skin(&wearer, skin, cx));
                 }
                 // The page can be about another account by now.
                 if this.account == Some(wearer) {
@@ -492,44 +384,6 @@ impl SkinsPage {
                 it.active = Some(&it.id) == cape.as_ref();
             }
         }
-    }
-
-    /// Shows a skin that has to be found first.
-    fn find<F>(&self, work: impl FnOnce(Forb) -> F, cx: &mut Context<Self>)
-    where
-        F: Future<Output = ForbResult<Option<Skin>>> + Send + 'static,
-    {
-        ui::run(
-            cx,
-            work(self.store.read(cx).forb.clone()),
-            |this, found, cx| match found {
-                Ok(Some(skin)) => {
-                    this.show(skin, cx);
-                    this.load_saved(cx);
-                }
-                Ok(None) => ui::show_problem(ForbError::NoSkin, cx),
-                Err(error) => ui::show_problem(error, cx),
-            },
-        )
-        .detach();
-    }
-
-    fn choose_file(&self, cx: &mut Context<Self>) {
-        ui::choose(Wanted::File, cx, |this, mut paths, cx| {
-            if let Some(path) = paths.pop() {
-                let name = path.file_stem().unwrap_or_default().to_string_lossy();
-                // The collection notes slim skins in the name of their file.
-                let name = name
-                    .trim_end_matches(".slim")
-                    .replace(['.', ':', '\\'], " ");
-                let read = move |forb: Forb| async move {
-                    let skin = forb.read_skin(&path).await?;
-                    forb.save_skin(&name, &skin).await?;
-                    Ok(Some(skin))
-                };
-                this.find(read, cx);
-            }
-        });
     }
 
     /// Makes the figure `times` as big around the pointer, or leaves the page to scroll if it
@@ -569,27 +423,6 @@ impl SkinsPage {
         }
     }
 
-    /// Asks for a name to keep the shown skin under.
-    fn ask_to_save(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(skin) = self.shown.clone() else {
-            return;
-        };
-        let (texts, view) = (texts(cx), cx.weak_entity());
-        let save = move |name: String, _: &mut Window, cx: &mut App| {
-            let skin = skin.clone();
-            let _ = view.update(cx, |this: &mut Self, cx| {
-                let forb = this.store.read(cx).forb.clone();
-                let work = async move { forb.save_skin(&name, &skin).await };
-                ui::run(cx, work, |this, saved, cx| match saved {
-                    Ok(()) => this.load_saved(cx),
-                    Err(error) => ui::show_problem(error, cx),
-                })
-                .detach();
-            });
-        };
-        ui::ask_text(texts.keep_skin, None, "", texts.save, save, window, cx);
-    }
-
     /// Draws the window behind the figure if it isn't there in this light.
     fn draw_window(&mut self, cx: &mut Context<Self>) {
         let is_dark = look(cx).dark;
@@ -599,11 +432,7 @@ impl SkinsPage {
             return;
         }
         self.draws_window = Some(is_dark);
-        let light = if is_dark {
-            Daylight::Night
-        } else {
-            Daylight::Day
-        };
+        let light = Daylight::of_theme(is_dark);
         let forb = self.store.read(cx).forb.clone();
         let draw = async move { forb.player_window(light).await.map(pictures::drawn) };
         self.drawing_window = ui::run(cx, draw, move |this, picture, cx| match picture {
@@ -617,42 +446,13 @@ impl SkinsPage {
         });
     }
 
-    fn ask_to_rename(&self, skin: SavedSkin, window: &mut Window, cx: &mut Context<Self>) {
-        let (texts, view, name) = (texts(cx), cx.weak_entity(), skin.name.clone());
-        let rename = move |name: String, _: &mut Window, cx: &mut App| {
-            let skin = skin.clone();
-            let _ = view.update(cx, |this: &mut Self, cx| {
-                let forb = this.store.read(cx).forb.clone();
-                let work = async move { forb.rename_skin(&skin, &name).await };
-                this.change_saved(work, cx);
-            });
-        };
-        ui::ask_text(texts.rename, None, &name, texts.save, rename, window, cx);
-    }
-
-    /// Changes the collection, then reads it again.
-    fn change_saved(
-        &self,
-        work: impl Future<Output = ForbResult<()>> + Send + 'static,
-        cx: &mut Context<Self>,
-    ) {
-        ui::run(cx, work, |this, changed, cx| match changed {
-            Ok(()) => this.load_saved(cx),
-            Err(error) => ui::show_problem(error, cx),
-        })
-        .detach();
-    }
-
-    fn delete(&self, skin: SavedSkin, cx: &mut Context<Self>) {
-        let forb = self.store.read(cx).forb.clone();
-        self.change_saved(async move { forb.delete_skin(&skin).await }, cx);
-    }
-
+    /// Chooses a cape and shows the figure's back.
     fn choose_cape(&mut self, cape: Option<String>, cx: &mut Context<Self>) {
         self.cape = cape;
         self.show_back(self.cape.is_some(), cx);
     }
 
+    /// Shows the cape as an elytra or not.
     fn show_elytra(&mut self, has_elytra: bool, cx: &mut Context<Self>) {
         self.has_elytra = has_elytra;
         self.show_back(has_elytra, cx);
@@ -664,17 +464,6 @@ impl SkinsPage {
             self.pose.yaw = YAW + PI;
         }
         self.draw(cx);
-    }
-
-    fn ask_for_player(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let (texts, view) = (texts(cx), cx.weak_entity());
-        let show = move |name: String, _: &mut Window, cx: &mut App| {
-            let _ = view.update(cx, |this: &mut Self, cx| {
-                this.find(move |forb| async move { forb.skin_of(&name).await }, cx);
-            });
-        };
-        let hint = Some(texts.player_name_hint.into());
-        ui::ask_text(texts.copy_skin, hint, "", texts.show, show, window, cx);
     }
 }
 

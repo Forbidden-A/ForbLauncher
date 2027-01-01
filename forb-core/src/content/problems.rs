@@ -12,7 +12,7 @@ use crate::{Loader, LoaderKind};
 /// What's wrong with a mod.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModProblem {
-    /// Its file says nothing about it, like a broken one or no mod.
+    /// Its file can't be opened, e.g., as it's broken or no mod.
     Unreadable,
     /// The instance has no mod loader.
     NoLoader,
@@ -36,7 +36,7 @@ pub enum ModProblem {
     Twice,
 }
 
-/// What every game has.
+/// The IDs that count as there, as the game, Java or a mod loader has them.
 const ALWAYS_THERE: [&str; 9] = [
     "minecraft",
     "java",
@@ -48,7 +48,7 @@ const ALWAYS_THERE: [&str; 9] = [
     "neoforge",
     "mixinextras",
 ];
-/// Lets NeoForge run mods for Fabric.
+/// The ID of the mod that lets Forge and NeoForge run mods for Fabric.
 const CONNECTOR: &str = "connector";
 
 /// The places of the mods that each one needs, counting only mods that are switched on.
@@ -81,27 +81,34 @@ pub(super) fn needs_of(mods: &[(Jar, ModInfo)]) -> Vec<Vec<usize>> {
     all
 }
 
-/// The names of the mods that each one needs and of the ones that need it, counting only
-/// mods that are switched on.
-pub(super) fn links(mods: &[(Jar, ModInfo)]) -> Vec<(Vec<String>, Vec<String>)> {
+/// How a mod is connected to the others, by their names.
+#[derive(Debug, Clone, Default)]
+pub(super) struct ModLinks {
+    pub(super) needs: Vec<String>,
+    pub(super) needed_by: Vec<String>,
+}
+
+/// The links of each mod, counting only mods that are switched on.
+pub(super) fn links(mods: &[(Jar, ModInfo)]) -> Vec<ModLinks> {
     let name = |index: usize| shown_name(&mods[index].0, &mods[index].1);
-    let mut links = vec![(Vec::new(), Vec::new()); mods.len()];
+    let mut links = vec![ModLinks::default(); mods.len()];
     for (index, needs) in needs_of(mods).into_iter().enumerate() {
         for needed in needs {
-            links[index].0.push(name(needed));
-            links[needed].1.push(name(index));
+            links[index].needs.push(name(needed));
+            links[needed].needed_by.push(name(index));
         }
     }
-    for (needs, needed_by) in &mut links {
+    for ModLinks { needs, needed_by } in &mut links {
         needs.sort_by_key(|it| it.to_lowercase());
         needed_by.sort_by_key(|it| it.to_lowercase());
     }
     links
 }
 
-/// Whether the version of a mod is in one of `ranges`, or `None` if Forb can't tell.
+/// Whether the version of a mod is in one of `ranges`, or `None` if Forb can't tell, e.g., for a
+/// beta.
 fn fits(info: &ModInfo, ranges: &[Range]) -> Option<bool> {
-    // Betas come before their version, which `range` doesn't know.
+    // A beta comes before its version, which the ranges don't know.
     let version = info.version.as_deref().filter(|it| !it.contains('-'))?;
     any_has(ranges, version)
 }
@@ -112,97 +119,152 @@ pub(super) fn find(
     version_id: &str,
     loader: Option<&Loader>,
 ) -> Vec<Vec<ModProblem>> {
-    let mut there = HashSet::from(ALWAYS_THERE);
-    let mut count: HashMap<&str, usize> = HashMap::new();
-    for (jar, info) in mods {
+    let setup = Setup::new(mods, version_id, loader);
+    let problems = mods.iter().map(|(jar, info)| {
         if jar.on {
-            there.extend(info.id.iter().chain(&info.provides).map(String::as_str));
+            setup.problems_of(info)
+        } else {
+            Vec::new()
+        }
+    });
+    problems.collect()
+}
+
+/// What a mod has to work with: the version of Minecraft, the mod loader and the other mods.
+struct Setup<'a> {
+    version_id: &'a str,
+    loader: Option<LoaderKind>,
+    /// The IDs of everything that's switched on or always there.
+    ids: HashSet<&'a str>,
+    /// How many files that are switched on have the mod with an ID.
+    counts: HashMap<&'a str, usize>,
+    /// The mods that are switched on.
+    on_by_id: HashMap<&'a str, &'a (Jar, ModInfo)>,
+    /// The mods that are switched off.
+    off_by_id: HashMap<&'a str, &'a (Jar, ModInfo)>,
+    /// The IDs of mods inside of other mods, whose version isn't known: the mod loader takes the
+    /// newest copy.
+    ids_inside: HashSet<&'a str>,
+    /// Whether Connector is there, which runs mods for Fabric on NeoForge and Forge.
+    has_connector: bool,
+}
+
+impl<'a> Setup<'a> {
+    /// Sorts the mods of an instance for the checks.
+    fn new(mods: &'a [(Jar, ModInfo)], version_id: &'a str, loader: Option<&Loader>) -> Self {
+        let mut ids = HashSet::from(ALWAYS_THERE);
+        let mut counts: HashMap<&str, usize> = HashMap::new();
+        let mut ids_inside = HashSet::new();
+        for (_, info) in mods.iter().filter(|(jar, _)| jar.on) {
+            ids.extend(info.id.iter().chain(&info.provides).map(String::as_str));
+            ids_inside.extend(info.provides.iter().map(String::as_str));
             if let Some(id) = &info.id {
-                *count.entry(id).or_default() += 1;
+                *counts.entry(id).or_default() += 1;
             }
+        }
+        let by_id = |on: bool| {
+            let switched = mods.iter().filter(move |(jar, _)| jar.on == on);
+            switched
+                .filter_map(|found| Some((found.1.id.as_deref()?, found)))
+                .collect::<HashMap<_, _>>()
+        };
+        Self {
+            version_id,
+            loader: loader.map(|it| it.kind),
+            has_connector: ids.contains(CONNECTOR),
+            ids,
+            counts,
+            on_by_id: by_id(true),
+            off_by_id: by_id(false),
+            ids_inside,
         }
     }
-    let has_connector = there.contains(CONNECTOR);
-    let with_id = |on: bool| {
-        let mods = mods.iter().filter(move |(jar, _)| jar.on == on);
-        mods.filter_map(|it| Some((it.1.id.as_deref()?, it)))
-            .collect::<HashMap<_, _>>()
-    };
-    let (by_id, off) = (with_id(true), with_id(false));
-    // The mod loader takes the newest copy, so one inside of another mod could count.
-    let on = mods.iter().filter(|(jar, _)| jar.on);
-    let inside: HashSet<_> = on
-        .flat_map(|(_, info)| info.provides.iter().map(String::as_str))
-        .collect();
 
-    let problems = mods.iter().map(|(jar, info)| {
-        let mut problems = Vec::new();
-        if !jar.on {
-            return problems;
-        }
+    /// Everything that's wrong with a mod, or only the first thing if it can't work at all.
+    fn problems_of(&self, info: &ModInfo) -> Vec<ModProblem> {
         if info.loaders.is_empty() {
-            if !info.is_library {
-                problems.push(ModProblem::Unreadable);
-            }
-            return problems;
+            return if info.is_library {
+                Vec::new()
+            } else {
+                vec![ModProblem::Unreadable]
+            };
+        }
+        let Some(loader) = self.loader else {
+            return vec![ModProblem::NoLoader];
+        };
+        if !info.loaders.iter().any(|it| self.runs(loader, *it)) {
+            return vec![ModProblem::WrongLoader(info.loaders.clone())];
         }
 
-        let Some(loader) = loader.map(|it| it.kind) else {
-            problems.push(ModProblem::NoLoader);
-            return problems;
-        };
-        let runs = |kind: LoaderKind| match loader {
-            LoaderKind::Quilt => matches!(kind, LoaderKind::Quilt | LoaderKind::Fabric),
-            // The first versions of NeoForge still ran mods for Forge.
-            LoaderKind::NeoForge if version_id == "1.20.1" => {
-                matches!(kind, LoaderKind::NeoForge | LoaderKind::Forge)
-            }
-            LoaderKind::NeoForge | LoaderKind::Forge if has_connector => {
-                kind == loader || kind == LoaderKind::Fabric
-            }
-            loader => kind == loader,
-        };
-        if !info.loaders.iter().any(|it| runs(*it)) {
-            problems.push(ModProblem::WrongLoader(info.loaders.clone()));
-            return problems;
-        }
-
-        if info.fits_minecraft(version_id) == Some(false) {
+        let mut problems = Vec::new();
+        if info.fits_minecraft(self.version_id) == Some(false) {
             problems.push(ModProblem::WrongMinecraft);
         }
-        let is_twice = |id: &String| count.get(id.as_str()).is_some_and(|it| *it > 1);
+        let is_twice = |id: &String| self.counts.get(id.as_str()).is_some_and(|it| *it > 1);
         if info.id.as_ref().is_some_and(is_twice) {
             problems.push(ModProblem::Twice);
         }
         // Connector gives mods for Fabric what they need in its own way.
-        if !has_connector {
-            let missing = info.needs.iter().filter(|it| !there.contains(it.as_str()));
-            problems.extend(missing.map(|id| match off.get(id.as_str()) {
-                Some((jar, info)) => ModProblem::Off {
-                    name: shown_name(jar, info),
-                    path: jar.key(),
-                },
-                None => ModProblem::Missing(id.clone()),
-            }));
+        if !self.has_connector {
+            problems.extend(self.missing(info));
         }
-        let of = |id: &str| by_id.get(id).filter(|_| !inside.contains(id));
+        problems.extend(self.wrong_versions(info));
+        problems
+    }
+
+    /// Whether `loader` runs mods for `kind`.
+    fn runs(&self, loader: LoaderKind, kind: LoaderKind) -> bool {
+        match loader {
+            LoaderKind::Quilt => matches!(kind, LoaderKind::Quilt | LoaderKind::Fabric),
+            // The first versions of NeoForge still ran mods for Forge.
+            LoaderKind::NeoForge if self.version_id == "1.20.1" => {
+                matches!(kind, LoaderKind::NeoForge | LoaderKind::Forge)
+            }
+            LoaderKind::NeoForge | LoaderKind::Forge if self.has_connector => {
+                kind == loader || kind == LoaderKind::Fabric
+            }
+            loader => kind == loader,
+        }
+    }
+
+    /// The mods that a mod needs and that are missing or switched off.
+    fn missing(&self, info: &ModInfo) -> impl Iterator<Item = ModProblem> {
+        let missing = info
+            .needs
+            .iter()
+            .filter(|id| !self.ids.contains(id.as_str()));
+        missing.map(|id| match self.off_by_id.get(id.as_str()) {
+            Some((jar, off)) => ModProblem::Off {
+                name: shown_name(jar, off),
+                path: jar.key(),
+            },
+            None => ModProblem::Missing(id.clone()),
+        })
+    }
+
+    /// The other mods whose version a mod doesn't work with.
+    fn wrong_versions(&self, info: &ModInfo) -> Vec<ModProblem> {
+        let with_known_version = |id: &str| {
+            let found = self.on_by_id.get(id);
+            found.filter(|_| !self.ids_inside.contains(id))
+        };
+        let mut problems = Vec::new();
         for (id, ranges) in &info.wants {
-            if let Some((jar, other)) = of(id)
+            if let Some((jar, other)) = with_known_version(id)
                 && fits(other, ranges) == Some(false)
             {
                 problems.push(ModProblem::OtherVersion(shown_name(jar, other)));
             }
         }
         for (id, ranges) in &info.breaks {
-            if let Some((jar, other)) = of(id)
+            if let Some((jar, other)) = with_known_version(id)
                 && fits(other, ranges) == Some(true)
             {
                 problems.push(ModProblem::Breaks(shown_name(jar, other)));
             }
         }
         problems
-    });
-    problems.collect()
+    }
 }
 
 #[cfg(test)]
@@ -293,7 +355,7 @@ mod test_problems {
         ];
         let links: Vec<_> = links(&mods)
             .iter()
-            .map(|(needs, by)| (needs.join(" "), by.join(" ")))
+            .map(|it| (it.needs.join(" "), it.needed_by.join(" ")))
             .collect();
         let link = |needs: &str, by: &str| (needs.to_owned(), by.to_owned());
         let expected = [

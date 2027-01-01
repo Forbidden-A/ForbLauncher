@@ -1,4 +1,4 @@
-//! Games that other accounts play next to an instance's own one.
+//! Games that other accounts play in the same instance, next to its own game.
 
 use forb_core::{AccountId, InstanceId, PlayOptions, PlayState, TaskPhase};
 use gpui_kit::*;
@@ -16,6 +16,7 @@ impl Store {
             // Core hears about it in a moment.
             PlayState::Ready
                 if self
+                    .playing
                     .plays_beside
                     .contains_key(&(id.clone(), account.clone())) =>
             {
@@ -27,11 +28,11 @@ impl Store {
 
     /// Everyone who plays or starts next to the instance's own game.
     pub(crate) fn playing_beside(&self, id: &InstanceId) -> Vec<AccountId> {
-        let known = self.accounts.accounts.iter().map(|it| &it.id);
+        let signed_in = self.accounts.accounts.iter().map(|it| &it.id);
         // Somebody could have signed out meanwhile.
         let running = self.games.beside(id).filter_map(|it| it.beside.as_ref());
         let mut playing: Vec<AccountId> = Vec::new();
-        for account in known.chain(running) {
+        for account in signed_in.chain(running) {
             if !playing.contains(account) && self.state_beside(id, account) != PlayState::Ready {
                 playing.push(account.clone());
             }
@@ -48,7 +49,7 @@ impl Store {
 
     /// The games next to the instance's own one that crashed or didn't start.
     pub(crate) fn failed_beside(&self, id: &InstanceId) -> Vec<(&AccountId, &Ended)> {
-        let ended = self.ended_beside.iter();
+        let ended = self.playing.ended_beside.iter();
         let mut failed: Vec<_> = ended
             .filter(|((instance, _), ended)| instance == id && has_failed(ended))
             .map(|((_, account), ended)| (account, ended))
@@ -57,8 +58,11 @@ impl Store {
         failed
     }
 
+    /// Doesn't show anymore how the last game of `account` ended.
     pub(crate) fn forget_beside(&mut self, id: &InstanceId, account: &AccountId) {
-        self.ended_beside.remove(&(id.clone(), account.clone()));
+        self.playing
+            .ended_beside
+            .remove(&(id.clone(), account.clone()));
     }
 
     /// Lets `account` play the instance in a folder of its own, also while its own game runs.
@@ -73,7 +77,7 @@ impl Store {
             return;
         }
         let beside: Beside = (id.clone(), account.clone());
-        self.ended_beside.remove(&beside);
+        self.playing.ended_beside.remove(&beside);
         let options = PlayOptions {
             anyway,
             beside: Some(account.clone()),
@@ -83,12 +87,12 @@ impl Store {
         let task = ui::run(cx, command, {
             let beside = beside.clone();
             move |this, result, cx| {
-                this.plays_beside.remove(&beside);
+                this.playing.plays_beside.remove(&beside);
                 this.game_ended(&beside.0, &result, cx);
-                this.ended_beside.insert(beside, result);
+                this.playing.ended_beside.insert(beside, result);
             }
         });
-        self.plays_beside.insert(beside, task);
+        self.playing.plays_beside.insert(beside, task);
         cx.notify();
     }
 
@@ -104,7 +108,11 @@ impl Store {
         let running = game.filter(|it| it.started_at.is_some()).map(|it| it.id);
         match running {
             Some(game) => self.forb.quit_game(game),
-            None => drop(self.plays_beside.remove(&(id.clone(), account.clone()))),
+            None => drop(
+                self.playing
+                    .plays_beside
+                    .remove(&(id.clone(), account.clone())),
+            ),
         }
         cx.notify();
     }

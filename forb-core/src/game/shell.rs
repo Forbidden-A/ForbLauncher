@@ -35,11 +35,13 @@ pub(super) fn variables(
     ]
 }
 
+/// The folders where the player's commands are looked for.
 #[cfg(windows)]
 fn path() -> OsString {
     env::var_os("PATH").unwrap_or_default()
 }
 
+/// The folders where the player's commands are looked for.
 #[cfg(unix)]
 fn path() -> OsString {
     let path = env::var_os("PATH").unwrap_or_default();

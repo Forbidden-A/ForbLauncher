@@ -1,3 +1,5 @@
+//! Newer versions of an instance's mods and packs: finding, installing and undoing them.
+
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs,
@@ -38,6 +40,7 @@ pub struct Update {
 }
 
 impl Update {
+    /// The version that the update brings.
     pub fn version(&self) -> &ProjectVersion {
         &self.release.version
     }
@@ -64,6 +67,40 @@ pub struct Unchecked {
 }
 
 impl FoundUpdates {
+    /// Adds what a platform said about the file `present`, or that nobody knows it.
+    fn add(&mut self, present: PresentMod, newer: Option<Newer>) {
+        let world = world_of(&present.path);
+        let (Some(Newer { update, beta }), Some(installed)) = (newer, present.origin.clone())
+        else {
+            if world.is_none() {
+                self.unknown.push(Unchecked {
+                    path: present.path,
+                    origin: present.origin,
+                });
+            }
+            return;
+        };
+        // Some platforms list the same file under several versions.
+        let is_new = |it: &Release| {
+            let project = it.file.origin.as_ref().map(InstalledProject::key);
+            it.file.sha1 != present.sha1 && project == Some(installed.key())
+        };
+        let kind = ProjectKind::of(&present.path);
+        let update_to = |mut release: Release| {
+            release.file.path = match world {
+                Some(world) => format!("saves/{world}/datapacks/{}", release.file.name()),
+                None => kind.path_of(release.file.name()),
+            };
+            Update {
+                path: present.path.clone(),
+                installed: installed.clone(),
+                release,
+            }
+        };
+        self.updates.extend(update.filter(is_new).map(update_to));
+        self.betas.extend(beta.filter(is_new).map(update_to));
+    }
+
     /// `update` with the updates of everything it needs, which are only betas if it needs
     /// exactly those.
     pub fn with_needs(&self, update: &Update) -> Vec<Update> {
@@ -111,6 +148,7 @@ pub(super) struct Known {
 }
 
 impl Known {
+    /// Sorts mods by the platform that has to be asked about them.
     pub(super) fn of<'a>(mods: impl IntoIterator<Item = &'a PresentMod>) -> Self {
         let (mut sha1, mut curseforge) = (Vec::new(), Vec::new());
         for it in mods {
@@ -124,6 +162,7 @@ impl Known {
         Self { sha1, curseforge }
     }
 
+    /// The numbers of files on CurseForge.
     pub(super) fn numbers(&self) -> Vec<String> {
         self.curseforge.iter().map(|(_, it)| it.clone()).collect()
     }
@@ -165,43 +204,14 @@ impl Forb {
             if record.locked.contains(&present.path) {
                 continue;
             }
-            let world = world_of(&present.path);
-            let newer = if world.is_some() {
+            let newer = if world_of(&present.path).is_some() {
                 &newer_packs
             } else {
                 &newer
             };
             // Several worlds can have the same data pack.
             let newer = newer.get(&present.sha1).cloned();
-            let (Some(Newer { update, beta }), Some(installed)) = (newer, present.origin.clone())
-            else {
-                if world.is_none() {
-                    found.unknown.push(Unchecked {
-                        path: present.path,
-                        origin: present.origin,
-                    });
-                }
-                continue;
-            };
-            // Some platforms list the same file under several versions.
-            let is_new = |it: &Release| {
-                let project = it.file.origin.as_ref().map(InstalledProject::key);
-                it.file.sha1 != present.sha1 && project == Some(installed.key())
-            };
-            let kind = ProjectKind::of(&present.path);
-            let update_to = |mut release: Release| {
-                release.file.path = match world {
-                    Some(world) => format!("saves/{world}/datapacks/{}", release.file.name()),
-                    None => kind.path_of(release.file.name()),
-                };
-                Update {
-                    path: present.path.clone(),
-                    installed: installed.clone(),
-                    release,
-                }
-            };
-            found.updates.extend(update.filter(is_new).map(update_to));
-            found.betas.extend(beta.filter(is_new).map(update_to));
+            found.add(present, newer);
         }
         let count = counted(found.updates.len(), "update");
         debug!("found {count} for '{}'", instance.name);
@@ -230,9 +240,7 @@ impl Forb {
     /// Replaces mods with newer versions that stay off if they were, adding what those
     /// need, until `undo_update`.
     pub async fn install_updates(&self, id: &InstanceId, updates: Vec<Update>) -> ForbResult<()> {
-        let instance = self.find_instance(id).await?;
-        let folder = instance.game_folder();
-        self.ensure_no_search(&folder).await?;
+        let (instance, folder) = self.instance_to_change(id).await?;
         let task = self.start_task(TaskKind::UpdateMods {
             instance_id: id.clone(),
             count: updates.len(),
@@ -251,10 +259,10 @@ impl Forb {
         self.back_up_before_changes(&folder).await?;
 
         let count = updates.len();
-        let replace = |forb: &Self, folder: &GameFolder, record: &mut ContentRecord| {
+        let put_in = |forb: &Self, folder: &GameFolder, record: &mut ContentRecord| {
             replace(forb, folder, record, updates, needed)
         };
-        self.change_record(&folder, replace).await?;
+        self.change_record(&folder, put_in).await?;
         task.finish();
         info!("updated {} in '{}'", counted(count, "file"), instance.name);
         Ok(())
@@ -262,9 +270,7 @@ impl Forb {
 
     /// Puts the versions back that the last update replaced, if there was one.
     pub async fn undo_update(&self, id: &InstanceId) -> ForbResult<()> {
-        let instance = self.find_instance(id).await?;
-        let folder = instance.game_folder();
-        self.ensure_no_search(&folder).await?;
+        let (instance, folder) = self.instance_to_change(id).await?;
         self.change_record(&folder, |forb, folder, record| {
             undo(&forb.inner.dir, folder, record)
         })
@@ -286,7 +292,7 @@ pub(crate) struct KnownContent {
     pub(crate) pack_mods: Option<BTreeSet<String>>,
 }
 
-/// Blocks.
+/// Reads what Forb remembers about an instance's files, blocking.
 pub(crate) fn known_content(folder: &GameFolder) -> KnownContent {
     let record = ContentRecord::load(&folder.content());
     KnownContent {
@@ -341,12 +347,12 @@ fn replace(
     for Update { path, release, .. } in updates {
         let mut new = release.file;
         // The player could have removed it in the meantime.
-        let (Some(jar), Some(origin)) = (find(&mods, &path), record.files.remove(&path)) else {
+        let (Some(jar), Some(origin)) = (file_at(&mods, &path), record.files.remove(&path)) else {
             continue;
         };
         undo.replaced.push(Replaced {
             path: path.clone(),
-            sha1: keep(dir, &jar.path)?,
+            sha1: keep_in_store(dir, &jar.path)?,
             origin,
             by: new.path.clone(),
         });
@@ -416,14 +422,14 @@ fn undo(dir: &Dir, folder: &GameFolder, record: &mut ContentRecord) -> ForbResul
     Ok(())
 }
 
-/// The file at `path`, the one that's switched on if there are two.
-fn find<'a>(mods: &'a [Jar], path: &str) -> Option<&'a Jar> {
+/// The file at `path` in the `minecraft` folder, the one that's switched on if there are two.
+fn file_at<'a>(mods: &'a [Jar], path: &str) -> Option<&'a Jar> {
     let found = mods.iter().filter(|it| it.key() == path);
     found.max_by_key(|it| it.on)
 }
 
 /// Makes sure that the store has a copy of `file`, and returns its name there, blocking.
-fn keep(dir: &Dir, file: &Path) -> ForbResult<String> {
+fn keep_in_store(dir: &Dir, file: &Path) -> ForbResult<String> {
     let sha1 = sha1_of(file)?;
     let stored = dir.store_file(&sha1)?;
     if !stored.exists() {

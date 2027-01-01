@@ -1,8 +1,8 @@
-//! Forb itself: its own updates, the menu bar, files that the player opens with it.
+//! Forb's own updates, making room for games, and opening files.
 
 use std::path::PathBuf;
 
-use forb_core::{LauncherSwitch, WhilePlaying, is_theme_file};
+use forb_core::{ForbUpdate, LauncherSwitch, WhilePlaying, is_theme_file, runs_as_copy};
 use gpui_kit::*;
 use tracing::warn;
 
@@ -20,26 +20,46 @@ pub(crate) enum ForbUpdateState {
     Hidden,
 }
 
+/// The update of Forb itself, and what the player sees of it.
+pub(crate) struct OwnUpdate {
+    /// A newer version of Forb.
+    pub(crate) found: Option<ForbUpdate>,
+    pub(crate) state: ForbUpdateState,
+    /// Whether macOS runs a copy of Forb that can't update itself, until the player closes it.
+    pub(crate) says_that_its_a_copy: bool,
+}
+
+impl OwnUpdate {
+    /// Nothing found, with a hint if macOS runs a copy.
+    pub(super) fn new() -> Self {
+        Self {
+            found: None,
+            state: ForbUpdateState::Found,
+            says_that_its_a_copy: runs_as_copy(),
+        }
+    }
+}
+
 impl Store {
     /// Hides or quits Forb when a game started, if the player wants that.
     pub(super) fn make_room_for_games(&mut self, cx: &mut Context<Self>) {
         let games = self.games.games.iter();
         let running = games.filter(|it| it.started_at.is_some());
         // The player opened Forb while a game from before was already running.
-        let mut own = running.clone().filter(|it| self.has_started(it));
-        let has_new = own.any(|it| !self.seen_games.contains(&it.id));
-        self.seen_games = running.map(|it| it.id).collect();
+        let mut started_here = running.clone().filter(|it| self.has_started(it));
+        let has_new = started_here.any(|it| !self.playing.seen_games.contains(&it.id));
+        self.playing.seen_games = running.map(|it| it.id).collect();
         if !has_new {
             return;
         }
         match self.settings.launcher.while_playing.unwrap_or_default() {
             WhilePlaying::Stay => {}
             WhilePlaying::Hide => {
-                self.wants_hidden = true;
+                self.playing.wants_hidden = true;
                 ui::hide(cx);
             }
             WhilePlaying::MenuBar => {
-                self.wants_hidden = true;
+                self.playing.wants_hidden = true;
                 self.go_to_menu_bar(cx);
             }
             // Friends can still be on it.
@@ -51,7 +71,8 @@ impl Store {
     /// Whether the player wants an icon in the menu bar or tray now.
     pub(crate) fn has_menu_bar_icon(&self) -> bool {
         let launcher = &self.settings.launcher;
-        let for_game = self.wants_hidden && launcher.while_playing == Some(WhilePlaying::MenuBar);
+        let for_game =
+            self.playing.wants_hidden && launcher.while_playing == Some(WhilePlaying::MenuBar);
         for_game || launcher.is_on(LauncherSwitch::MenuBar)
     }
 
@@ -65,27 +86,28 @@ impl Store {
         let forb = self.forb.clone();
         let command = async move { forb.find_forb_update().await };
         ui::run(cx, command, |this, found, _| match found {
-            Ok(update) => this.forb_update = update,
+            Ok(update) => this.own_update.found = update,
             Err(error) => warn!("can't look for a newer Forb: {error}"),
         })
         .detach();
     }
 
-    /// The same because the player asked for it, so they hear about it either way.
+    /// Looks for a newer Forb and always says what came of it.
     pub(crate) fn look_for_forb_update_now(&mut self, cx: &mut Context<Self>) {
-        self.act_and(
+        self.run_command_then(
             cx,
             |forb| async move { forb.find_forb_update().await },
             |this, found, cx| {
                 if found.is_none() {
-                    ui::say(texts::texts(cx).is_newest, cx);
+                    ui::say(texts::texts(cx).messages.is_newest, cx);
                 }
-                this.forb_update = found;
-                this.forb_update_state = ForbUpdateState::Found;
+                this.own_update.found = found;
+                this.own_update.state = ForbUpdateState::Found;
             },
         );
     }
 
+    /// Downloads the newest list of known malware, if that check is on.
     pub(super) fn refresh_malware_list(&self, cx: &mut Context<Self>) {
         if !self.settings.launcher.is_on(LauncherSwitch::MalwareCheck) {
             return;
@@ -99,15 +121,16 @@ impl Store {
         .detach();
     }
 
+    /// Installs the newer Forb that was found, which starts the next time.
     pub(crate) fn install_forb_update(&mut self, cx: &mut Context<Self>) {
-        let Some(update) = self.forb_update.clone() else {
+        let Some(update) = self.own_update.found.clone() else {
             return;
         };
-        self.forb_update_state = ForbUpdateState::Installing;
+        self.own_update.state = ForbUpdateState::Installing;
         let forb = self.forb.clone();
         let command = async move { forb.install_forb_update(&update).await };
         ui::run(cx, command, |this, result, _| {
-            this.forb_update_state = match &result {
+            this.own_update.state = match &result {
                 Ok(()) => ForbUpdateState::Installed,
                 Err(_) => ForbUpdateState::Found,
             };

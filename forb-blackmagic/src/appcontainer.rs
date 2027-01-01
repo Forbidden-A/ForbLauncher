@@ -53,6 +53,7 @@ const MOST_ATTRIBUTES: u32 = 2;
 struct ContainerSid(PSID);
 
 impl Drop for ContainerSid {
+    /// Frees the ID.
     fn drop(&mut self) {
         // SAFETY: The functions for containers want it freed like this, and nothing uses it
         // afterwards.
@@ -87,6 +88,7 @@ struct Attributes<'a> {
 }
 
 impl<'a> Attributes<'a> {
+    /// An empty list with space for `MOST_ATTRIBUTES`.
     fn new() -> io::Result<Self> {
         let mut size = 0;
         // It always fails, but says how much space it needs.
@@ -110,11 +112,12 @@ impl<'a> Attributes<'a> {
         })
     }
 
-    /// Is valid as long as `self`.
+    /// The raw list, which is valid as long as `self`.
     fn raw(&mut self) -> LPPROC_THREAD_ATTRIBUTE_LIST {
         LPPROC_THREAD_ATTRIBUTE_LIST(self.space.as_mut_ptr().cast())
     }
 
+    /// Starts the program in `container`.
     fn set_container(&mut self, container: &'a SECURITY_CAPABILITIES) -> io::Result<()> {
         let what = PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES as usize;
         let value: *const c_void = ptr::from_ref(container).cast();
@@ -138,13 +141,14 @@ impl<'a> Attributes<'a> {
 }
 
 impl Drop for Attributes<'_> {
+    /// Frees the list.
     fn drop(&mut self) {
         // SAFETY: `new` made the list, and nothing uses it afterwards.
         unsafe { DeleteProcThreadAttributeList(self.raw()) };
     }
 }
 
-/// Something that ends every program in it when it's closed.
+/// Makes a job, which ends every program in it when it's closed.
 fn new_job() -> io::Result<OwnedHandle> {
     // SAFETY: It gets nothing.
     let job = unsafe { CreateJobObjectW(None, PCWSTR::null()) }.map_err(failed)?;
@@ -192,8 +196,8 @@ pub fn run(container: &OsStr, capabilities: &[Sid], command: &[OsString]) -> io:
     let container = ContainerSid(container.map_err(failed)?);
     let mut capabilities: Vec<_> = capabilities
         .iter()
-        .map(|it| SID_AND_ATTRIBUTES {
-            Sid: it.raw(),
+        .map(|sid| SID_AND_ATTRIBUTES {
+            Sid: sid.raw(),
             Attributes: SE_GROUP_ENABLED as u32,
         })
         .collect();
@@ -244,6 +248,16 @@ pub fn run(container: &OsStr, capabilities: &[Sid], command: &[OsString]) -> io:
     // SAFETY: The same.
     let thread = unsafe { OwnedHandle::from_raw_handle(started.hThread.0) };
 
+    add_to_job(&process, &job)?;
+    // SAFETY: The thread is open.
+    if unsafe { ResumeThread(HANDLE(thread.as_raw_handle())) } == u32::MAX {
+        return Err(last_error());
+    }
+    wait_for(&process)
+}
+
+/// Adds the suspended program `process` to `job`, or ends it if that fails.
+fn add_to_job(process: &OwnedHandle, job: &OwnedHandle) -> io::Result<()> {
     let (raw_job, raw_process) = (job.as_raw_handle(), process.as_raw_handle());
     // SAFETY: Both are open.
     let joined = unsafe { AssignProcessToJobObject(HANDLE(raw_job), HANDLE(raw_process)) };
@@ -256,11 +270,7 @@ pub fn run(container: &OsStr, capabilities: &[Sid], command: &[OsString]) -> io:
             Err(more) => io::Error::other(format!("{error}, and it can't be ended: {more}")),
         });
     }
-    // SAFETY: The thread is open.
-    if unsafe { ResumeThread(HANDLE(thread.as_raw_handle())) } == u32::MAX {
-        return Err(last_error());
-    }
-    wait_for(&process)
+    Ok(())
 }
 
 #[cfg(test)]

@@ -23,6 +23,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check
       - run: scripts/check-notices.py
+      - run: scripts/check-comments.py
       - run: cargo clippy --all-targets --locked
       - run: cargo test --locked -- --include-ignored
 

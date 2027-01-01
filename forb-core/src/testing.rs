@@ -7,6 +7,7 @@ use tempfile::TempDir;
 
 use crate::{Dir, Forb, ForbResult, GameSettings, Instance};
 
+/// A Forb in a temporary folder, which is deleted once it's dropped.
 pub(crate) fn forb() -> (TempDir, Forb) {
     let root = tempfile::tempdir().unwrap();
     let forb = Forb::new(Dir::at(root.path()).unwrap()).unwrap();

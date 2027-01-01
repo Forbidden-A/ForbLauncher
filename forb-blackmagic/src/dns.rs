@@ -13,7 +13,9 @@ mod unix {
 
     use super::{ErrorKind, io};
 
+    /// The class of records that everything on the internet has.
     const INTERNET: c_int = 1;
+    /// How many bytes an answer can have.
     const SPACE: usize = 4096;
 
     /// The whole answer about the records of a `kind` that `name` has, or `NotFound` if there
@@ -47,6 +49,7 @@ mod unix {
     fn ask(name: &CString, kind: u16, answer: &mut [u8]) -> io::Result<c_int> {
         #[link(name = "resolv")]
         unsafe extern "C" {
+            /// Asks about a name, with a state that each thread has for itself.
             fn res_query(
                 name: *const c_char,
                 class: c_int,
@@ -89,15 +92,17 @@ mod unix {
         })
     }
 
-    /// Has more space than the 552 bytes of `struct __res_state` in macOS's `resolv.h`.
+    /// Space for a state, which is more than the 552 bytes of `struct __res_state` in macOS's `resolv.h`.
     #[cfg(target_os = "macos")]
     type RawState = [u64; 128];
 
     #[cfg(target_os = "macos")]
     #[link(name = "resolv")]
     unsafe extern "C" {
+        /// Fills a state with the system's settings.
         #[link_name = "res_9_ninit"]
         fn res_ninit(state: *mut RawState) -> c_int;
+        /// Asks about a name with an own state.
         #[link_name = "res_9_nquery"]
         fn res_nquery(
             state: *mut RawState,
@@ -107,6 +112,7 @@ mod unix {
             answer: *mut u8,
             size: c_int,
         ) -> c_int;
+        /// Frees what a state holds.
         #[link_name = "res_9_ndestroy"]
         fn res_ndestroy(state: *mut RawState);
     }
@@ -117,6 +123,7 @@ mod unix {
 
     #[cfg(target_os = "macos")]
     impl State {
+        /// Reads the system's settings.
         fn new() -> io::Result<Self> {
             let mut state = Box::new([0; 128]);
             // SAFETY: The state has enough space, and is full of zeros as it has to be.
@@ -129,6 +136,7 @@ mod unix {
 
     #[cfg(target_os = "macos")]
     impl Drop for State {
+        /// Frees the state.
         fn drop(&mut self) {
             // SAFETY: It was made by `res_ninit`, and nothing uses it afterwards.
             unsafe { res_ndestroy(&raw mut *self.0) };
@@ -169,10 +177,11 @@ mod windows {
     use super::{ErrorKind, io};
     use crate::windows_text::wide;
 
-    /// Frees the records on drop.
+    /// The records of an answer, freed on drop.
     struct Records(*mut DNS_RECORDA);
 
     impl Drop for Records {
+        /// Frees the records.
         fn drop(&mut self) {
             // SAFETY: The system made this list, and nothing uses it afterwards.
             unsafe { DnsFree(Some(self.0.cast_const().cast()), DnsFreeRecordList) };

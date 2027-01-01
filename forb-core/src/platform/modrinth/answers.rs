@@ -136,6 +136,7 @@ pub(crate) struct Hashes {
 }
 
 impl FullProject {
+    /// What the project is for Forb.
     pub(super) fn kind(&self) -> ProjectKind {
         let is_only_a_pack = self.loaders.iter().all(|it| it == "datapack");
         match self.project_type.as_str() {
@@ -148,6 +149,7 @@ impl FullProject {
         }
     }
 
+    /// The project as a search result.
     pub(super) fn into_project(self) -> Project {
         let kind = self.kind();
         let slug = self.slug.unwrap_or_else(|| self.id.clone());
@@ -164,6 +166,7 @@ impl FullProject {
         }
     }
 
+    /// The project with its long description, links and pictures.
     pub(super) fn into_page(self) -> ProjectPage {
         let links = [
             (LinkKind::Issues, self.issues_url),
@@ -182,10 +185,10 @@ impl FullProject {
             pictures: self
                 .gallery
                 .into_iter()
-                .map(|it| Picture {
-                    full_url: it.raw_url.unwrap_or_else(|| it.url.clone()),
-                    url: it.url,
-                    title: it.title.filter(|it| !it.is_empty()),
+                .map(|picture| Picture {
+                    full_url: picture.raw_url.unwrap_or_else(|| picture.url.clone()),
+                    url: picture.url,
+                    title: picture.title.filter(|it| !it.is_empty()),
                 })
                 .collect(),
             links: links.filter_map(|(kind, url)| Some((kind, url?))).collect(),
@@ -196,6 +199,7 @@ impl FullProject {
 }
 
 impl Hit {
+    /// The hit as a search result.
     pub(super) fn into_project(self, kind: ProjectKind) -> Project {
         let slug = self.slug.unwrap_or_else(|| self.project_id.clone());
         Project {
@@ -219,7 +223,7 @@ impl Version {
         &VERSION_TYPES[..=index.unwrap_or(VERSION_TYPES.len() - 1)]
     }
 
-    /// `None` if it has no file.
+    /// The version as a release, or `None` if it has no file.
     pub(super) fn into_release(self, kind: ProjectKind) -> Option<Release> {
         let index = self.files.iter().position(|it| it.primary).unwrap_or(0);
         let file = self.files.into_iter().nth(index)?;
@@ -245,10 +249,10 @@ impl Version {
                 off: false,
             },
             needs: needs
-                .map(|it| Need {
+                .map(|dependency| Need {
                     platform: Platform::Modrinth,
-                    project: it.project_id,
-                    version: it.version_id,
+                    project: dependency.project_id,
+                    version: dependency.version_id,
                 })
                 .collect(),
             version: ProjectVersion {
@@ -267,12 +271,12 @@ impl Version {
     }
 }
 
+/// What Modrinth calls a version that's neither a beta nor an alpha.
+pub(super) const RELEASE: &str = "release";
+/// What Modrinth calls a beta.
+pub(super) const BETA: &str = "beta";
 /// What Modrinth calls the types of versions, the most stable one first.
 pub(super) const VERSION_TYPES: [&str; 3] = [RELEASE, BETA, "alpha"];
-
-pub(super) const RELEASE: &str = "release";
-
-pub(super) const BETA: &str = "beta";
 
 /// What Modrinth calls a kind of project.
 pub(super) fn kind_name(kind: ProjectKind) -> &'static str {

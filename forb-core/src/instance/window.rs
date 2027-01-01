@@ -10,7 +10,7 @@ use crate::{
     settings::writer::{boolean, quoted},
 };
 
-/// The colour around an instance's window.
+/// The colour of the frame around an instance's window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Frame {
     Pink,
@@ -35,6 +35,7 @@ impl Frame {
         Self::Peach,
     ];
 
+    /// Its name in `instance.kdl`.
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Pink => "pink",
@@ -48,15 +49,17 @@ impl Frame {
         }
     }
 
+    /// The one that `instance.kdl` calls `name`.
     pub(crate) fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|it| it.name() == name)
     }
 
+    /// Any of the frames, for a new instance.
     pub fn random() -> Self {
         fastrand::choice(Self::ALL).unwrap_or(Self::Green)
     }
 
-    /// As 0xRRGGBB.
+    /// The colour as 0xRRGGBB, which is darker at `night`.
     pub fn color(self, night: bool) -> u32 {
         let day = match self {
             Self::Pink => 0xf4b8cb,
@@ -75,20 +78,22 @@ impl Frame {
         }
     }
 
-    /// What frames are mixed with at night, and how much of it.
+    /// What frames are mixed with at night, as 0xRRGGBB.
     const NIGHT: u32 = 0x101c24;
+    /// How much of `NIGHT` is in the result, from 0 to 1.
     const NIGHT_SHARE: f32 = 0.66;
 
-    fn usual(id: &InstanceId) -> Self {
+    /// The one that an instance has until the player chooses, always the same for one ID.
+    fn default_for(id: &InstanceId) -> Self {
         Self::ALL[(seed(id) % Self::ALL.len() as u64) as usize]
     }
 }
 
-/// `share` says how much of `other` is in the result.
+/// The two colours mixed, where `share` from 0 to 1 is how much of `other` is in the result.
 fn mixed(color: u32, other: u32, share: f32) -> u32 {
     [16, 8, 0].into_iter().fold(0, |mixed, shift| {
-        let part = |color: u32| (color >> shift & 0xff) as f32;
-        let part = part(color) * (1. - share) + part(other) * share;
+        let channel = |color: u32| (color >> shift & 0xff) as f32;
+        let part = channel(color) * (1. - share) + channel(other) * share;
         mixed | (part.round() as u32) << shift
     })
 }
@@ -116,6 +121,7 @@ impl Flower {
         Self::White,
     ];
 
+    /// Its name in `instance.kdl`.
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Pink => "pink",
@@ -128,15 +134,17 @@ impl Flower {
         }
     }
 
+    /// The one that `instance.kdl` calls `name`.
     pub(super) fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|it| it.name() == name)
     }
 
+    /// Any of the flowers, for a new instance.
     pub fn random() -> Self {
         fastrand::choice(Self::ALL).unwrap_or(Self::Pink)
     }
 
-    /// The petals of most flowers and of every third one, as 0xRRGGBB.
+    /// The colours of the petals as 0xRRGGBB, first for most flowers and then for every third.
     pub fn petals(self) -> [u32; 2] {
         match self {
             Self::Pink => [0xe9669b, 0xffffff],
@@ -149,14 +157,15 @@ impl Flower {
         }
     }
 
-    fn usual(id: &InstanceId) -> Self {
+    /// The one that an instance has until the player chooses, always the same for one ID.
+    fn default_for(id: &InstanceId) -> Self {
         // Another part of the number than for frames.
         let seed = seed(id) / Frame::ALL.len() as u64;
         Self::ALL[(seed % Self::ALL.len() as u64) as usize]
     }
 }
 
-/// A number that's always the same for one instance.
+/// A number that's always the same for one instance, which is the FNV-1a hash of its ID.
 pub(crate) fn seed(id: &InstanceId) -> u64 {
     let id = id.to_string();
     id.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
@@ -190,6 +199,7 @@ impl Panel {
         Self::Session,
     ];
 
+    /// Its name in `instance.kdl`.
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Mods => "mods",
@@ -203,16 +213,18 @@ impl Panel {
         }
     }
 
+    /// The one that `instance.kdl` calls `name`.
     fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|it| it.name() == name)
     }
 }
 
-/// The panels of an instance's page, none of them twice.
+/// The panels of an instance's page in their order, none of them twice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Panels([Panel; Self::COUNT]);
 
 impl Default for Panels {
+    /// Mods, worlds and how the last game went.
     fn default() -> Self {
         Self([Panel::Mods, Panel::Worlds, Panel::Session])
     }
@@ -221,13 +233,16 @@ impl Default for Panels {
 impl Panels {
     pub const COUNT: usize = 3;
 
+    /// The panels in their order.
     pub fn all(self) -> [Panel; Self::COUNT] {
         self.0
     }
 
+    /// The panels with these names, or `None` if one is unknown or there twice, or if the count is
+    /// wrong.
     pub(super) fn from_names(names: &[String]) -> Option<Self> {
-        let panels: Option<Vec<_>> = names.iter().map(|it| Panel::from_name(it)).collect();
-        let panels: [Panel; Self::COUNT] = panels?.try_into().ok()?;
+        let known: Option<Vec<_>> = names.iter().map(|it| Panel::from_name(it)).collect();
+        let panels: [Panel; Self::COUNT] = known?.try_into().ok()?;
         let [a, b, c] = panels;
         (a != b && b != c && a != c).then_some(Self(panels))
     }
@@ -240,10 +255,10 @@ impl Panels {
             .is_some_and(|it| it != place)
     }
 
-    /// Shows `panel` at `place`, swapping the two if it was elsewhere.
+    /// The panels with `panel` at `place`, which swaps the two if it was elsewhere.
     pub fn with(mut self, place: usize, panel: Panel) -> Self {
-        if let Some(old) = self.0.iter().position(|it| *it == panel) {
-            self.0.swap(old, place);
+        if let Some(old_place) = self.0.iter().position(|it| *it == panel) {
+            self.0.swap(old_place, place);
         } else {
             self.0[place] = panel;
         }
@@ -256,21 +271,21 @@ impl Panels {
 pub enum Scenery {
     #[default]
     NewestScreenshot,
-    /// The name of one of its own screenshots.
+    /// One of the instance's own screenshots, by the name of its file.
     Screenshot(String),
     /// The instance's own picture.
     Icon,
 }
 
 impl Scenery {
-    /// Only takes a plain name, never a path.
+    /// The screenshot in the file `name`, or `None` if that's a path.
     pub(super) fn from_name(name: String) -> Option<Self> {
         let is_plain = Path::new(&name).file_name() == Some(OsStr::new(&name));
         is_plain.then_some(Self::Screenshot(name))
     }
 }
 
-/// What the player chose for an instance's window.
+/// What the player chose for an instance's window and page.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct WindowChoices {
     pub(crate) frame: Option<Frame>,
@@ -280,49 +295,69 @@ pub(crate) struct WindowChoices {
 }
 
 impl WindowChoices {
+    /// The chosen frame, or the default one for `id`.
     pub(crate) fn frame(&self, id: &InstanceId) -> Frame {
-        self.frame.unwrap_or_else(|| Frame::usual(id))
+        self.frame.unwrap_or_else(|| Frame::default_for(id))
     }
 
+    /// The chosen flower, or the default one for `id`.
     pub(crate) fn flower(&self, id: &InstanceId) -> Flower {
-        self.flower.unwrap_or_else(|| Flower::usual(id))
+        self.flower.unwrap_or_else(|| Flower::default_for(id))
     }
 }
 
-/// How many flowers fit into the box of a card, and how fast they come.
-const CARD_FLOWERS: (f32, f32) = (16., 1.93);
-/// The same for the wide window.
-const WIDE_FLOWERS: (f32, f32) = (60., 7.4);
+/// How the flowers in one kind of box grow.
+struct FlowerGrowth {
+    /// How many fit into the box.
+    most: f32,
+    /// How many there are after the first hour.
+    after_an_hour: f32,
+}
+
+/// The flowers in the box of a card.
+const CARD_FLOWERS: FlowerGrowth = FlowerGrowth {
+    most: 16.,
+    after_an_hour: 1.93,
+};
+/// The flowers in the box of the wide window on an instance's page.
+const WIDE_FLOWERS: FlowerGrowth = FlowerGrowth {
+    most: 60.,
+    after_an_hour: 7.4,
+};
 
 impl Instance {
     /// How many flowers grow on its card, where none is a sprout.
     pub fn card_flowers(&self) -> usize {
-        flowers(self.time_played, CARD_FLOWERS)
+        flowers(self.time_played, &CARD_FLOWERS)
     }
 
     /// Like `card_flowers`, for the wide window.
     pub fn wide_flowers(&self) -> usize {
-        flowers(self.time_played, WIDE_FLOWERS)
+        flowers(self.time_played, &WIDE_FLOWERS)
     }
 }
 
-fn flowers(played: Duration, (most, speed): (f32, f32)) -> usize {
+/// How many flowers grew in the time played, fast at first and then slower.
+fn flowers(played: Duration, growth: &FlowerGrowth) -> usize {
     let hours = played.as_secs_f32() / 3600.;
-    (speed * hours.sqrt()).round().min(most) as usize
+    let grown = growth.after_an_hour * hours.sqrt();
+    grown.round().min(growth.most) as usize
 }
 
 impl Forb {
+    /// Chooses the frame of an instance.
     pub async fn set_frame(&self, id: &InstanceId, frame: Frame) -> ForbResult<()> {
         self.change_line(id, "frame", Some(quoted(frame.name())))
             .await
     }
 
+    /// Chooses the flower of an instance.
     pub async fn set_flower(&self, id: &InstanceId, flower: Flower) -> ForbResult<()> {
         self.change_line(id, "flower", Some(quoted(flower.name())))
             .await
     }
 
-    /// Puts another picture behind the instance's glass.
+    /// Chooses the picture behind the instance's glass.
     pub async fn set_scenery(&self, id: &InstanceId, scenery: &Scenery) -> ForbResult<()> {
         let icon = (*scenery == Scenery::Icon).then(|| boolean(true));
         let screenshot = match scenery {
@@ -339,6 +374,7 @@ impl Forb {
         Ok(())
     }
 
+    /// Chooses the panels of an instance's page.
     pub async fn set_panels(&self, id: &InstanceId, panels: Panels) -> ForbResult<()> {
         self.change_config(id, |text| config::with_panels(text, panels))
             .await?;
@@ -371,7 +407,7 @@ mod test_window {
 
     #[test]
     fn flowers_grow() {
-        let after = |hours: u64| flowers(Duration::from_secs(hours * 3600), super::CARD_FLOWERS);
+        let after = |hours: u64| flowers(Duration::from_secs(hours * 3600), &super::CARD_FLOWERS);
         assert_eq!([after(0), after(1), after(34), after(900)], [0, 2, 11, 16]);
     }
 

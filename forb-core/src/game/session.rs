@@ -20,15 +20,15 @@ use crate::{
 const SESSION_VERSION: u32 = 1;
 /// How often Forb looks at a running game.
 const INTERVAL: Duration = Duration::from_secs(2);
-/// How often to look for the game while its sandbox is being set up.
-const SETUP: Duration = Duration::from_millis(100);
+/// How often to look for the game while its sandbox is being set up, and how many times.
+const LOOK_INTERVAL: Duration = Duration::from_millis(100);
 const MOST_LOOKS: usize = 50;
-/// With more samples, two neighbours become one.
+/// How many samples a session has before two neighbours become one.
 const MOST_SAMPLES: usize = 360;
-/// Shorter pauses are hard to notice.
+/// The shortest pause that counts, as shorter ones are hard to notice.
 const SHORTEST_SPIKE: Duration = Duration::from_millis(100);
-/// Pauses before this belong to the start of the game.
-const START: Duration = Duration::from_secs(5);
+/// How long the start of the game takes, whose pauses don't count.
+const START_PHASE: Duration = Duration::from_secs(5);
 const MOST_SPIKES: usize = 200;
 
 /// How a game ran, from its start.
@@ -65,6 +65,7 @@ pub struct Spike {
     pub cause: SpikeCause,
 }
 
+/// Why a game hung.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SpikeCause {
@@ -75,16 +76,19 @@ pub enum SpikeCause {
 }
 
 impl Spike {
+    /// When it happened, counted from the start of the game.
     pub fn at(self) -> Duration {
         Duration::from_millis(self.at)
     }
 
+    /// How long the game hung.
     pub fn took(self) -> Duration {
         Duration::from_millis(self.took)
     }
 }
 
 impl Session {
+    /// How long the game ran.
     pub fn length(&self) -> Duration {
         Duration::from_millis(self.millis)
     }
@@ -99,10 +103,12 @@ impl Session {
         average(&self.samples)
     }
 
+    /// The longest time that the game hung.
     pub fn longest_spike(&self) -> Option<Spike> {
         self.spikes.iter().copied().max_by_key(|it| it.took)
     }
 
+    /// A session that starts now.
     fn new() -> Self {
         Self {
             version: SESSION_VERSION,
@@ -111,6 +117,7 @@ impl Session {
         }
     }
 
+    /// Adds a sample, halving how many there are once there would be too many.
     fn add_sample(&mut self, sample: Sample) {
         self.waiting.push(sample);
         if (self.waiting.len() as u64) < self.step / INTERVAL.as_millis() as u64 {
@@ -124,8 +131,10 @@ impl Session {
         }
     }
 
+    /// Adds a pause if it's long enough and after the start, dropping the oldest one if there are
+    /// too many.
     fn add_spike(&mut self, at: Duration, took: Duration, cause: SpikeCause) {
-        if took < SHORTEST_SPIKE || at < START {
+        if took < SHORTEST_SPIKE || at < START_PHASE {
             return;
         }
         if self.spikes.len() == MOST_SPIKES {
@@ -138,7 +147,7 @@ impl Session {
         });
     }
 
-    /// Blocking.
+    /// Reads a saved session, or returns `None` if there's none that Forb understands, blocking.
     fn load(path: &Path) -> Option<Self> {
         let bytes = fs::read(path).if_there().transpose()?;
         match bytes.and_then(|it| Ok(serde_json::from_slice::<Self>(&it)?)) {
@@ -152,6 +161,7 @@ impl Session {
     }
 }
 
+/// The average of some samples, or `None` without any.
 fn average(samples: &[Sample]) -> Option<Sample> {
     let count = samples.len();
     let cpu: f32 = samples.iter().map(|it| it.cpu).sum();
@@ -170,6 +180,7 @@ pub(super) struct Watched {
 }
 
 impl Watched {
+    /// Starts watching a game.
     pub(super) fn new() -> Self {
         Self {
             started: Instant::now(),
@@ -216,11 +227,11 @@ impl JavaLine {
         }
         // Tags can have more letters and spaces after them.
         let (_, text) = rest.split_once(']')?;
-        let took = text
+        let millis = text
             .contains(" Pause ")
             .then(|| text.rsplit(' ').next()?.strip_suffix("ms")?.parse().ok())
             .flatten();
-        let took = took.and_then(|it: f64| Duration::try_from_secs_f64(it / 1000.).ok());
+        let took = millis.and_then(|it: f64| Duration::try_from_secs_f64(it / 1000.).ok());
         Some(took.map_or(Self::Other, Self::Pause))
     }
 }
@@ -243,7 +254,7 @@ impl GameHandle {
             if game.is_some() {
                 break;
             }
-            Timer::after(SETUP).await;
+            Timer::after(LOOK_INTERVAL).await;
         }
         let mut meter = ProcessMeter::new(game.unwrap_or(process));
         loop {
@@ -278,6 +289,7 @@ impl Forb {
         Ok(blocking::unblock(move || Session::load(&path)).await)
     }
 
+    /// Saves how a game ran.
     pub(super) async fn save_session(&self, path: &Path, session: &Session) -> ForbResult<()> {
         write_safe(&self.inner.dir, path, serde_json::to_vec(session)?).await
     }

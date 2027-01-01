@@ -1,3 +1,5 @@
+//! What macOS writes in its log about things that the sandbox blocked.
+
 use std::path::Path;
 
 use async_process::{Child, ChildStdout, Command, Stdio};
@@ -58,7 +60,7 @@ pub(crate) struct Reports {
 }
 
 impl Reports {
-    /// `None` if the log can't be read.
+    /// Starts listening to the system's log, or returns `None` if that can't be read.
     pub(super) fn listen(tag: &str) -> Option<Self> {
         let mut command = Command::new("/bin/sh");
         command.args(["-c", LOG_PROGRAM, "log"]);
@@ -68,6 +70,7 @@ impl Reports {
         Self::from(command)
     }
 
+    /// Reads the output of `command`, or returns `None` if it can't start.
     pub(crate) fn from(mut command: Command) -> Option<Self> {
         command
             .stdin(Stdio::piped())

@@ -1,8 +1,10 @@
+//! The rules that say on which systems a library or an argument is used.
+
 use std::{collections::HashMap, env, fmt};
 
 use serde::{Deserialize, de::IgnoredAny};
 
-/// Decides whether a library or argument applies.
+/// Allows or disallows a library or an argument if its conditions hold.
 #[derive(Debug, Deserialize)]
 pub(crate) struct Rule {
     pub(crate) action: RuleAction,
@@ -14,7 +16,7 @@ pub(crate) struct Rule {
 }
 
 impl Rule {
-    /// Whether or not every condition holds.
+    /// Whether every condition holds with these `features` on.
     fn matches(&self, platform: Platform, features: &[Feature]) -> bool {
         self.os.as_ref().is_none_or(|os| os.matches(platform))
             && self
@@ -24,8 +26,8 @@ impl Rule {
     }
 }
 
-/// Whether or not `rules` allow something with these `features` on, where the last matching
-/// rule wins.
+/// Whether `rules` allow something with these `features` on, where the last matching rule wins,
+/// no match means no, and no rules mean yes.
 pub(crate) fn allowed(rules: &[Rule], platform: Platform, features: &[Feature]) -> bool {
     if rules.is_empty() {
         return true;
@@ -37,6 +39,7 @@ pub(crate) fn allowed(rules: &[Rule], platform: Platform, features: &[Feature]) 
         .is_some_and(|rule| rule.action == RuleAction::Allow)
 }
 
+/// What a rule does with something that it matches.
 #[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum RuleAction {
@@ -51,9 +54,10 @@ pub(crate) struct OsRule {
     pub(crate) name: Option<OsName>,
     /// Only "x86" in Mojang's JSON.
     pub(crate) arch: Option<String>,
-    /// Regex on the OS version, which never matches here.
+    /// A pattern for the version of the system, which never matches here.
     pub(crate) version: Option<String>,
-    /// Range of OS versions, e.g., Windows 10.0.17134 and later, which never matches here.
+    /// A range of versions of the system, e.g., Windows 10.0.17134 and later, which never
+    /// matches here.
     pub(crate) version_range: Option<IgnoredAny>,
     /// Conditions Forb doesn't know, which never match.
     #[serde(flatten)]
@@ -100,6 +104,7 @@ pub(crate) enum Feature {
     Unknown,
 }
 
+/// A system by Mojang's name for it.
 #[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum OsName {
@@ -126,7 +131,7 @@ impl OsName {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Platform {
     pub(crate) os: OsName,
-    /// Rust's name, e.g., "aarch64".
+    /// The processor by Rust's name for it, e.g., "aarch64".
     pub(crate) arch: &'static str,
 }
 
@@ -141,6 +146,7 @@ impl Platform {
 }
 
 impl fmt::Display for Platform {
+    /// Writes the platform for messages, e.g., "macos aarch64".
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let os = match self.os {
             OsName::Windows => "windows",

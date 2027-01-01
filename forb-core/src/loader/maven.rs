@@ -1,3 +1,5 @@
+//! Maven coordinates, by which mod loaders name their libraries.
+
 /// A Maven coordinate, e.g., "net.neoforged:neoform:1.21.1:mappings@txt".
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct MavenId<'a> {
@@ -9,6 +11,7 @@ pub(super) struct MavenId<'a> {
 }
 
 impl<'a> MavenId<'a> {
+    /// Reads a coordinate, or returns `None` if it has too few or too many parts.
     pub(super) fn parse(text: &'a str) -> Option<Self> {
         let (text, extension) = text.split_once('@').unwrap_or((text, "jar"));
         let mut parts = text.split(':');
@@ -36,7 +39,7 @@ impl<'a> MavenId<'a> {
         format!("{group}/{artifact}/{version}/{artifact}-{version}{classifier}.{extension}")
     }
 
-    /// Whether both are versions of the same library.
+    /// Whether both are the same library, in any version.
     pub(super) fn same_library(&self, other: &Self) -> bool {
         (self.group, self.artifact, self.classifier)
             == (other.group, other.artifact, other.classifier)

@@ -19,6 +19,7 @@ pub(crate) fn check(data: &[u8], signature: &str, purpose: &str) -> ForbResult<(
     check_with(KEY, data, signature, purpose)
 }
 
+/// Fails unless `signature` is by `key`, for `data` and exactly this `purpose`.
 fn check_with(key: &str, data: &[u8], signature: &str, purpose: &str) -> ForbResult<()> {
     let broken = |reason: String| ForbError::BadSignature(reason);
     let key = PublicKey::decode(key.trim()).map_err(|it| broken(it.to_string()))?;

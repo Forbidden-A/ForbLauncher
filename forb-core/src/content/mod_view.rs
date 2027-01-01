@@ -46,8 +46,9 @@ pub enum ShownMods {
 impl ShownMods {
     pub const ALL: [Self; 3] = [Self::All, Self::Own, Self::Packs];
 
-    fn has(self, found: &Mod) -> bool {
-        let is_from_pack = found.is_from_modpack || found.pack.is_some();
+    /// Whether the list shows `one`.
+    fn has(self, one: &Mod) -> bool {
+        let is_from_pack = one.is_from_modpack || one.pack.is_some();
         match self {
             Self::All => true,
             Self::Own => !is_from_pack,
@@ -72,7 +73,7 @@ pub struct ModView {
 pub enum ModLine {
     /// The name of a group, or `None` for the mods without one, and how many it has.
     Group(Option<String>, usize),
-    /// The place of a mod in the content.
+    /// The place of a mod in `InstanceContent::mods`.
     Mod(usize),
 }
 
@@ -82,14 +83,13 @@ impl InstanceContent {
     pub fn mod_lines(&self, view: &ModView, updates: &HashSet<String>) -> Vec<ModLine> {
         let text = view.text.to_lowercase();
         let is_shown = |index: &usize| {
-            let found = &self.mods[*index];
-            let id = found.id.as_deref().unwrap_or_default();
-            view.shown.has(found)
-                && (found.name.to_lowercase().contains(&text) || id.contains(&text))
+            let one = &self.mods[*index];
+            let id = one.id.as_deref().unwrap_or_default();
+            view.shown.has(one) && (one.name.to_lowercase().contains(&text) || id.contains(&text))
         };
         let mut order: Vec<_> = (0..self.mods.len()).filter(is_shown).collect();
 
-        // They have the order of their names, which stays among equals.
+        // The mods are sorted by name already, which stays so among equals.
         match view.sort {
             ModSort::Name => {}
             ModSort::Updates => {
@@ -116,7 +116,8 @@ impl InstanceContent {
     }
 }
 
-/// Puts the groups between the mods in `order`, hiding what's in the ones of `closed`.
+/// The lines for the mods in `order`, sorted into groups if there are any, without the mods in
+/// the groups of `closed`.
 fn lines(mods: &[Mod], order: &[usize], closed: &HashSet<Option<String>>) -> Vec<ModLine> {
     let mut groups: BTreeMap<(bool, String), Vec<usize>> = BTreeMap::new();
     for index in order {
@@ -125,13 +126,13 @@ fn lines(mods: &[Mod], order: &[usize], closed: &HashSet<Option<String>>) -> Vec
         let key = (group.is_none(), group.unwrap_or_default());
         groups.entry(key).or_default().push(*index);
     }
-    if groups.keys().all(|(is_none, _)| *is_none) {
+    if groups.keys().all(|(has_none, _)| *has_none) {
         return order.iter().copied().map(ModLine::Mod).collect();
     }
 
     let mut lines = Vec::new();
-    for ((is_none, name), places) in groups {
-        let name = (!is_none).then_some(name);
+    for ((has_none, name), places) in groups {
+        let name = (!has_none).then_some(name);
         lines.push(ModLine::Group(name.clone(), places.len()));
         if !closed.contains(&name) {
             lines.extend(places.into_iter().map(ModLine::Mod));

@@ -12,6 +12,7 @@ use gpui_kit::{
 use super::{SettingsForm, with_text};
 use crate::{texts::texts, theme::look, ui, widgets};
 
+/// Where a game can start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum PlaceKind {
     Menu,
@@ -20,11 +21,13 @@ pub(super) enum PlaceKind {
 }
 
 impl SettingsForm {
+    /// Takes over the typed size of the window.
     pub(super) fn read_size(&mut self, cx: &App) {
         let (width, height) = (ui::text_of(&self.width, cx), ui::text_of(&self.height, cx));
         self.settings.window.read_size(&width, &height);
     }
 
+    /// Takes over the typed commands.
     pub(super) fn read_commands(&mut self, cx: &App) {
         self.settings.commands = Commands {
             before: ui::typed(&self.before, cx),
@@ -33,38 +36,43 @@ impl SettingsForm {
         };
     }
 
+    /// Takes over where the game starts.
     pub(super) fn read_place(&mut self, cx: &App) {
-        self.settings.start_in = ui::typed(&self.place, cx).and_then(|it| match self.place_kind {
-            PlaceKind::Menu => None,
-            PlaceKind::World => Some(StartIn::World(it)),
-            PlaceKind::Server => Some(StartIn::Server(it)),
-        });
+        self.settings.start_in =
+            ui::typed(&self.place, cx).and_then(|place| match self.place_kind {
+                PlaceKind::Menu => None,
+                PlaceKind::World => Some(StartIn::World(place)),
+                PlaceKind::Server => Some(StartIn::Server(place)),
+            });
     }
 
+    /// Takes over the typed variables, and notes one that's wrong.
     pub(super) fn read_variables(&mut self, cx: &App) {
         let text = self.variables.read(cx).value();
         self.bad_variable = self.settings.read_variables(&text);
     }
 
+    /// The field for variables.
     pub(super) fn variables(&self, cx: &App) -> impl IntoElement {
         let texts = texts(cx);
         let hint = match self.global {
-            Some(_) => texts.variables_of_instance,
-            None => texts.variables_hint,
+            Some(_) => texts.settings.variables_of_instance,
+            None => texts.settings.variables_hint,
         };
         let problem = self
             .bad_variable
             .as_ref()
-            .map(|line| (texts.bad_variable)(line));
+            .map(|line| (texts.settings.bad_variable)(line));
 
         with_text(
-            widgets::setting(texts.variables, Some(hint.into()), div(), cx),
+            widgets::setting(texts.settings.variables, Some(hint.into()), div(), cx),
             &self.variables,
             problem,
             cx,
         )
     }
 
+    /// The size of the game's window.
     pub(super) fn window(&self, cx: &App) -> Div {
         let texts = texts(cx);
         let input = |state: &Entity<InputState>| div().w(px(84.)).child(Input::new(state));
@@ -73,31 +81,34 @@ impl SettingsForm {
             .child(input(&self.width))
             .child("×")
             .child(input(&self.height));
-        widgets::setting(texts.window_size, Some(texts.window_hint.into()), size, cx)
+        widgets::setting(
+            texts.settings.window_size,
+            Some(texts.settings.window_hint.into()),
+            size,
+            cx,
+        )
     }
 
+    /// Where the game starts.
     pub(super) fn start_in(&self, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let kinds = [
-            (PlaceKind::Menu, texts.main_menu.into()),
-            (PlaceKind::World, texts.one_world.into()),
-            (PlaceKind::Server, texts.one_server.into()),
+            (PlaceKind::Menu, texts.settings.main_menu.into()),
+            (PlaceKind::World, texts.common.one_world.into()),
+            (PlaceKind::Server, texts.settings.one_server.into()),
         ];
-        let view = cx.weak_entity();
-        let choose = move |kind, _: &mut Window, cx: &mut App| {
-            let _ = view.update(cx, |this, cx| {
-                this.place_kind = kind;
-                this.read_place(cx);
-                this.changed(cx);
-            });
-        };
+        let choose = ui::on_choice(cx, |this: &mut Self, kind, _, cx| {
+            this.place_kind = kind;
+            this.read_place(cx);
+            this.changed(cx);
+        });
         let hint = match self.place_kind {
             PlaceKind::Menu => None,
-            PlaceKind::World => Some(texts.world_folder_hint.into()),
-            PlaceKind::Server => Some(texts.server_address_hint.into()),
+            PlaceKind::World => Some(texts.settings.world_folder_hint.into()),
+            PlaceKind::Server => Some(texts.settings.server_address_hint.into()),
         };
         let choices = widgets::choices("start-in", kinds, self.place_kind, choose, cx);
-        let line = widgets::setting(texts.starts_in, hint, choices, cx);
+        let line = widgets::setting(texts.settings.starts_in, hint, choices, cx);
         if self.place_kind == PlaceKind::Menu {
             return line;
         }
@@ -108,12 +119,13 @@ impl SettingsForm {
             .child(div().pb(px(14.)).child(Input::new(&self.place)))
     }
 
+    /// The fields for the player's own commands.
     pub(super) fn commands(&self, cx: &App) -> Div {
         let texts = texts(cx);
         let lines = [
-            (texts.command_before, &self.before),
-            (texts.command_wrapper, &self.wrapper),
-            (texts.command_after, &self.after),
+            (texts.settings.command_before, &self.before),
+            (texts.settings.command_wrapper, &self.wrapper),
+            (texts.settings.command_after, &self.after),
         ]
         .map(|(name, input)| {
             let input = div()
@@ -134,9 +146,9 @@ impl SettingsForm {
                     .child(
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(texts.commands),
+                            .child(texts.settings.commands),
                     )
-                    .child(widgets::hint(texts.commands_hint, cx)),
+                    .child(widgets::hint(texts.settings.commands_hint, cx)),
             )
             .children(lines)
     }

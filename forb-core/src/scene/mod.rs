@@ -38,9 +38,12 @@ const BACKGROUND_WIDTH: u32 = 160;
 const BACKGROUND_BLUR: f32 = 0.05;
 /// How wide the background is behind a player, where shapes can still be seen.
 const FOCUS_WIDTH: u32 = 640;
+/// How far out of focus it is there, compared to its width.
 const FOCUS_BLUR: f32 = 0.022;
 /// How many screenshots Forb tries until one of them can be read.
 const TRIES: usize = 3;
+/// What everything without an instance is drawn with.
+const NEW_SEED: u64 = 3;
 
 /// When a window is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -52,10 +55,17 @@ pub enum Daylight {
 }
 
 impl Daylight {
+    /// The light that fits a theme, without any lights on.
+    pub fn of_theme(is_dark: bool) -> Self {
+        if is_dark { Self::Night } else { Self::Day }
+    }
+
+    /// Whether it's dark outside, also with the light on.
     pub fn is_night(self) -> bool {
         self != Self::Day
     }
 
+    /// Its name in the keys of saved pictures.
     fn name(self) -> &'static str {
         match self {
             Self::Day => "day",
@@ -99,6 +109,7 @@ impl WindowShape {
         }
     }
 
+    /// Its name in the keys of saved pictures.
     fn name(self) -> &'static str {
         match self {
             Self::Tile => "tile",
@@ -197,9 +208,6 @@ fn newest_picture(paths: &[PathBuf], width: u32) -> RgbImage {
     )
 }
 
-/// What everything without an instance is drawn with.
-const NEW_SEED: u64 = 3;
-
 /// Draws the window of `instance`, or reads it if that happened before, blocking.
 fn window(
     dir: &Dir,
@@ -266,7 +274,7 @@ fn source_of(instance: &Instance) -> ForbResult<Option<PathBuf>> {
     Ok(newest.into_iter().next().map(|it| it.path))
 }
 
-/// Differs between two windows that don't look the same, blocking.
+/// The key of a window, which differs between two that don't look the same, blocking.
 fn key(source: Option<&Path>, instance: &Instance, shape: WindowShape, light: Daylight) -> String {
     hashed(&format!(
         "{DRAWING_VERSION} {:?} {light:?} {source:?} {:?} {}",
@@ -276,16 +284,17 @@ fn key(source: Option<&Path>, instance: &Instance, shape: WindowShape, light: Da
     ))
 }
 
+/// A short hash of `what`, for file names.
 fn hashed(what: &str) -> String {
     hex::encode(&Sha1::digest(what)[..8])
 }
 
-/// Blocking.
+/// When the file at `path` changed last, or `None` if that's unknown, blocking.
 fn changed_at(path: &Path) -> Option<SystemTime> {
     fs::metadata(path).ok()?.modified().ok()
 }
 
-/// Blocking.
+/// Reads any kind of picture, or returns `None` with a warning if that fails, blocking.
 pub(crate) fn read(path: &Path) -> Option<DynamicImage> {
     let picture = ImageReader::open(path)
         .and_then(|it| it.with_guessed_format())
@@ -300,7 +309,7 @@ pub(crate) fn read(path: &Path) -> Option<DynamicImage> {
     }
 }
 
-/// Blocking.
+/// Reads a window that was drawn before, or returns `None` if there's none, blocking.
 fn read_cached(path: &Path) -> Option<RgbaImage> {
     let picture = ImageReader::open(path).ok()?.decode().ok()?;
     Some(picture.into_rgba8())
@@ -352,7 +361,7 @@ fn fitting(picture: &DynamicImage, shape: WindowShape) -> RgbImage {
         .into_rgb8()
 }
 
-/// Puts blue first.
+/// Turns `picture` into a `Drawing`, which has blue first.
 pub(crate) fn drawing(picture: RgbaImage) -> Drawing {
     let (width, height) = picture.dimensions();
     let mut pixels = picture.into_raw();

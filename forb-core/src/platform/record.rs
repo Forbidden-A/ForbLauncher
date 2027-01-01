@@ -1,3 +1,6 @@
+//! What Forb knows about an instance's files: which project each one is from, and how to undo
+//! updates.
+
 use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
     fs,
@@ -40,6 +43,7 @@ impl InstalledProject {
         self.platform == project.platform && self.project == project.id
     }
 
+    /// The project without its version.
     pub(crate) fn key(&self) -> ProjectKey {
         (self.platform, self.project.clone())
     }
@@ -159,7 +163,7 @@ fn forget_unknown(record: &mut Value) {
 }
 
 impl ContentRecord {
-    /// Missing or broken means that nothing is known, blocking.
+    /// Reads `content.json`, where a missing or broken one means that nothing is known, blocking.
     pub(super) fn load(path: &Path) -> Self {
         let Some(read) = fs::read(path).if_there().transpose() else {
             return Self::default();
@@ -210,6 +214,7 @@ impl ContentRecord {
         self.twins.retain(|it| origins.contains(&it.origin));
     }
 
+    /// The text of `content.json`.
     pub(super) fn into_json(mut self) -> serde_json::Result<Vec<u8>> {
         self.version = RECORD_VERSION;
         serde_json::to_vec_pretty(&self)

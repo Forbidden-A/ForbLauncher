@@ -9,7 +9,7 @@ use std::{
 
 use chrono::{DateTime, Utc};
 use directories::BaseDirs;
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, OpenFlags, Row};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::Value;
 
@@ -17,7 +17,10 @@ use super::{
     Candidate, ImportProblem, ImportableInstance, OtherLauncher, ini::split_arguments,
     prism::Details,
 };
-use crate::{ForbError, ForbResult, GameSettings, Loader, LoaderKind, game::is_launchers};
+use crate::{
+    ForbError, ForbResult, GameSettings, Loader, LoaderKind, game::is_launchers,
+    metadata::parse_json,
+};
 
 /// What Mojang's launcher and its versions keep next to the game's files.
 const NOT_THE_GAMES: [&str; 9] = [
@@ -68,7 +71,7 @@ pub(super) fn candidates(launcher: OtherLauncher) -> ForbResult<Vec<Candidate>> 
     }
 }
 
-/// Blocks.
+/// The instances of a launcher whose files are in `root`, blocking.
 pub(super) fn candidates_in(launcher: OtherLauncher, root: &Path) -> ForbResult<Vec<Candidate>> {
     match launcher {
         OtherLauncher::Prism | OtherLauncher::MultiMc => Ok(Vec::new()),
@@ -80,7 +83,7 @@ pub(super) fn candidates_in(launcher: OtherLauncher, root: &Path) -> ForbResult<
     }
 }
 
-/// What `read` finds in every folder in `root`.
+/// What `read` finds in every folder in `root`, blocking.
 fn folders(
     root: &Path,
     read: fn(&Path, String) -> Option<Candidate>,
@@ -93,8 +96,9 @@ fn folders(
     Ok(found)
 }
 
+/// Reads a JSON file, or returns `None` if that fails, blocking.
 fn json<T: DeserializeOwned>(path: &Path) -> Option<T> {
-    serde_json::from_slice(&fs::read(path).ok()?).ok()
+    parse_json(path).ok()
 }
 
 /// What a launcher's text with arguments says, or nothing.
@@ -171,10 +175,11 @@ struct CurseForgeLoader {
     name: String,
 }
 
+/// Reads an instance of the CurseForge app, blocking.
 fn curseforge(path: &Path, folder: String) -> Option<Candidate> {
     let found: CurseForgeInstance = json(&path.join("minecraftinstance.json"))?;
-    let loader = found.base_mod_loader.and_then(|it| {
-        let (name, version) = it.name.split_once('-')?;
+    let loader = found.base_mod_loader.and_then(|found_loader| {
+        let (name, version) = found_loader.name.split_once('-')?;
         let version = version
             .strip_suffix(&format!("-{}", found.game_version))
             .unwrap_or(version);
@@ -230,6 +235,7 @@ struct GdLoader {
     version: String,
 }
 
+/// Reads an instance of GDLauncher, blocking.
 fn gdlauncher(path: &Path, folder: String) -> Option<Candidate> {
     let found: GdInstance = json(&path.join("instance.json"))?;
     let version = found.game_configuration.version.unwrap_or_default();
@@ -275,6 +281,7 @@ struct AtLoader {
     version: String,
 }
 
+/// Reads an instance of ATLauncher, blocking.
 fn atlauncher(path: &Path, folder: String) -> Option<Candidate> {
     let found: AtInstance = json(&path.join("instance.json"))?;
     let about = found.launcher;
@@ -293,7 +300,27 @@ fn atlauncher(path: &Path, folder: String) -> Option<Candidate> {
     Some(candidate)
 }
 
-/// Modrinth App keeps everything about its instances in a database.
+/// The error for a database that can't be read.
+fn broken_database(error: rusqlite::Error) -> ForbError {
+    ForbError::from(io::Error::other(error))
+}
+
+/// Opens a copy of Modrinth App's database, which is there until the folder is dropped, as the app
+/// can go on using the original, blocking.
+fn modrinth_database(root: &Path) -> ForbResult<(tempfile::TempDir, Connection)> {
+    let copy = tempfile::tempdir()?;
+    for name in ["app.db", "app.db-wal"] {
+        let from = root.join(name);
+        if from.is_file() {
+            fs::copy(from, copy.path().join(name))?;
+        }
+    }
+    let path = copy.path().join("app.db");
+    let database = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE);
+    Ok((copy, database.map_err(broken_database)?))
+}
+
+/// Reads the instances of Modrinth App, which has everything about them in a database, blocking.
 fn modrinth(root: &Path) -> ForbResult<Vec<Candidate>> {
     const NEW: &str = "SELECT i.path, i.name, i.icon_path, c.game_version, c.loader,
             c.loader_version, i.last_played, i.submitted_time_played + i.recent_time_played
@@ -303,56 +330,46 @@ fn modrinth(root: &Path) -> ForbResult<Vec<Candidate>> {
             mod_loader_version, last_played, submitted_time_played + recent_time_played
         FROM profiles";
 
-    let failed = |error: rusqlite::Error| ForbError::from(io::Error::other(error));
-    // The app can go on using the original.
-    let copy = tempfile::tempdir()?;
-    for name in ["app.db", "app.db-wal"] {
-        let from = root.join(name);
-        if from.is_file() {
-            fs::copy(from, copy.path().join(name))?;
-        }
-    }
-    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE;
-    let database =
-        Connection::open_with_flags(copy.path().join("app.db"), flags).map_err(failed)?;
+    let (_copy, database) = modrinth_database(root)?;
     // The player can keep the instances somewhere else.
     let elsewhere = database.query_row("SELECT custom_dir FROM settings", [], |row| {
         row.get::<_, Option<String>>(0)
     });
     let elsewhere = elsewhere.ok().flatten().map(PathBuf::from);
-    let folder = elsewhere.filter(|it| it.is_absolute());
-    let folder = folder.unwrap_or_else(|| root.to_path_buf());
+    let chosen_folder = elsewhere.filter(|it| it.is_absolute());
+    let folder = chosen_folder.unwrap_or_else(|| root.to_path_buf());
     let mut query = database
         .prepare(NEW)
         .or_else(|_| database.prepare(OLD))
-        .map_err(failed)?;
+        .map_err(broken_database)?;
     let found: Result<Vec<_>, _> = query
-        .query_map([], |row| {
-            let path: String = row.get(0)?;
-            let version_id: String = row.get(3)?;
-            let loader: String = row.get(4)?;
-            let loader_version: Option<String> = row.get(5)?;
-            let icon: Option<PathBuf> = row.get::<_, Option<String>>(2)?.map(Into::into);
-            let last: Option<i64> = row.get(6)?;
-            let time: i64 = row.get(7)?;
-
-            let loader = Some((loader, loader_version.unwrap_or_default()));
-            let minecraft = folder.join("profiles").join(&path);
-            let launcher = OtherLauncher::ModrinthApp;
-            let mut candidate =
-                candidate(launcher, path, row.get(1)?, version_id, loader, minecraft);
-            candidate.icon = icon.filter(|it| it.is_file());
-            let last = last.and_then(|it| u64::try_from(it).ok());
-            candidate.details.last_played =
-                last.map(|it| SystemTime::UNIX_EPOCH + Duration::from_secs(it));
-            candidate.details.time_played = Duration::from_secs(time.try_into().unwrap_or(0));
-            Ok(candidate)
-        })
-        .map_err(failed)?
+        .query_map([], |row| modrinth_candidate(row, &folder))
+        .map_err(broken_database)?
         .collect();
-    let mut found = found.map_err(failed)?;
+    let mut found = found.map_err(broken_database)?;
     found.retain(|it| it.minecraft.is_dir());
     Ok(found)
+}
+
+/// Reads one instance of Modrinth App, whose files are in `folder`.
+fn modrinth_candidate(row: &Row<'_>, folder: &Path) -> rusqlite::Result<Candidate> {
+    let path: String = row.get(0)?;
+    let version_id: String = row.get(3)?;
+    let loader: String = row.get(4)?;
+    let loader_version: Option<String> = row.get(5)?;
+    let icon: Option<PathBuf> = row.get::<_, Option<String>>(2)?.map(Into::into);
+    let last: Option<i64> = row.get(6)?;
+    let time: i64 = row.get(7)?;
+
+    let loader = Some((loader, loader_version.unwrap_or_default()));
+    let minecraft = folder.join("profiles").join(&path);
+    let launcher = OtherLauncher::ModrinthApp;
+    let mut candidate = candidate(launcher, path, row.get(1)?, version_id, loader, minecraft);
+    candidate.icon = icon.filter(|it| it.is_file());
+    let last = last.and_then(|it| u64::try_from(it).ok());
+    candidate.details.last_played = last.map(|it| SystemTime::UNIX_EPOCH + Duration::from_secs(it));
+    candidate.details.time_played = Duration::from_secs(time.try_into().unwrap_or(0));
+    Ok(candidate)
 }
 
 /// `launcher_profiles.json` of Mojang's launcher.
@@ -397,8 +414,8 @@ struct InstalledLibrary {
 }
 
 impl InstalledVersion {
-    /// Mod loaders are one of their own libraries, except for NeoForge, which only tells the
-    /// game its version.
+    /// The ID and version of its mod loader, which is one of the libraries, except for NeoForge,
+    /// which only tells the game its version.
     fn loader(&self) -> Option<(String, String)> {
         let mut arguments = self.arguments.game.iter().filter_map(Value::as_str);
         if arguments.any(|it| it == "--fml.neoForgeVersion") {
@@ -422,6 +439,7 @@ impl InstalledVersion {
     }
 }
 
+/// Reads the installations of Mojang's launcher, blocking.
 fn official(root: &Path) -> ForbResult<Vec<Candidate>> {
     let files = [
         "launcher_profiles.json",
@@ -436,35 +454,45 @@ fn official(root: &Path) -> ForbResult<Vec<Candidate>> {
     let not_the_games: Vec<_> = names
         .filter(|it| NOT_THE_GAMES.contains(&it.as_str()) || is_launchers(it))
         .collect();
-    let mut candidates = Vec::new();
-    for (id, profile) in profiles {
-        let version = profile.last_version_id;
-        let path = root.join(format!("versions/{version}/{version}.json"));
-        let installed = json::<InstalledVersion>(&path);
-        let parent = installed.as_ref().and_then(|it| it.inherits_from.clone());
-        let (version_id, loader) = match (parent, &installed) {
-            (Some(parent), Some(installed)) => {
-                let loader = installed.loader();
-                let unknown = || (version.clone(), String::new());
-                (parent, Some(loader.unwrap_or_else(unknown)))
-            }
-            _ => (version.clone(), None),
-        };
-        let name = match (profile.name.as_str(), version.as_str()) {
-            ("", "latest-release") => "Latest release".to_owned(),
-            ("", "latest-snapshot") => "Latest snapshot".to_owned(),
-            ("", version) => version.to_owned(),
-            (name, _) => name.to_owned(),
-        };
-        let minecraft = profile.game_dir.unwrap_or_else(|| root.to_path_buf());
-        let launcher = OtherLauncher::Official;
-        let mut candidate = candidate(launcher, id, name, version_id, loader, minecraft);
-        if candidate.minecraft == root {
-            candidate.left_out.clone_from(&not_the_games);
+    let candidates = profiles
+        .into_iter()
+        .map(|(id, profile)| official_candidate(root, id, profile, &not_the_games));
+    Ok(candidates.collect())
+}
+
+/// Reads one installation of Mojang's launcher, where `not_the_games` are the names in `root` that
+/// belong to the launcher itself, blocking.
+fn official_candidate(
+    root: &Path,
+    id: String,
+    profile: Profile,
+    not_the_games: &[String],
+) -> Candidate {
+    let version = profile.last_version_id;
+    let path = root.join(format!("versions/{version}/{version}.json"));
+    let installed = json::<InstalledVersion>(&path);
+    let parent = installed.as_ref().and_then(|it| it.inherits_from.clone());
+    let (version_id, loader) = match (parent, &installed) {
+        (Some(parent), Some(installed)) => {
+            let loader = installed.loader();
+            let unknown = || (version.clone(), String::new());
+            (parent, Some(loader.unwrap_or_else(unknown)))
         }
-        candidate.settings.java_arguments = java_arguments(profile.java_args.as_deref());
-        candidate.details.last_played = profile.last_used.map(Into::into);
-        candidates.push(candidate);
+        _ => (version.clone(), None),
+    };
+    let name = match (profile.name.as_str(), version.as_str()) {
+        ("", "latest-release") => "Latest release".to_owned(),
+        ("", "latest-snapshot") => "Latest snapshot".to_owned(),
+        ("", version) => version.to_owned(),
+        (name, _) => name.to_owned(),
+    };
+    let minecraft = profile.game_dir.unwrap_or_else(|| root.to_path_buf());
+    let launcher = OtherLauncher::Official;
+    let mut candidate = candidate(launcher, id, name, version_id, loader, minecraft);
+    if candidate.minecraft == root {
+        candidate.left_out = not_the_games.to_vec();
     }
-    Ok(candidates)
+    candidate.settings.java_arguments = java_arguments(profile.java_args.as_deref());
+    candidate.details.last_played = profile.last_used.map(Into::into);
+    candidate
 }

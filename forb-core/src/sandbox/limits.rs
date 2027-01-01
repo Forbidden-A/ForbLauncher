@@ -1,3 +1,5 @@
+//! Which folders a game may never use, or only if the player insists.
+
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -143,6 +145,7 @@ pub(super) fn is_telling(path: &Path, home: &Path) -> bool {
     !is_apples && TELLING_IN_LIBRARY.iter().any(|it| inside.starts_with(it))
 }
 
+/// Whether `path` is in a folder of Windows itself.
 #[cfg(windows)]
 fn is_of_windows(path: &Path) -> bool {
     // The drive and its root come first.
@@ -151,6 +154,7 @@ fn is_of_windows(path: &Path) -> bool {
     first.is_some_and(|first| OF_WINDOWS.iter().any(|it| it.eq_ignore_ascii_case(&first)))
 }
 
+/// Whether the first part of `inside` is hidden.
 fn is_hidden(inside: &Path) -> bool {
     let first = inside.components().next();
     first.is_some_and(|it| it.as_os_str().to_string_lossy().starts_with('.'))

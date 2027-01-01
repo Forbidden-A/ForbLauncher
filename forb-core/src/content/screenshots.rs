@@ -1,3 +1,5 @@
+//! Screenshots: listing, sorting, renaming, sharing and deleting them.
+
 use std::{
     cmp::Reverse,
     fs,
@@ -8,9 +10,10 @@ use tracing::info;
 use super::{Screenshot, entries};
 use crate::{
     Forb, ForbError, ForbResult, InstanceId, Scenery, http::ApiBody, trash::move_to_trash,
+    write::is_same_file,
 };
 
-/// Keeps pictures for everyone who has their address, without an account.
+/// The address of a site that keeps pictures for everyone who has their link.
 const UPLOAD: &str = "https://catbox.moe/user/api.php";
 
 /// How the screenshots are sorted.
@@ -25,6 +28,7 @@ pub enum ScreenshotSort {
 impl ScreenshotSort {
     pub const ALL: [Self; 3] = [Self::Newest, Self::Oldest, Self::Name];
 
+    /// Its name in the settings file.
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Newest => "newest",
@@ -33,13 +37,14 @@ impl ScreenshotSort {
         }
     }
 
+    /// The one that the settings file calls `name`.
     pub(crate) fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|it| it.name() == name)
     }
 }
 
-/// The places in `all` of the screenshots to show, in groups of the same instance or in a
-/// single one.
+/// The places in `all` of the screenshots that `shows` allows, in groups of the same instance or
+/// in a single one.
 pub fn arrange_screenshots(
     all: &[(InstanceId, Screenshot)],
     sort: ScreenshotSort,
@@ -53,17 +58,17 @@ pub fn arrange_screenshots(
     match sort {
         ScreenshotSort::Newest => shown.sort_by_key(|it| Reverse(taken_at(it))),
         ScreenshotSort::Oldest => shown.sort_by_key(taken_at),
-        ScreenshotSort::Name => shown.sort_by_cached_key(|it| {
-            let name = all[*it].1.path.file_name().unwrap_or_default();
+        ScreenshotSort::Name => shown.sort_by_cached_key(|index| {
+            let name = all[*index].1.path.file_name().unwrap_or_default();
             name.to_string_lossy().to_lowercase()
         }),
     }
     let mut groups: Vec<Vec<usize>> = Vec::new();
     for index in shown {
-        let own = groups
+        let fitting = groups
             .iter_mut()
             .find(|it| !is_grouped || all[it[0]].0 == all[index].0);
-        match own {
+        match fitting {
             Some(group) => group.push(index),
             None => groups.push(vec![index]),
         }
@@ -71,7 +76,7 @@ pub fn arrange_screenshots(
     groups
 }
 
-/// Newest first, blocking.
+/// The screenshots in a `minecraft` folder, newest first, blocking.
 pub(crate) fn list(minecraft: &Path) -> ForbResult<Vec<Screenshot>> {
     let mut screenshots = Vec::new();
     for (path, name) in entries(&minecraft.join("screenshots"))? {
@@ -99,8 +104,8 @@ impl Forb {
         blocking::unblock(move || {
             let mut all = Vec::new();
             for (id, minecraft) in folders {
-                let own = list(&minecraft)?.into_iter();
-                all.extend(own.map(|it| (id.clone(), it)));
+                let screenshots = list(&minecraft)?.into_iter();
+                all.extend(screenshots.map(|it| (id.clone(), it)));
             }
             all.sort_by_key(|(_, it)| Reverse(it.taken_at));
             Ok(all)
@@ -108,19 +113,17 @@ impl Forb {
         .await
     }
 
-    /// Gives a screenshot another name, without its ending, returning where it is now.
+    /// Gives a screenshot another name, which comes without its ending, returning where it is now.
     pub async fn rename_screenshot(&self, path: &Path, name: &str) -> ForbResult<PathBuf> {
         let name = name.trim();
         if name.is_empty() || name.contains(['/', '\\', ':']) || name.starts_with('.') {
             return Err(ForbError::UnsafePath(name.into()));
         }
-        let new = format!("{name}.png");
-        let to = path.with_file_name(&new);
+        let new_name = format!("{name}.png");
+        let to = path.with_file_name(&new_name);
         let from = path.to_path_buf();
         let renamed = blocking::unblock(move || {
-            // "A.png" is the same file as "a.png" on most Macs.
-            let is_same = fs::canonicalize(&to).ok() == fs::canonicalize(&from).ok();
-            if to.exists() && !is_same {
+            if to.exists() && !is_same_file(&to, &from) {
                 return Err(ForbError::NameTaken(to.display().to_string()));
             }
             fs::rename(&from, &to)?;
@@ -129,12 +132,12 @@ impl Forb {
         })
         .await?;
 
-        // A window can show it by its name.
-        let old = path.file_name().unwrap_or_default().to_string_lossy();
-        let shown = Scenery::Screenshot(old.into_owned());
+        // An instance's window can show it by its name.
+        let old_name = path.file_name().unwrap_or_default().to_string_lossy();
+        let old_scenery = Scenery::Screenshot(old_name.into_owned());
         for instance in self.instances().instances {
-            if instance.scenery == shown && path.starts_with(instance.minecraft_folder()) {
-                let scenery = Scenery::Screenshot(new.clone());
+            if instance.scenery == old_scenery && path.starts_with(instance.minecraft_folder()) {
+                let scenery = Scenery::Screenshot(new_name.clone());
                 self.set_scenery(&instance.id, &scenery).await?;
             }
         }
@@ -153,13 +156,13 @@ impl Forb {
         .await
     }
 
-    /// Uploads a screenshot to catbox.moe, returning an address that everyone can see.
+    /// Uploads a screenshot to catbox.moe, returning an address that everyone can open.
     pub async fn upload_screenshot(&self, path: &Path) -> ForbResult<String> {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         let picture = async_fs::read(path).await?;
-        let body = ApiBody::Files {
+        let body = ApiBody::FormWithPng {
             fields: vec![("reqtype", "fileupload".into())],
-            file: ("fileToUpload", name.into_owned(), picture),
+            png: ("fileToUpload", name.into_owned(), picture),
         };
         let answer = self.inner.network.ask(UPLOAD, body).await?;
         let address = answer.trim();

@@ -1,7 +1,9 @@
+//! What a mod's jar says about it, in the formats of every mod loader.
+
 use std::{
     collections::BTreeMap,
     fs::File,
-    io::{Cursor, Read},
+    io::{Cursor, Read, Seek},
     path::Path,
 };
 
@@ -15,11 +17,18 @@ use crate::{
     archive::{ZipFile, read_zip},
 };
 
-/// Descriptions that are bigger aren't read.
+const NEOFORGE: &str = "META-INF/neoforge.mods.toml";
+const FORGE: &str = "META-INF/mods.toml";
+const FABRIC: &str = "fabric.mod.json";
+const QUILT: &str = "quilt.mod.json";
+/// The description of mods for Forge before 1.13.
+const OLD_FORGE: &str = "mcmod.info";
+
+/// The rest of a bigger description isn't read.
 const MAX_BYTES: u64 = 1024 * 1024;
-/// Bigger pictures aren't read either.
+/// The rest of a bigger picture isn't read either.
 const MAX_ICON_BYTES: u64 = 8 * 1024 * 1024;
-/// Mods inside of mods are read in memory.
+/// The same for mods inside of mods, which are read in memory.
 const MAX_INNER_BYTES: u64 = 32 * 1024 * 1024;
 
 /// What a mod's makers say about it.
@@ -32,7 +41,7 @@ pub(crate) struct ModInfo {
     pub(crate) description: Option<String>,
     /// The mod loaders that it says it's for.
     pub(crate) loaders: Vec<LoaderKind>,
-    /// Whether servers can't load it.
+    /// Whether it says that it isn't for servers.
     pub(crate) is_only_for_players: bool,
     /// Whether it says nothing but can be opened, like a library.
     pub(super) is_library: bool,
@@ -46,13 +55,23 @@ pub(crate) struct ModInfo {
     pub(super) breaks: Vec<(String, Vec<Range>)>,
     /// The versions of Minecraft that it works with, where one of them has to fit.
     pub(super) minecraft: Vec<Range>,
-    /// What it needs with each of its mod loaders, if that's more than one.
-    pub(super) by_loader: Vec<(LoaderKind, Vec<String>, Vec<Range>)>,
+    /// What it needs on each of its mod loaders, if that's more than one.
+    pub(super) by_loader: Vec<LoaderNeeds>,
     /// The path of its picture inside of the jar.
     pub(super) icon: Option<String>,
 }
 
-/// Versions of Minecraft, in the words of a mod loader.
+/// What a mod needs on one of its mod loaders.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct LoaderNeeds {
+    loader: LoaderKind,
+    /// Like `ModInfo::needs`.
+    needs: Vec<String>,
+    /// Like `ModInfo::minecraft`.
+    minecraft: Vec<Range>,
+}
+
+/// Versions of Minecraft or of a mod, in the words of a mod loader.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Range {
     Fabric(String),
@@ -60,11 +79,11 @@ pub(super) enum Range {
 }
 
 impl Range {
-    /// `None` if Forb can't tell.
-    fn has(&self, version_id: &str) -> Option<bool> {
+    /// Whether the range has `version`, or `None` if Forb can't tell.
+    fn has(&self, version: &str) -> Option<bool> {
         match self {
-            Self::Fabric(range) => in_fabric_range(version_id, range),
-            Self::Maven(range) => in_maven_range(version_id, range),
+            Self::Fabric(range) => in_fabric_range(version, range),
+            Self::Maven(range) => in_maven_range(version, range),
         }
     }
 }
@@ -89,12 +108,13 @@ struct FabricMod {
     breaks: BTreeMap<String, Value>,
 }
 
-/// `quilt.mod.json`, only what's different.
+/// `quilt.mod.json`.
 #[derive(Deserialize)]
 struct QuiltMod {
     quilt_loader: QuiltPart,
 }
 
+/// The part of `quilt.mod.json` that says what the mod is and needs.
 #[derive(Deserialize)]
 struct QuiltPart {
     id: String,
@@ -106,14 +126,19 @@ struct QuiltPart {
     depends: Vec<QuiltNeed>,
 }
 
+/// Another ID of a mod for Quilt.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum QuiltProvided {
     Id(String),
-    Full { id: String },
+    Full {
+        id: String,
+    },
+    /// Something newer.
     Other(IgnoredAny),
 }
 
+/// A mod that a mod for Quilt works with.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum QuiltNeed {
@@ -127,6 +152,7 @@ enum QuiltNeed {
     Other(IgnoredAny),
 }
 
+/// What a mod for Quilt says to players.
 #[derive(Deserialize)]
 struct QuiltAbout {
     name: Option<String>,
@@ -146,7 +172,7 @@ struct OldMod {
     logo_file: Option<String>,
 }
 
-/// Whether one of `ranges` has `version`, or `None` if Forb can't tell.
+/// Whether one of `ranges` has `version`, also if there are none, or `None` if Forb can't tell.
 pub(super) fn any_has(ranges: &[Range], version: &str) -> Option<bool> {
     let fits: Vec<_> = ranges.iter().map(|it| it.has(version)).collect();
     if fits.is_empty() || fits.contains(&Some(true)) {
@@ -158,7 +184,7 @@ pub(super) fn any_has(ranges: &[Range], version: &str) -> Option<bool> {
     }
 }
 
-/// One range or a list of them.
+/// The ranges in `value`, which is one of them or a list.
 fn fabric_ranges(value: &Value) -> Vec<Range> {
     let ranges = match value {
         Value::Array(ranges) => ranges.iter().filter_map(Value::as_str).collect(),
@@ -168,7 +194,7 @@ fn fabric_ranges(value: &Value) -> Vec<Range> {
     ranges.collect()
 }
 
-/// The path of the biggest picture.
+/// The path of the picture in `icon`, or of the widest one if there are several.
 fn icon_of(icon: &Value) -> Option<String> {
     let icon = match icon {
         Value::Object(by_width) => {
@@ -191,53 +217,40 @@ impl ModInfo {
         any_has(&self.minecraft, version_id)
     }
 
-    /// Reads the description in a jar, which is empty if that fails, blocking.
+    /// Reads what a jar says about its mod, which is nothing if that fails, blocking.
     pub(crate) fn read(jar: &Path) -> Self {
         let Some(mut archive) = open(jar) else {
             return Self::default();
         };
-        let mut read = |name: &str| {
-            let mut text = String::new();
-            let file = archive.by_name(name).ok()?;
-            file.take(MAX_BYTES).read_to_string(&mut text).ok()?;
-            Some(text)
-        };
-
         let descriptions = [
-            ("META-INF/neoforge.mods.toml", LoaderKind::NeoForge),
-            ("META-INF/mods.toml", LoaderKind::Forge),
-            ("fabric.mod.json", LoaderKind::Fabric),
-            ("quilt.mod.json", LoaderKind::Quilt),
-            ("mcmod.info", LoaderKind::Forge),
+            (NEOFORGE, LoaderKind::NeoForge),
+            (FORGE, LoaderKind::Forge),
+            (FABRIC, LoaderKind::Fabric),
+            (QUILT, LoaderKind::Quilt),
+            (OLD_FORGE, LoaderKind::Forge),
         ];
-        let mut found: Vec<Self> = Vec::new();
+        let mut infos: Vec<Self> = Vec::new();
         for (name, loader) in descriptions {
-            let Some(text) = read(name) else {
-                continue;
-            };
-            let mut info = match name {
-                "fabric.mod.json" => Self::from_fabric(&text),
-                "quilt.mod.json" => Self::from_quilt(&text),
-                "mcmod.info" => Self::from_old(&text),
-                _ => Self::from_toml(&text),
-            };
-            if info.name.is_some() {
+            if let Some(mut info) = Self::read_description(&mut archive, name)
+                && info.name.is_some()
+            {
                 info.loaders.push(loader);
-                found.push(info);
+                infos.push(info);
             }
         }
 
-        let loaders: Vec<_> = found.iter().flat_map(|it| it.loaders.clone()).collect();
-        let is_only_for_players = found.iter().any(|it| it.is_only_for_players);
+        let loaders: Vec<_> = infos.iter().flat_map(|it| it.loaders.clone()).collect();
+        let is_only_for_players = infos.iter().any(|it| it.is_only_for_players);
         let mut by_loader = Vec::new();
-        if found.len() > 1 {
-            by_loader.extend(
-                found
-                    .iter()
-                    .map(|it| (it.loaders[0], it.needs.clone(), it.minecraft.clone())),
-            );
+        if infos.len() > 1 {
+            by_loader.extend(infos.iter().map(|it| LoaderNeeds {
+                loader: it.loaders[0],
+                needs: it.needs.clone(),
+                minecraft: it.minecraft.clone(),
+            }));
         }
-        let Some(mut info) = found.into_iter().next() else {
+        // The first one also says what the mod is called.
+        let Some(mut info) = infos.into_iter().next() else {
             return Self {
                 is_library: true,
                 ..Self::default()
@@ -250,17 +263,35 @@ impl ModInfo {
         info
     }
 
-    /// The same mod with what it needs on `loader`.
+    /// Reads the description called `name` in a jar, or returns `None` if there's none,
+    /// blocking.
+    fn read_description(archive: &mut ZipArchive<impl Read + Seek>, name: &str) -> Option<Self> {
+        let mut text = String::new();
+        let file = archive.by_name(name).ok()?;
+        file.take(MAX_BYTES).read_to_string(&mut text).ok()?;
+        Some(match name {
+            FABRIC => Self::from_fabric(&text),
+            QUILT => Self::from_quilt(&text),
+            OLD_FORGE => Self::from_old_forge(&text),
+            _ => Self::from_toml(&text),
+        })
+    }
+
+    /// The same mod with the needs and versions of Minecraft that it has on `loader`.
     pub(super) fn on_loader(mut self, loader: Option<LoaderKind>) -> Self {
-        // These also run mods for the older one.
-        let other = match loader {
+        // These also run mods for the loader that they come from.
+        let older = match loader {
             Some(LoaderKind::Quilt) => Some(LoaderKind::Fabric),
             Some(LoaderKind::NeoForge) => Some(LoaderKind::Forge),
             _ => None,
         };
-        let of = |wanted| self.by_loader.iter().position(|it| Some(it.0) == wanted);
-        if let Some(index) = of(loader).or_else(|| of(other)) {
-            (_, self.needs, self.minecraft) = self.by_loader.swap_remove(index);
+        let place_of = |wanted| {
+            let mut loaders = self.by_loader.iter();
+            loaders.position(|it| Some(it.loader) == wanted)
+        };
+        if let Some(place) = place_of(loader).or_else(|| place_of(older)) {
+            let of_loader = self.by_loader.swap_remove(place);
+            (self.needs, self.minecraft) = (of_loader.needs, of_loader.minecraft);
         }
         self
     }
@@ -275,14 +306,13 @@ impl ModInfo {
         Some(bytes)
     }
 
+    /// Reads `fabric.mod.json`, or returns nothing about the mod if that fails.
     pub(super) fn from_fabric(text: &str) -> Self {
-        // Fabric allows line breaks inside of texts, which JSON doesn't.
-        let text = text.replace(['\n', '\r', '\t'], " ");
-        let Ok(found) = serde_json::from_str::<FabricMod>(&text) else {
+        let Ok(found) = serde_json::from_str::<FabricMod>(&without_breaks(text)) else {
             return Self::default();
         };
-        let ranges = |of: &BTreeMap<String, Value>| {
-            let ranges = of.iter().map(|(id, it)| (id.clone(), fabric_ranges(it)));
+        let ranges = |by_id: &BTreeMap<String, Value>| {
+            let ranges = by_id.iter().map(|(id, it)| (id.clone(), fabric_ranges(it)));
             ranges.collect::<Vec<_>>()
         };
         let minecraft = found.depends.get("minecraft").map(fabric_ranges);
@@ -302,15 +332,19 @@ impl ModInfo {
         }
     }
 
+    /// Reads `quilt.mod.json`, or returns nothing about the mod if that fails.
     fn from_quilt(text: &str) -> Self {
-        let Ok(QuiltMod { quilt_loader: it }) = serde_json::from_str(text) else {
+        let Ok(QuiltMod {
+            quilt_loader: found,
+        }) = serde_json::from_str(text)
+        else {
             return Self::default();
         };
-        let (name, description, icon) = match it.metadata {
+        let (name, description, icon) = match found.metadata {
             Some(about) => (about.name, about.description, icon_of(&about.icon)),
             None => (None, None, None),
         };
-        let needs = it.depends.into_iter().filter_map(|need| match need {
+        let needs = found.depends.into_iter().filter_map(|need| match need {
             QuiltNeed::Id(id)
             | QuiltNeed::Full {
                 id,
@@ -318,27 +352,30 @@ impl ModInfo {
             } => Some(id),
             QuiltNeed::Full { .. } | QuiltNeed::Other(_) => None,
         });
-        let provides = it.provides.into_iter().filter_map(|it| match it {
-            QuiltProvided::Id(id) | QuiltProvided::Full { id } => Some(id),
-            QuiltProvided::Other(_) => None,
-        });
+        let provides = found
+            .provides
+            .into_iter()
+            .filter_map(|provided| match provided {
+                QuiltProvided::Id(id) | QuiltProvided::Full { id } => Some(id),
+                QuiltProvided::Other(_) => None,
+            });
         // "org.example:mod" is the mod "mod".
         let short = |id: String| id.rsplit(':').next().unwrap_or(&id).to_owned();
         Self {
             needs: needs.map(short).collect(),
             provides: provides.map(short).collect(),
-            name: Some(name.unwrap_or_else(|| it.id.clone())),
-            id: Some(it.id),
-            version: it.version.filter(|it| is_filled(it)),
+            name: Some(name.unwrap_or_else(|| found.id.clone())),
+            id: Some(found.id),
+            version: found.version.filter(|it| is_filled(it)),
             description,
             icon,
             ..Self::default()
         }
     }
 
-    fn from_old(text: &str) -> Self {
-        let text = text.replace(['\n', '\r', '\t'], " ");
-        let value: Value = serde_json::from_str(&text).unwrap_or_default();
+    /// Reads the first mod in `mcmod.info`, or returns nothing about the mod if that fails.
+    fn from_old_forge(text: &str) -> Self {
+        let value: Value = serde_json::from_str(&without_breaks(text)).unwrap_or_default();
         // Some have a list, others an object with a list in it.
         let list = value.get("modList").unwrap_or(&value);
         let first = list.get(0).cloned().unwrap_or_default();
@@ -355,7 +392,8 @@ impl ModInfo {
         }
     }
 
-    /// The first mod in the file, read with just enough TOML for that.
+    /// Reads the first mod in the `mods.toml` of Forge or NeoForge and the IDs of the others,
+    /// with just enough TOML for that.
     fn from_toml(text: &str) -> Self {
         const MOD: &str = "[[mods]]";
         const NEED: &str = "[[dependencies.";
@@ -384,9 +422,7 @@ impl ModInfo {
                 need.read(key.trim(), value);
                 continue;
             }
-            let quote = value.chars().next().filter(|it| matches!(it, '"' | '\''));
-            let value = quote.and_then(|quote| value[1..].split(quote).next());
-            let Some(value) = value.filter(|it| is_filled(it)).map(str::to_owned) else {
+            let Some(value) = quoted(value).filter(|it| is_filled(it)).map(str::to_owned) else {
                 continue;
             };
             match (key.trim(), section) {
@@ -413,6 +449,12 @@ impl ModInfo {
     }
 }
 
+/// The text between the quotes that `value` starts with.
+fn quoted(value: &str) -> Option<&str> {
+    let quote = value.chars().next().filter(|it| matches!(it, '"' | '\''))?;
+    value[1..].split(quote).next()
+}
+
 /// An entry of `[[dependencies.<mod>]]`.
 #[derive(Debug, Default)]
 struct TomlNeed {
@@ -422,6 +464,7 @@ struct TomlNeed {
 }
 
 impl TomlNeed {
+    /// Takes over one line of the entry.
     fn read(&mut self, key: &str, value: &str) {
         let value = value
             .split('#')
@@ -442,7 +485,7 @@ impl TomlNeed {
     }
 }
 
-/// The IDs of the mods that are packed into a jar.
+/// The IDs of the mods that are packed into a jar, blocking.
 fn ids_inside(archive: &mut ZipFile) -> Vec<String> {
     let names: Vec<_> = archive
         .file_names()
@@ -465,37 +508,27 @@ fn ids_inside(archive: &mut ZipFile) -> Vec<String> {
         let Ok(mut inner) = ZipArchive::new(Cursor::new(bytes)) else {
             continue;
         };
-        for name in [
-            "fabric.mod.json",
-            "quilt.mod.json",
-            "META-INF/neoforge.mods.toml",
-            "META-INF/mods.toml",
-        ] {
-            let mut text = String::new();
-            let read = inner.by_name(name).is_ok_and(|file| {
-                let read = file.take(MAX_BYTES).read_to_string(&mut text);
-                read.is_ok()
-            });
-            if read {
-                let info = match name {
-                    "fabric.mod.json" => ModInfo::from_fabric(&text),
-                    "quilt.mod.json" => ModInfo::from_quilt(&text),
-                    _ => ModInfo::from_toml(&text),
-                };
-                ids.extend(info.id);
-                ids.extend(info.provides);
-                break;
-            }
+        let mut infos = [FABRIC, QUILT, NEOFORGE, FORGE].into_iter();
+        if let Some(info) = infos.find_map(|it| ModInfo::read_description(&mut inner, it)) {
+            ids.extend(info.id);
+            ids.extend(info.provides);
         }
     }
     ids
 }
 
+/// Opens a jar, blocking.
 fn open(jar: &Path) -> Option<ZipFile> {
     read_zip(File::open(jar).ok()?).ok()
 }
 
-/// Some mods ship with placeholders, e.g., "${file.jarVersion}".
+/// `text` without line breaks and tabs, which mods have inside of texts, though JSON forbids it.
+fn without_breaks(text: &str) -> String {
+    text.replace(['\n', '\r', '\t'], " ")
+}
+
+/// Whether `text` says something, as some mods ship with placeholders, e.g.,
+/// "${file.jarVersion}".
 fn is_filled(text: &str) -> bool {
     !text.is_empty() && !text.contains("${")
 }

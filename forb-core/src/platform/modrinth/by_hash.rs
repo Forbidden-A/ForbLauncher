@@ -166,15 +166,15 @@ impl Forb {
             .await?
             .into_iter()
             .filter_map(|(sha1, version)| {
-                let file = version
+                let found_file = version
                     .files
                     .into_iter()
                     .find(|it| it.hashes.sha1 == sha1)?;
                 let file = PackFile {
-                    url: file.url,
-                    sha1: file.hashes.sha1,
-                    sha512: file.hashes.sha512,
-                    size: file.size,
+                    url: found_file.url,
+                    sha1: found_file.hashes.sha1,
+                    sha512: found_file.hashes.sha512,
+                    size: found_file.size,
                 };
                 Some((sha1, file))
             });

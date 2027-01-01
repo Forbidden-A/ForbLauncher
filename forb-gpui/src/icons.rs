@@ -1,3 +1,5 @@
+//! Every icon that Forb uses, where one that's missing here stays invisible.
+
 use std::borrow::Cow;
 
 use gpui_kit::{
@@ -62,10 +64,12 @@ const OWN: [(&str, &[u8]); 2] = [
 const PLAY: &str = "icons/play-filled.svg";
 const STOP: &str = "icons/stop-filled.svg";
 
+/// The icon of Play.
 pub(crate) fn play() -> Icon {
     Icon::empty().path(PLAY)
 }
 
+/// The icon of Stop.
 pub(crate) fn stop() -> Icon {
     Icon::empty().path(STOP)
 }
@@ -74,6 +78,7 @@ pub(crate) fn stop() -> Icon {
 pub(crate) struct Icons;
 
 impl AssetSource for Icons {
+    /// The file of an icon, from Forb or the window library.
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         if let Some((_, own)) = OWN.iter().find(|(it, _)| *it == path) {
             return Ok(Some(Cow::Borrowed(own)));
@@ -84,6 +89,7 @@ impl AssetSource for Icons {
         }
     }
 
+    /// The paths of the icons below `path`.
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
         let mut paths = Assets.list(path)?;
         paths.extend(MoreIcons.list(path)?);

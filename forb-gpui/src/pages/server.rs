@@ -1,6 +1,8 @@
+//! The page of an instance's server.
+
 use std::{collections::VecDeque, ops::Range};
 
-use forb_core::{Instance, InstanceId, ServerStart, World, own_address};
+use forb_core::{ForbResult, Instance, InstanceId, ServerStart, World, own_address};
 use gpui_kit::{
     component::{
         ActiveTheme, Disableable,
@@ -8,7 +10,7 @@ use gpui_kit::{
         checkbox::Checkbox,
         input::{Input, InputEvent, InputState},
         menu::DropdownMenu,
-        slider::{Slider, SliderEvent, SliderState},
+        slider::{SliderEvent, SliderState},
     },
     prelude::FluentBuilder,
     *,
@@ -16,7 +18,7 @@ use gpui_kit::{
 
 use crate::{
     full_text::full_text,
-    settings_form::{USUAL_MEMORY, memory_slider},
+    settings_form::{DEFAULT_MEMORY, memory_slider},
     store::Store,
     texts::{Texts, texts},
     theme::look,
@@ -25,16 +27,17 @@ use crate::{
     widgets,
 };
 
+/// Where Minecraft's EULA is.
 const EULA: &str = "https://aka.ms/MinecraftEULA";
-/// Older lines are forgotten.
+/// How many lines of the log stay, where older ones are forgotten.
 const MAX_LINES: usize = 5000;
 
-/// What a server starts with, until it does.
+/// What a server starts with, as chosen on the page.
 struct Setup {
     /// Whether it has a world, which then stays.
     has_world: bool,
     memory_mb: Option<u32>,
-    usual_memory_mb: u32,
+    default_memory_mb: u32,
     /// The instance's worlds.
     worlds: Vec<World>,
     /// The folder of the chosen one, or `None` for a new world.
@@ -54,6 +57,7 @@ pub(crate) struct ServerPage {
     lines: VecDeque<SharedString>,
     /// The number of the first line that isn't in `lines`.
     next: u64,
+    /// Whether the server ran when the page was updated last.
     was_running: bool,
     command: Entity<InputState>,
     scroll: UniformListScrollHandle,
@@ -63,6 +67,7 @@ pub(crate) struct ServerPage {
 }
 
 impl ServerPage {
+    /// Creates the page and reads what the server needs.
     pub(crate) fn new(
         store: &Entity<Store>,
         id: InstanceId,
@@ -70,9 +75,9 @@ impl ServerPage {
         cx: &mut Context<Self>,
     ) -> Self {
         let command = cx.new(|cx| InputState::new(window, cx).placeholder("op Steve"));
-        let usual = ServerStart::USUAL_PORT.to_string();
-        let port = ui::line(usual.clone(), usual, window, cx);
-        let memory = memory_slider(USUAL_MEMORY, cx);
+        let default_port = ServerStart::DEFAULT_PORT.to_string();
+        let port = ui::line(default_port.clone(), default_port, window, cx);
+        let memory = memory_slider(DEFAULT_MEMORY, cx);
         let subscriptions = [
             cx.observe(&port, |_, _, cx| cx.notify()),
             cx.subscribe(&memory, |this, _, event, cx| {
@@ -129,37 +134,34 @@ impl ServerPage {
     /// Fills the fields with what the server started with the last time.
     fn read_setup(&self, window: &mut Window, cx: &mut Context<Self>) {
         let (forb, id) = (self.store.read(cx).forb.clone(), self.id.clone());
-        let read = cx.background_spawn(async move {
+        let read = async move {
             let setup = forb.server_setup(&id).await?;
             let worlds = if setup.has_world {
                 Vec::new()
             } else {
                 forb.instance_content(&id).await?.worlds
             };
-            Ok((setup, worlds))
-        });
-        cx.spawn_in(window, async move |this, cx| {
-            let read = read.await;
-            let _ = this.update_in(cx, |this, window, cx| match read {
-                Ok((setup, worlds)) => {
-                    this.port.update(cx, |it, cx| {
-                        it.set_value(setup.port.to_string(), window, cx);
-                    });
-                    let memory = setup.memory_mb.unwrap_or(setup.usual_memory_mb);
-                    this.memory.update(cx, |it, cx| {
-                        it.set_value(memory as f32, window, cx);
-                    });
-                    this.setup = Some(Setup {
-                        has_world: setup.has_world,
-                        memory_mb: setup.memory_mb,
-                        usual_memory_mb: setup.usual_memory_mb,
-                        worlds,
-                        world: None,
-                    });
-                    cx.notify();
-                }
-                Err(error) => ui::show_problem(error, cx),
-            });
+            ForbResult::Ok((setup, worlds))
+        };
+        ui::run_with_window(window, cx, read, |this, read, window, cx| match read {
+            Ok((setup, worlds)) => {
+                this.port.update(cx, |it, cx| {
+                    it.set_value(setup.port.to_string(), window, cx);
+                });
+                let memory = setup.memory_mb.unwrap_or(setup.default_memory_mb);
+                this.memory.update(cx, |it, cx| {
+                    it.set_value(memory as f32, window, cx);
+                });
+                this.setup = Some(Setup {
+                    has_world: setup.has_world,
+                    memory_mb: setup.memory_mb,
+                    default_memory_mb: setup.default_memory_mb,
+                    worlds,
+                    world: None,
+                });
+                cx.notify();
+            }
+            Err(error) => ui::show_problem(error, cx),
         })
         .detach();
     }
@@ -182,15 +184,15 @@ impl ServerPage {
         port.filter(|it| *it != 0)
     }
 
-    /// Where others find the server, with the port if it isn't the usual one.
+    /// Where others find the server, with the port if it isn't the default one.
     fn at(&self, address: &str, cx: &App) -> String {
         match self.typed_port(cx) {
-            Some(port) if port != ServerStart::USUAL_PORT => format!("{address}:{port}"),
+            Some(port) if port != ServerStart::DEFAULT_PORT => format!("{address}:{port}"),
             _ => address.to_owned(),
         }
     }
 
-    /// Adds what the server printed since the last time.
+    /// Adds what the server printed since the last time, starting again with a new server.
     fn read(&mut self, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
         let is_running = store.runs_server(&self.id);
@@ -216,6 +218,7 @@ impl ServerPage {
         cx.notify();
     }
 
+    /// Saves whether the player agrees to Minecraft's EULA.
     fn agree(&mut self, agrees: bool, cx: &mut Context<Self>) {
         let (forb, id) = (self.store.read(cx).forb.clone(), self.id.clone());
         ui::run(
@@ -231,18 +234,19 @@ impl ServerPage {
         .detach();
     }
 
+    /// The checkbox for the EULA, once it's known whether the player agreed.
     fn eula(&self, cx: &mut Context<Self>) -> Option<Div> {
         let agreed = self.agreed?;
         let texts = texts(cx);
         let agree = Checkbox::new("eula")
             .checked(agreed)
-            .label(texts.eula_agree)
+            .label(texts.server.eula_agree)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.agree(*on, cx);
             }));
         let read = Button::new("read-eula")
             .link()
-            .label(texts.eula_read)
+            .label(texts.server.eula_read)
             .on_click(|_, _, cx| cx.open_url(EULA));
         Some(widgets::row(cx).gap(px(14.)).child(agree).child(read))
     }
@@ -253,39 +257,26 @@ impl ServerPage {
         let setup = self.setup.as_ref()?;
         let is_wrong = self.typed_port(cx).is_none();
         let port = widgets::checked_setting(
-            texts.server_port,
-            texts.server_port_hint,
-            is_wrong.then(|| texts.server_port_wrong.to_owned()),
+            texts.server.server_port,
+            texts.server.server_port_hint,
+            is_wrong.then(|| texts.server.server_port_wrong.to_owned()),
             div()
                 .w(px(110.))
-                .child(Input::new(&self.port).h(widgets::CONTROL)),
+                .child(Input::new(&self.port).h(widgets::CONTROL_HEIGHT)),
             cx,
         );
 
-        let shown = setup.memory_mb.unwrap_or(setup.usual_memory_mb);
-        let page = cx.weak_entity();
-        let choose = move |own: bool, _: &mut Window, cx: &mut App| {
-            let _ = page.update(cx, |this, cx| {
-                let chosen = this.memory.read(cx).value().end() as u32;
-                if let Some(setup) = &mut this.setup {
-                    setup.memory_mb = own.then_some(chosen);
-                }
-                cx.notify();
-            });
-        };
-        let is_own = setup.memory_mb.is_some();
-        let kinds = [
-            (false, texts.automatic.into()),
-            (true, texts.own_java.into()),
-        ];
-        let kinds = widgets::choices("server-memory", kinds, is_own, choose, cx);
-        let memory = widgets::setting(texts.memory, Some(texts.gigabytes(shown)), kinds, cx);
-        let slider = is_own.then(|| {
-            div()
-                .pt(px(4.))
-                .pb(px(18.))
-                .child(Slider::new(&self.memory).accessibility_label(texts.memory))
+        let shown = setup.memory_mb.unwrap_or(setup.default_memory_mb);
+        let choose = ui::on_choice(cx, |this: &mut Self, own: bool, _, cx| {
+            let chosen = this.memory.read(cx).value().end() as u32;
+            if let Some(setup) = &mut this.setup {
+                setup.memory_mb = own.then_some(chosen);
+            }
         });
+        let is_own = setup.memory_mb.is_some();
+        let kinds = widgets::automatic_or_own("server-memory", is_own, choose, cx);
+        let memory = widgets::setting(texts.common.memory, Some(texts.gigabytes(shown)), kinds, cx);
+        let slider = is_own.then(|| widgets::memory_slider(&self.memory, cx));
         let world = (!setup.has_world).then(|| self.world(setup, cx));
         let settings = div()
             .border_b_1()
@@ -294,7 +285,7 @@ impl ServerPage {
             .child(memory)
             .children(slider)
             .children(world);
-        Some(widgets::narrow(widgets::FORM, settings, cx))
+        Some(widgets::narrow(widgets::FORM_WIDTH, settings, cx))
     }
 
     /// Which world the server starts with.
@@ -304,8 +295,10 @@ impl ServerPage {
             .worlds
             .iter()
             .find(|it| setup.world.as_ref() == Some(&it.folder));
-        let name = chosen.map_or(texts.new_world.into(), |it| SharedString::from(&it.name));
-        let worlds: Vec<_> = [(None, texts.new_world.into())]
+        let name = chosen.map_or(texts.server.new_world.into(), |world| {
+            SharedString::from(&world.name)
+        });
+        let worlds: Vec<_> = [(None, texts.server.new_world.into())]
             .into_iter()
             .chain(
                 setup
@@ -315,27 +308,22 @@ impl ServerPage {
             )
             .collect();
         let has_worlds = !setup.worlds.is_empty();
-        let (page, current) = (cx.weak_entity(), setup.world.clone());
-        let choose = widgets::dropdown("server-world", name, px(220.), cx)
+        let current = setup.world.clone();
+        let choose = ui::on_choice(cx, |this: &mut Self, world, _, _| {
+            if let Some(setup) = &mut this.setup {
+                setup.world = world;
+            }
+        });
+        let menu = widgets::dropdown("server-world", name, px(220.), cx)
             .disabled(!has_worlds)
             .dropdown_menu(move |menu, _, _| {
-                worlds.iter().fold(menu, |menu, (folder, name)| {
-                    let (page, chosen) = (page.clone(), folder.clone());
-                    let item = ui::item(name.clone(), move |_, cx| {
-                        let _ = page.update(cx, |this: &mut Self, cx| {
-                            if let Some(setup) = &mut this.setup {
-                                setup.world.clone_from(&chosen);
-                            }
-                            cx.notify();
-                        });
-                    });
-                    menu.item(item.checked(*folder == current))
-                })
+                ui::choice_items(menu, worlds.clone(), &current, choose.clone())
             });
-        let hint = has_worlds.then(|| texts.server_world_hint.to_owned());
-        widgets::setting(texts.one_world, hint, choose, cx)
+        let hint = has_worlds.then(|| texts.server.server_world_hint.to_owned());
+        widgets::setting(texts.common.one_world, hint, menu, cx)
     }
 
+    /// The visible lines of the log.
     fn rows(&self, range: Range<usize>) -> Vec<Stateful<Div>> {
         let lines = range.filter_map(|row| Some((row, self.lines.get(row)?)));
         lines
@@ -343,13 +331,14 @@ impl ServerPage {
                 div()
                     // Many lines have the same text.
                     .id(("server-line", row))
-                    .h(widgets::LOG_LINE)
+                    .h(widgets::LOG_LINE_HEIGHT)
                     .whitespace_nowrap()
                     .child(full_text(line.clone()))
             })
             .collect()
     }
 
+    /// The box with the server's log.
     fn log(&self, cx: &mut Context<Self>) -> Div {
         let rows = cx.processor(|this, range, _, _| this.rows(range));
         let longest = (0..self.lines.len()).max_by_key(|it| self.lines[*it].len());
@@ -361,6 +350,7 @@ impl ServerPage {
         widgets::log_box(cx).child(lines)
     }
 
+    /// The button that starts or stops the server.
     fn start_button(&self, store: &Store, texts: &Texts, cx: &App) -> AnyElement {
         let id = self.id.clone();
         if !store.runs_server(&id) {
@@ -372,7 +362,7 @@ impl ServerPage {
             });
             let can_start = self.agreed == Some(true) && start.is_some() && can_host(store, &id);
             let button = Button::new("start-server")
-                .label(texts.start_server)
+                .label(texts.server.start_server)
                 .when_some(start, |it, start| {
                     it.on_click(on_store(move |store, cx| {
                         store.run_server(&id, start.clone(), cx);
@@ -385,9 +375,9 @@ impl ServerPage {
             .running_server(&self.id)
             .is_some_and(|it| it.stopping);
         let name = if is_stopping {
-            texts.stopping
+            texts.common.stopping
         } else {
-            texts.stop
+            texts.common.stop
         };
         let stop = Button::new("stop-server")
             .label(name)
@@ -403,27 +393,30 @@ impl ServerPage {
         let end = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
             let id = id.clone();
             ui::confirm(
-                texts.end_server,
-                texts.end_server_hint,
-                texts.end_server,
-                true,
+                texts.server.end_server,
+                texts.server.end_server_hint,
+                texts.server.end_server,
+                ui::Risk::Dangerous,
                 move |_, cx| Store::global(cx).read(cx).forb.end_server(&id),
                 window,
                 cx,
             );
         };
-        let button = Button::new("end-server").ghost().label(texts.end_server);
+        let button = Button::new("end-server")
+            .ghost()
+            .label(texts.server.end_server);
         (server.started && server.stopping).then(|| button.on_click(end))
     }
 
+    /// The button that opens the server's folder.
     fn folder_button(&self, texts: &Texts) -> Button {
         let id = self.id.clone();
         Button::new("server-files")
             .ghost()
-            .label(texts.open_folder)
+            .label(texts.common.open_folder)
             .on_click(on_store(move |store, cx| {
                 let id = id.clone();
-                store.act_and(
+                store.run_command_then(
                     cx,
                     move |forb| async move { forb.server_files(&id).await },
                     |_, folder, cx| cx.open_with_system(&folder),
@@ -439,6 +432,7 @@ fn can_host(store: &Store, id: &InstanceId) -> bool {
 }
 
 impl Render for ServerPage {
+    /// Draws the settings, and the log once the server runs.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let store = self.store.read(cx);
@@ -456,20 +450,27 @@ impl Render for ServerPage {
         let folder = self.folder_button(texts);
         let end = self.end_button(store, texts);
         let unsupported = (!can_host(store, &self.id)).then(|| {
-            let text = widgets::paragraph(texts.no_quilt_servers, cx);
+            let text = widgets::paragraph(texts.server.no_quilt_servers, cx);
             text.text_color(cx.theme().danger)
         });
         let is_running = store.runs_server(&self.id);
         let where_to = has_started.then(|| {
             let address = self.address.clone().unwrap_or_default();
             let (own, address) = (self.at("localhost", cx), self.at(&address, cx));
-            widgets::quiet((texts.server_where)(&own, &address), cx)
+            widgets::quiet((texts.server.server_where)(&own, &address), cx)
         });
-        let hint = (!is_running).then(|| widgets::quiet(texts.server_hint, cx));
-        let friends = self.address.as_ref().filter(|_| !is_running).map(|it| {
-            let port = self.typed_port(cx).unwrap_or(ServerStart::USUAL_PORT);
-            widgets::quiet((texts.server_friends)(&self.at(it, cx), port), cx)
-        });
+        let hint = (!is_running).then(|| widgets::quiet(texts.server.server_hint, cx));
+        let friends = self
+            .address
+            .as_ref()
+            .filter(|_| !is_running)
+            .map(|address| {
+                let port = self.typed_port(cx).unwrap_or(ServerStart::DEFAULT_PORT);
+                widgets::quiet(
+                    (texts.server.server_friends)(&self.at(address, cx), port),
+                    cx,
+                )
+            });
         let log = (!self.lines.is_empty()).then(|| self.log(cx));
         let command = has_started.then(|| {
             div()
@@ -485,7 +486,7 @@ impl Render for ServerPage {
             .gap(px(12.))
             .child(tile)
             .child(widgets::two_lines(name.clone(), version, cx));
-        let header = widgets::header((texts.server_of)(&name), cx)
+        let header = widgets::header((texts.common.server_of)(&name), cx)
             .child(widgets::header_button(folder, cx))
             .children(end.map(|it| widgets::header_button(it, cx)))
             .child(button);

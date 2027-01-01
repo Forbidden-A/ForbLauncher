@@ -1,7 +1,12 @@
+//! The HTTP client, with the player's proxy, user agent and keys.
+
 use crate::{
     ApiKey, ForbError, ForbResult, NetworkSettings,
     download::MAX_DOWNLOADS,
-    http::{NetworkError, error::NetworkResult},
+    http::{
+        ApiBody, ApiRequest, ApiResponse, CURSEFORGE_HEADER, NetworkError, api::send_api_request,
+        error::NetworkResult,
+    },
 };
 use serde::de::DeserializeOwned;
 use std::{
@@ -13,7 +18,7 @@ use std::{
 use ureq::{
     RequestBuilder,
     config::Config,
-    http::{Response, Uri},
+    http::{Response, StatusCode, Uri},
     typestate::WithoutBody,
     unversioned::{
         resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver},
@@ -30,17 +35,18 @@ const RESOLVE_TIMEOUT: Duration = Duration::from_secs(10);
 #[derive(Debug)]
 pub(crate) struct Network {
     agent: ureq::Agent,
-    /// The current ones, although the agent keeps the proxy and connections it started with.
+    /// The current ones, though the agent keeps the proxy and the number of connections that it
+    /// started with.
     settings: RwLock<NetworkSettings>,
 }
 
 /// A key for CurseForge that every copy of Forb brings along, if whoever built it has one.
 const BUILT_IN_KEY: Option<&str> = option_env!("FORB_CURSEFORGE_KEY");
 
-/// Where the key for CurseForge may go, with everything below.
+/// Where the key for CurseForge may go, with every host below these.
 const CURSEFORGE_HOSTS: [&str; 2] = ["curseforge.com", "forgecdn.net"];
 
-/// Whether `origin` belongs to CurseForge.
+/// Whether `origin` belongs to CurseForge and is encrypted, so that the key may go there.
 fn is_curseforge(origin: &str) -> bool {
     let host = host_of(origin);
     let is_at = |domain: &str| {
@@ -50,11 +56,12 @@ fn is_curseforge(origin: &str) -> bool {
     origin.starts_with("https://") && CURSEFORGE_HOSTS.into_iter().any(is_at)
 }
 
-/// ureq's resolver (with `Io` as `HostNotFound`).
+/// ureq's resolver, which looks up the address of a host, with a clearer error.
 #[derive(Debug, Default)]
 struct LookupResolver(DefaultResolver);
 
 impl Resolver for LookupResolver {
+    /// Looks up a host, failing with `HostNotFound` where ureq only has an I/O error.
     fn resolve(
         &self,
         uri: &Uri,
@@ -70,14 +77,14 @@ impl Resolver for LookupResolver {
     }
 }
 
-/// What Forb calls itself with these settings.
+/// What Forb calls itself, which the player can change in `settings`.
 fn user_agent(settings: &NetworkSettings) -> &str {
-    let own = settings.user_agent.as_deref();
-    own.unwrap_or(NetworkSettings::USER_AGENT)
+    let chosen = settings.user_agent.as_deref();
+    chosen.unwrap_or(NetworkSettings::USER_AGENT)
 }
 
-/// Reads `Retry-After` as seconds or an HTTP date.
-fn try_parse_retry(value: &str) -> Option<Duration> {
+/// How long to wait by the value of a `Retry-After`, which has seconds or a date.
+fn parse_retry_after(value: &str) -> Option<Duration> {
     let value = value.trim();
 
     if let Ok(seconds) = value.parse::<u64>() {
@@ -96,17 +103,19 @@ fn try_parse_retry(value: &str) -> Option<Duration> {
 }
 
 impl Network {
+    /// A client with the player's settings, which refuses addresses without encryption.
     pub(crate) fn new(settings: &NetworkSettings) -> Self {
-        Self::with(true, settings)
+        Self::with_https_only(true, settings)
     }
 
-    /// Can talk to a server on this computer without encryption.
+    /// A client that can talk to a server on this computer without encryption.
     #[cfg(test)]
     pub(crate) fn for_tests() -> Self {
-        Self::with(false, &NetworkSettings::default())
+        Self::with_https_only(false, &NetworkSettings::default())
     }
 
-    fn with(https_only: bool, settings: &NetworkSettings) -> Self {
+    /// A client that allows addresses without encryption only if `https_only` is off.
+    fn with_https_only(https_only: bool, settings: &NetworkSettings) -> Self {
         let connections = settings.downloads.map_or(MAX_DOWNLOADS, |it| it as usize);
         let proxy = settings.proxy.as_ref();
         // Checked when the settings were read.
@@ -120,7 +129,7 @@ impl Network {
             .max_idle_connections(connections * 2)
             .proxy(proxy.or_else(ureq::Proxy::try_from_env))
             .user_agent(user_agent(settings)) // For the proxy, as requests bring their own.
-            .http_status_as_error(false) // I check the status myself.
+            .http_status_as_error(false) // Checked in `sort_response` or by the caller.
             .build();
         Self {
             agent: ureq::Agent::with_parts(
@@ -134,23 +143,24 @@ impl Network {
 
     /// Uses what changed in `settings` from now on, except for the proxy and the downloads.
     pub(crate) fn use_settings(&self, settings: &NetworkSettings) {
-        let own = self.settings.write();
-        *own.unwrap_or_else(PoisonError::into_inner) = settings.clone();
+        let current = self.settings.write();
+        *current.unwrap_or_else(PoisonError::into_inner) = settings.clone();
     }
 
+    /// The settings that are used now.
     pub(crate) fn settings(&self) -> NetworkSettings {
-        let own = self.settings.read();
-        own.unwrap_or_else(PoisonError::into_inner).clone()
+        let current = self.settings.read();
+        current.unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     /// The player's key for CurseForge, or the built-in one.
     pub(crate) fn curseforge_key(&self) -> Option<ApiKey> {
-        let own = self.settings().curseforge_key;
-        own.or_else(|| ApiKey::new(BUILT_IN_KEY?))
+        let players_key = self.settings().curseforge_key;
+        players_key.or_else(|| ApiKey::new(BUILT_IN_KEY?))
     }
 
     /// Sends a GET that fails with any status other than 2xx, except for a 304 as
-    /// `NotModified` if there's an `etag`.
+    /// `NotModified` if there's an `etag`, with the key for CurseForge if it goes there.
     pub(crate) async fn get(
         &self,
         origin: String,
@@ -159,7 +169,7 @@ impl Network {
         let agent = self.agent.clone();
         let key = self.curseforge_key().filter(|_| is_curseforge(&origin));
         let user_agent = user_agent(&self.settings()).to_owned();
-        let send = move || {
+        let send = move || -> ForbResult<_> {
             let request = |address: &str| {
                 let request = agent.get(address).header("User-Agent", &user_agent);
                 match &etag {
@@ -167,47 +177,21 @@ impl Network {
                     None => request,
                 }
             };
-            let response = match &key {
+            let sent = match &key {
                 Some(key) => call_with_key(&origin, key, request, is_curseforge),
                 None => request(&origin).call(),
             };
 
-            match response {
-                Ok(response) if etag.is_some() && response.status().as_u16() == 304 => {
-                    Ok(NetworkResponse::NotModified)
-                }
-                Ok(response)
-                    if let status @ (429 | 503) = response.status().as_u16()
-                        && let Some(header) = response.headers().get("Retry-After")
-                        && let Ok(value) = header.to_str()
-                        && let Some(retry_after) = try_parse_retry(value) =>
-                {
-                    Err(ForbError::from(NetworkError::RateLimited {
-                        origin,
-                        status,
-                        retry_after,
-                    }))
-                }
-                Ok(response) if !response.status().is_success() => {
-                    Err(ForbError::from(NetworkError::BadStatus {
-                        origin,
-                        status: response.status().as_u16(),
-                    }))
-                }
-                Ok(response) => Ok(NetworkResponse::Body(NetworkBody::from_response(
-                    response, origin,
-                ))),
-                Err(error) => Err(ForbError::from(NetworkError::from_ureq(error, origin))),
-            }
+            let response = sent.map_err(|error| NetworkError::from_ureq(error, origin.clone()))?;
+            Ok(sort_response(response, origin, etag.is_some())?)
         };
 
         blocking::unblock(send).await
     }
 
     /// Sends `request` to an API and reads the whole answer, whatever its status is.
-    pub(crate) async fn call(&self, request: ApiRequest) -> ForbResult<ApiResponse> {
+    pub(crate) async fn call(&self, mut request: ApiRequest) -> ForbResult<ApiResponse> {
         let agent = self.agent.clone();
-        let mut request = request;
         let user_agent = user_agent(&self.settings()).to_owned();
         request.headers.push(("User-Agent", user_agent));
         let send = move || {
@@ -219,7 +203,8 @@ impl Network {
         blocking::unblock(send).await
     }
 
-    /// Asks an API that doesn't care who's asking, failing with any status other than 2xx.
+    /// Asks an API that needs no headers, e.g., for a key or an account, failing with any status
+    /// other than 2xx.
     pub(crate) async fn ask(&self, origin: impl Into<String>, body: ApiBody) -> ForbResult<String> {
         let origin = origin.into();
         let request = ApiRequest {
@@ -244,6 +229,36 @@ impl Network {
     }
 }
 
+/// What the `response` to a GET means, where a 304 is only fine if the request `had_etag`.
+fn sort_response(
+    response: Response<ureq::Body>,
+    origin: String,
+    had_etag: bool,
+) -> NetworkResult<NetworkResponse> {
+    let status = response.status();
+    if had_etag && status == StatusCode::NOT_MODIFIED {
+        return Ok(NetworkResponse::NotModified);
+    }
+    if status.is_success() {
+        let body = NetworkBody::from_response(response, origin);
+        return Ok(NetworkResponse::Body(body));
+    }
+
+    let status = status.as_u16();
+    if matches!(status, 429 | 503)
+        && let Some(header) = response.headers().get("Retry-After")
+        && let Ok(value) = header.to_str()
+        && let Some(retry_after) = parse_retry_after(value)
+    {
+        return Err(NetworkError::RateLimited {
+            origin,
+            status,
+            retry_after,
+        });
+    }
+    Err(NetworkError::BadStatus { origin, status })
+}
+
 /// Sends a GET and follows its redirects, with the key only for addresses where it `may_go`,
 /// as ureq would send it anywhere, blocking.
 fn call_with_key(
@@ -261,117 +276,16 @@ fn call_with_key(
         }
         let request = request(&address).header(CURSEFORGE_HEADER, key.expose());
         let response = request.config().max_redirects(0).build().call()?;
-        let next = response.headers().get("Location");
-        let next = next.filter(|_| response.status().is_redirection());
-        let Some(next) = next else {
+        let location = response.headers().get("Location");
+        let Some(location) = location.filter(|_| response.status().is_redirection()) else {
             return Ok(response);
         };
-        let next = next.to_str().ok();
-        let next = next.and_then(|it| Url::parse(&address).ok()?.join(it).ok());
+        // It can be relative to the last address.
+        let location = location.to_str().ok();
+        let next = location.and_then(|it| Url::parse(&address).ok()?.join(it).ok());
         address = next.ok_or(ureq::Error::RedirectFailed)?.into();
     }
     Err(ureq::Error::TooManyRedirects)
-}
-
-/// How CurseForge wants its key.
-pub(crate) const CURSEFORGE_HEADER: &str = "x-api-key";
-
-/// The list of a big modpack has a few MB.
-const MAX_ANSWER: u64 = 64 * 1024 * 1024;
-
-/// What an API call sends.
-pub(crate) enum ApiBody {
-    /// Makes the call a GET, unlike the ones without a hint.
-    None,
-    Form(Vec<(&'static str, String)>),
-    Json(serde_json::Value),
-    /// A form with one file: its field, its name and what's in it.
-    Files {
-        fields: Vec<(&'static str, String)>,
-        file: (&'static str, String, Vec<u8>),
-    },
-    /// Like `Json`, but makes the call a PUT.
-    Put(serde_json::Value),
-    /// Makes the call a DELETE.
-    Delete,
-}
-
-/// A call to an API, without `Debug` since it usually holds a secret.
-pub(crate) struct ApiRequest {
-    pub(crate) origin: String,
-    pub(crate) headers: Vec<(&'static str, String)>,
-    pub(crate) body: ApiBody,
-}
-
-/// An API's answer, without `Debug` too.
-pub(crate) struct ApiResponse {
-    pub(crate) status: u16,
-    pub(crate) body: String,
-}
-
-/// A form with a file, and its type with what's between the fields.
-fn multipart(
-    fields: &[(&str, String)],
-    (field, name, bytes): &(&str, String, Vec<u8>),
-) -> (String, Vec<u8>) {
-    let boundary = format!("forb-{:016x}{:016x}", fastrand::u64(..), fastrand::u64(..));
-    let mut body = Vec::new();
-    for (field, value) in fields {
-        let head = format!("Content-Disposition: form-data; name=\"{field}\"");
-        body.extend(format!("--{boundary}\r\n{head}\r\n\r\n{value}\r\n").bytes());
-    }
-    let name = name.replace(['"', '\r', '\n'], "_");
-    let head = format!("Content-Disposition: form-data; name=\"{field}\"; filename=\"{name}\"");
-    let kind = "Content-Type: image/png";
-    body.extend(format!("--{boundary}\r\n{head}\r\n{kind}\r\n\r\n").bytes());
-    body.extend(bytes);
-    body.extend(format!("\r\n--{boundary}--\r\n").bytes());
-    (format!("multipart/form-data; boundary={boundary}"), body)
-}
-
-fn send_api_request(agent: &ureq::Agent, request: ApiRequest) -> Result<ApiResponse, ureq::Error> {
-    let ApiRequest {
-        origin,
-        headers,
-        body,
-    } = request;
-    let mut response = match body {
-        ApiBody::None => with_headers(agent.get(&origin), headers).call()?,
-        ApiBody::Delete => with_headers(agent.delete(&origin), headers).call()?,
-        ApiBody::Form(fields) => with_headers(agent.post(&origin), headers).send_form(fields)?,
-        ApiBody::Json(json) => with_headers(agent.post(&origin), headers)
-            .header("Content-Type", "application/json")
-            .send(json.to_string())?,
-        ApiBody::Put(json) => with_headers(agent.put(&origin), headers)
-            .header("Content-Type", "application/json")
-            .send(json.to_string())?,
-        ApiBody::Files { fields, file } => {
-            let (kind, body) = multipart(&fields, &file);
-            with_headers(agent.post(&origin), headers)
-                .header("Content-Type", kind)
-                .send(body.as_slice())?
-        }
-    };
-
-    let body = response.body_mut().with_config().limit(MAX_ANSWER);
-    Ok(ApiResponse {
-        body: body.read_to_string()?,
-        status: response.status().as_u16(),
-    })
-}
-
-fn with_headers<B>(
-    request: ureq::RequestBuilder<B>,
-    headers: Vec<(&'static str, String)>,
-) -> ureq::RequestBuilder<B> {
-    let mut request = request.header("Accept", "application/json");
-    // The key shouldn't follow a redirect.
-    if headers.iter().any(|(name, _)| *name == CURSEFORGE_HEADER) {
-        request = request.config().max_redirects(0).build();
-    }
-    headers.into_iter().fold(request, |request, (name, value)| {
-        request.header(name, value)
-    })
 }
 
 /// Who answers `origin`, e.g., "cdn.modrinth.com", empty if it isn't an address.
@@ -381,22 +295,28 @@ pub(crate) fn host_of(origin: &str) -> String {
     host.unwrap_or_default().to_ascii_lowercase()
 }
 
-/// What a GET got back.
+/// What the server said to a GET.
 #[derive(Debug)]
 pub(crate) enum NetworkResponse {
+    /// The file with the etag that was sent is still current.
     NotModified,
     Body(NetworkBody),
 }
 
 /// A response body read in chunks.
 pub(crate) struct NetworkBody {
+    /// How many bytes it has, if the server said so.
     pub(crate) length: Option<u64>,
+    /// The server's name for this version of the file.
     pub(crate) etag: Option<String>,
+    /// The address it comes from, for errors.
     origin: String,
+    /// Missing while a chunk is being read, and after that failed.
     reader: Option<ureq::BodyReader<'static>>,
 }
 
 impl fmt::Debug for NetworkBody {
+    /// Leaves out the reader, which has nothing to print.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("NetworkBody")
             .field("length", &self.length)
@@ -407,7 +327,7 @@ impl fmt::Debug for NetworkBody {
 }
 
 impl NetworkBody {
-    /// Up to the next 64 KiB of the body, or `None` at the end.
+    /// Up to the next 64 KiB of the body, or `None` at the end and after an error.
     pub(crate) async fn next_chunk(&mut self) -> NetworkResult<Option<Vec<u8>>> {
         let Some(reader) = self.reader.take() else {
             return Ok(None);
@@ -428,11 +348,12 @@ impl NetworkBody {
             NetworkError::from_ureq(e, self.origin.clone())
         })?;
 
-        let _ = self.reader.insert(limited.into_inner());
+        self.reader = Some(limited.into_inner());
 
         Ok(bytes)
     }
 
+    /// The body of `response`, which wasn't read yet.
     fn from_response(response: Response<ureq::Body>, origin: String) -> Self {
         let length = response.body().content_length();
         let etag = response
@@ -544,6 +465,7 @@ mod test_network {
             Err(ForbError::Network(NetworkError::HostNotFound { .. }))
         );
     }
+
     #[test]
     fn only_curseforge_gets_its_key() {
         for (origin, expected) in [

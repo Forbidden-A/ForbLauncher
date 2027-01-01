@@ -1,3 +1,5 @@
+//! The pages of the window, each one a tab or a button at the top.
+
 mod accounts;
 mod all_updates;
 pub(crate) mod files;

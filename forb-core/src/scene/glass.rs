@@ -5,6 +5,7 @@ use image::{RgbImage, Rgba, RgbaImage};
 
 use super::{Daylight, SCALE, WindowShape, blur::blurred};
 
+/// Red, green and blue, from 0 to 255.
 type Color = [f32; 3];
 
 const WHITE: Color = [255.; 3];
@@ -50,6 +51,7 @@ impl Panes {
     /// How wide a pane of the wide window should be.
     const WIDE: f32 = 204.;
 
+    /// The bars of the window with this shape.
     fn of(shape: WindowShape) -> Self {
         let (width, height) = shape.size();
         let (width, height) = (width as f32, height as f32);
@@ -83,6 +85,7 @@ impl Panes {
         row * (self.columns.len() + 1) + column
     }
 
+    /// How many panes there are.
     fn count(&self) -> usize {
         (self.columns.len() + 1) * (self.rows.len() + 1)
     }
@@ -114,6 +117,7 @@ impl Panes {
     }
 }
 
+/// Mixes a `share` of `other` into `color`.
 fn mix(color: &mut Color, other: Color, share: f32) {
     for (part, other) in color.iter_mut().zip(other) {
         *part += (other - *part) * share;
@@ -154,6 +158,7 @@ impl Noise {
     /// How big a patch is.
     const PATCH: f32 = 26.;
 
+    /// Random values for the whole window.
     fn new(panes: &Panes, random: &mut fastrand::Rng) -> Self {
         let columns = (panes.width / Self::PATCH) as usize + 2;
         let rows = (panes.height / Self::PATCH) as usize + 2;
@@ -161,6 +166,7 @@ impl Noise {
         Self { values, columns }
     }
 
+    /// The noise at one place, soft between the values around it.
     fn at(&self, x: f32, y: f32) -> f32 {
         let (x, y) = (x / Self::PATCH, y / Self::PATCH);
         let (column, row) = (x as usize, y as usize);
@@ -182,6 +188,7 @@ struct Shine {
 }
 
 impl Shine {
+    /// The shine at this time of the day.
     fn at(light: Daylight) -> Self {
         if light.is_night() {
             Self {
@@ -276,6 +283,7 @@ pub(super) fn glass(
     picture
 }
 
+/// A colour without transparency, for a picture.
 fn solid(color: Color) -> Rgba<u8> {
     let [red, green, blue] = color.map(|it| it.clamp(0., 255.) as u8);
     Rgba([red, green, blue, 255])
@@ -353,6 +361,7 @@ fn add_drops(picture: &mut RgbaImage, panes: &Panes, mist: f32, random: &mut fas
     }
 }
 
+/// Adds light in a circle with a soft edge.
 fn add_circle(picture: &mut RgbaImage, (x, y): (f32, f32), radius: f32, color: Color) {
     const SOLID: f32 = 0.65;
     let scale = SCALE as f32;

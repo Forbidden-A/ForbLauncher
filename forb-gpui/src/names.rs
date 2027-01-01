@@ -6,7 +6,7 @@ use gpui_kit::{
     *,
 };
 
-/// Names where the ones that fit best come first in a search.
+/// A list of names where the ones that fit best come first in a search.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Names {
     all: Vec<SharedString>,
@@ -14,6 +14,7 @@ pub(crate) struct Names {
 }
 
 impl Names {
+    /// A list that shows every name.
     pub(crate) fn new(all: Vec<SharedString>) -> Self {
         Self {
             shown: all.clone(),
@@ -21,6 +22,7 @@ impl Names {
         }
     }
 
+    /// Shows the names with `text`, those that start with it first.
     fn search(&mut self, text: &str) {
         let text = text.trim().to_lowercase();
         let fits = |name: &SharedString| {
@@ -46,14 +48,17 @@ impl Names {
 impl SearchableListDelegate for Names {
     type Item = SharedString;
 
+    /// How many names are shown.
     fn items_count(&self, _: usize) -> usize {
         self.shown.len()
     }
 
+    /// The name in a row.
     fn item(&self, index: IndexPath) -> Option<&SharedString> {
         self.shown.get(index.row)
     }
 
+    /// The row of a name, if it's shown.
     fn position<V>(&self, value: &V) -> Option<IndexPath>
     where
         Self::Item: SearchableListItem<Value = V>,
@@ -63,6 +68,7 @@ impl SearchableListDelegate for Names {
         Some(IndexPath::new(index))
     }
 
+    /// Searches right away.
     fn perform_search(&mut self, text: &str, _: &mut Window, _: &mut App) -> Task<()> {
         self.search(text);
         Task::ready(())

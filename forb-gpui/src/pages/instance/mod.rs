@@ -1,4 +1,8 @@
+//! The page of one instance.
+
+pub(crate) mod bad_mod;
 mod form;
+pub(crate) mod log;
 pub(crate) mod menus;
 mod notices;
 pub(crate) mod panel;
@@ -11,8 +15,8 @@ use forb_core::{Blocked, Instance, InstanceId, Panel, Panels, PlayState, Preset,
 use gpui_kit::{base::LogicalStyledExt, *};
 
 use crate::{
-    browser::Browser, sections::Sections, store::Store, tabs::BELOW_BUTTONS, texts::texts,
-    theme::look, widgets,
+    browser::Browser, sections::Sections, store::Store, texts::texts, theme::look, widgets,
+    window::tabs::BELOW_BUTTONS,
 };
 use form::Form;
 use panel::{PanelView, Space};
@@ -40,12 +44,12 @@ pub(crate) struct InstancePage {
     large: Option<Large>,
     /// What filled the tab before the browser.
     before: Option<Large>,
-    /// Made on the first look.
+    /// What's in each panel, made on the first look.
     views: HashMap<Panel, PanelView>,
     browser: Option<Entity<Browser>>,
     presets: Vec<Preset>,
     form: Option<Form>,
-    /// Those of the settings.
+    /// The sections of the settings.
     sections: Sections,
     /// What the sandbox blocked when the store changed last.
     blocked: Vec<Blocked>,
@@ -54,6 +58,7 @@ pub(crate) struct InstancePage {
 }
 
 impl InstancePage {
+    /// Creates the page.
     pub(crate) fn new(
         store: &Entity<Store>,
         id: InstanceId,
@@ -82,6 +87,7 @@ impl InstancePage {
         page
     }
 
+    /// Reads the settings again if the sandbox blocked something new.
     fn look_at_blocked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let instance = self.store.read(cx).instances.get(&self.id);
         let blocked = instance.map(|it| it.blocked.clone()).unwrap_or_default();
@@ -123,7 +129,7 @@ impl InstancePage {
         cx.notify();
     }
 
-    /// Goes back to the small panels, or from the browser to what was there before, and says whether that changed anything.
+    /// Closes what fills the tab, returning false if nothing did.
     pub(crate) fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let was_large = self.large.is_some();
         if was_large {
@@ -161,11 +167,13 @@ impl InstancePage {
         });
     }
 
+    /// The panels that the player chose.
     fn panels(&self, cx: &App) -> Panels {
         let instance = self.store.read(cx).instances.get(&self.id);
         instance.map(|it| it.panels).unwrap_or_default()
     }
 
+    /// One thing in the whole tab, with a way back.
     fn large(
         &mut self,
         large: Large,
@@ -182,16 +190,17 @@ impl InstancePage {
             Large::Panel(panel) => self.large_panel(panel, window, cx),
             Large::Browse(..) => {
                 let browser = self.browser.clone();
-                let header = heading(texts(cx).browse_online, cx);
+                let header = heading(texts(cx).common.browse_online, cx);
                 self.large_card(header, div().size_full().children(browser), cx)
             }
             Large::Settings => {
                 let body = self.settings(window, cx).into_any_element();
-                self.large_card(heading(texts(cx).instance_options, cx), body, cx)
+                self.large_card(heading(texts(cx).instance.instance_options, cx), body, cx)
             }
         }
     }
 
+    /// The window with its sign, and the panels.
     fn small(
         &mut self,
         instance: &Instance,
@@ -258,6 +267,7 @@ impl InstancePage {
 }
 
 impl Render for InstancePage {
+    /// Draws the instance, or nothing once it's gone.
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(instance) = self.store.read(cx).instances.get(&self.id).cloned() else {
             return div().into_any_element();

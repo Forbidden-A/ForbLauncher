@@ -21,6 +21,7 @@ pub struct BoxColors {
 }
 
 impl Default for BoxColors {
+    /// Red clay, with green grass.
     fn default() -> Self {
         Self {
             sill: [0x8a4a2c, 0xa85c38],
@@ -40,6 +41,7 @@ pub struct Block {
     pub color: u32,
 }
 
+/// A rectangle whose place is on whole pixels.
 fn block(x: f32, y: f32, width: f32, height: f32, color: u32) -> Block {
     Block {
         x: x.round(),
@@ -112,7 +114,7 @@ fn grow(
     }
 }
 
-/// Only one flower, in a square whose sides are six `part`s long.
+/// A flower alone, in a square whose sides are six `part`s long.
 pub fn one_flower(flower: Flower, part: f32, colors: &BoxColors) -> Vec<Block> {
     let mut blocks = Vec::new();
     let at = (part * 2., part * 2.);

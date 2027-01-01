@@ -22,7 +22,7 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
-/// Nobody promises that the compiler can do two things at once.
+/// Lets only one thread compile, as nobody promises that more can do it at once.
 static COMPILER: Mutex<()> = Mutex::new(());
 
 /// `sandbox_profile_t` of WebKit and Chromium.
@@ -35,20 +35,27 @@ struct RawProfile {
 
 #[link(name = "sandbox")]
 unsafe extern "C" {
+    /// Makes an empty list of parameters.
     fn sandbox_create_params() -> *mut c_void;
+    /// Adds a parameter, returning 0 if that worked.
     fn sandbox_set_param(
         parameters: *mut c_void,
         name: *const c_char,
         value: *const c_char,
     ) -> c_int;
+    /// Frees a list of parameters.
     fn sandbox_free_params(parameters: *mut c_void);
+    /// Compiles a profile, or returns null and writes an error.
     fn sandbox_compile_string(
         text: *const c_char,
         parameters: *mut c_void,
         error: *mut *mut c_char,
     ) -> *mut RawProfile;
+    /// Frees a compiled profile.
     fn sandbox_free_profile(profile: *mut RawProfile);
+    /// Frees the text of an error.
     fn sandbox_free_error(error: *mut c_char);
+    /// Puts this process into the sandbox for good, returning 0 if that worked.
     fn sandbox_apply(profile: *const RawProfile) -> c_int;
 }
 
@@ -60,6 +67,7 @@ struct Parameters<'a> {
 }
 
 impl<'a> Parameters<'a> {
+    /// Parameters with `values`.
     fn new(values: &'a [(CString, CString)]) -> io::Result<Self> {
         let parameters = Self {
             // SAFETY: It gets nothing.
@@ -82,6 +90,7 @@ impl<'a> Parameters<'a> {
 }
 
 impl Drop for Parameters<'_> {
+    /// Frees the parameters.
     fn drop(&mut self) {
         if !self.raw.is_null() {
             // SAFETY: The library made them, and nothing uses them afterwards.
@@ -99,6 +108,7 @@ struct Compiled {
 }
 
 impl Drop for Compiled {
+    /// Frees the profile and the error.
     fn drop(&mut self) {
         if !self.profile.is_null() {
             // SAFETY: The library made it, and nothing uses it afterwards.

@@ -2,9 +2,10 @@
 
 use serde::Deserialize;
 
-use super::{PackContents, broken};
+use super::{ListedFile, PackContents, broken};
 use crate::{ForbError, ForbResult, Loader, LoaderKind};
 
+/// `manifest.json`.
 #[derive(Debug, Deserialize)]
 struct Manifest {
     name: Option<String>,
@@ -15,6 +16,7 @@ struct Manifest {
     overrides: String,
 }
 
+/// The default name of the folder with a pack's own files.
 fn overrides() -> String {
     "overrides".into()
 }
@@ -45,10 +47,12 @@ struct File {
     required: bool,
 }
 
+/// The default for files that don't say whether they're required.
 fn yes() -> bool {
     true
 }
 
+/// Reads the text of a `manifest.json`.
 pub(super) fn read(text: &str) -> ForbResult<PackContents> {
     let manifest: Manifest = serde_json::from_str(text)?;
     let minecraft = manifest.minecraft;
@@ -67,15 +71,19 @@ pub(super) fn read(text: &str) -> ForbResult<PackContents> {
         loader,
         memory_mb: minecraft.recommended_ram.filter(|it| *it > 0),
         files: Vec::new(),
-        numbers: manifest
+        listed_files: manifest
             .files
             .into_iter()
-            .map(|it| (it.file_id, it.required))
+            .map(|file| ListedFile {
+                id: file.file_id,
+                on: file.required,
+            })
             .collect(),
         overrides: vec![manifest.overrides],
     })
 }
 
+/// The mod loader in an ID like "forge-47.4.0".
 fn loader_of(id: &str) -> ForbResult<Loader> {
     let Some((name, version)) = id.split_once('-') else {
         return Err(broken(format!("'{id}' isn't a mod loader")));
@@ -91,7 +99,7 @@ fn loader_of(id: &str) -> ForbResult<Loader> {
 
 #[cfg(test)]
 mod test_manifest {
-    use super::read;
+    use super::{super::ListedFile, read};
     use crate::{ForbError, LoaderKind};
 
     #[test]
@@ -110,7 +118,9 @@ mod test_manifest {
             (loader.kind, &*loader.version),
             (LoaderKind::NeoForge, "21.1.200")
         );
-        assert_eq!(pack.numbers, [(2, true), (4, false), (5, true)]);
+        let listed = |id, on| ListedFile { id, on };
+        let expected = [listed(2, true), listed(4, false), listed(5, true)];
+        assert_eq!(pack.listed_files, expected);
         assert_eq!(pack.overrides, ["stuff"]);
         assert_eq!(pack.memory_mb, Some(8192));
     }

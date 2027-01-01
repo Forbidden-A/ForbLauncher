@@ -1,4 +1,4 @@
-//! Javas from Azul and Adoptium, each one archive:
+//! Javas from Azul and Adoptium, each downloaded as one archive:
 //! <https://docs.azul.com/core/install/metadata-api>, <https://api.adoptium.net>.
 
 use std::{
@@ -15,7 +15,7 @@ use tracing::info;
 use super::{
     Java,
     check::{broken, check},
-    found::in_folder,
+    found::java_in_folder,
 };
 use crate::{
     Dir, Forb, ForbError, ForbResult, Hash, JavaVendor, MetadataKind,
@@ -31,29 +31,34 @@ use crate::{
 
 const AZUL: &str = "https://api.azul.com/metadata/v1/zulu/packages/";
 const ADOPTIUM: &str = "https://api.adoptium.net/v3/assets/latest";
+/// How long a saved answer is used without asking again.
 const MAX_AGE: Duration = Duration::from_hours(24);
 
-/// The newest Azul Zulu for one major version.
+/// Azul's answer about the newest Zulu for one major version.
 struct AzulItem {
     major_version: u32,
     platform: Platform,
 }
 
-/// The newest Eclipse Temurin for one major version.
+/// Adoptium's answer about the newest Eclipse Temurin for one major version.
 struct AdoptiumItem {
     major_version: u32,
     platform: Platform,
 }
 
-/// The first one is the newest.
+/// An archive to download, under Azul's names and Adoptium's.
 #[derive(Debug, Deserialize)]
-struct AzulPackage {
+struct Package {
+    /// Its file name.
     name: String,
+    #[serde(alias = "link")]
     download_url: String,
+    #[serde(alias = "checksum")]
     sha256_hash: String,
     size: u64,
 }
 
+/// One release in Adoptium's answer.
 #[derive(Debug, Deserialize)]
 struct AdoptiumAsset {
     binary: AdoptiumBinary,
@@ -61,31 +66,39 @@ struct AdoptiumAsset {
 
 #[derive(Debug, Deserialize)]
 struct AdoptiumBinary {
-    package: AdoptiumPackage,
-}
-
-#[derive(Debug, Deserialize)]
-struct AdoptiumPackage {
-    name: String,
-    link: String,
-    checksum: String,
-    size: u64,
+    package: Package,
 }
 
 /// A Java that comes as one archive.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Archived {
     major_version: u32,
-    /// Where it's unpacked to.
+    /// The folder that it's unpacked to.
     root: PathBuf,
+    /// The downloaded archive, which is gone once it's unpacked.
     archive: PathBuf,
     /// Where it's saved how big it was when it worked.
     record: PathBuf,
 }
 
-/// Whether all of the Java in `root` is still there, blocking.
+/// The major version that the vendors offer for a game that wants `wanted`.
+pub(super) fn offered_version(wanted: u32) -> u32 {
+    // Nobody supports 16 anymore, and what needs it runs on 17.
+    if wanted == 16 { 17 } else { wanted }
+}
+
+/// Azul's and Adoptium's name for the processor of `platform`.
+fn arch_name(platform: Platform) -> &'static str {
+    match platform.arch {
+        "x86_64" => "x64",
+        arch => arch,
+    }
+}
+
+/// Whether the Java in `root` is still as big as `record` says, or runs if an older Forb left
+/// no record, which is made up for then, blocking.
 fn is_whole(root: &Path, record: &Path, major_version: u32) -> bool {
-    let Some(java) = in_folder(root) else {
+    let Some(java) = java_in_folder(root) else {
         return false;
     };
     let size = size_of(root);
@@ -103,11 +116,11 @@ fn is_whole(root: &Path, record: &Path, major_version: u32) -> bool {
 /// How many bytes Finder added to `root` with its own files, blocking.
 fn finders_size(root: &Path) -> u64 {
     let files = real_files_in(root).unwrap_or_default().into_iter();
-    let finders = files.filter(|it| it.ends_with(".DS_Store"));
-    finders.map(|it| size_of(&it)).sum()
+    let finders_files = files.filter(|it| it.ends_with(".DS_Store"));
+    finders_files.map(|it| size_of(&it)).sum()
 }
 
-/// Unpacks a zip or a tar.gz into `to`, blocking.
+/// Unpacks `archive`, a zip or else a tar.gz, into `to`, blocking.
 fn unpack(archive: &Path, to: &Path) -> ForbResult<()> {
     if archive.extension().is_some_and(|it| it == "zip") {
         return unzip(archive, to);
@@ -115,31 +128,33 @@ fn unpack(archive: &Path, to: &Path) -> ForbResult<()> {
     Ok(tar::Archive::new(GzDecoder::new(File::open(archive)?)).unpack(to)?)
 }
 
+/// Saves in `record` how big an unpacked Java is, blocking.
 fn note_size(size: u64, record: &Path) -> io::Result<()> {
     fs::write(record, size.to_string())
 }
 
+/// The file for a vendor's answer, saved as `name` in the cache.
 fn listing(name: &str, origin: String, dir: &Dir) -> RemoteFile {
     RemoteFile::new(name, origin, dir.java_cache().join(name))
 }
 
 impl MetadataItem for AzulItem {
-    type Output = Vec<AzulPackage>;
+    /// The newest one, or nothing if there's none.
+    type Output = Vec<Package>;
 
+    /// What's being loaded, for messages about it.
     fn kind(&self) -> MetadataKind {
         MetadataKind::Javas(JavaVendor::Azul)
     }
 
+    /// Azul's answer, which only has the newest Zulu for the platform and version.
     fn remote_file(&self, dir: &Dir) -> RemoteFile {
         let os = match self.platform.os {
             OsName::Osx => "macos",
             OsName::Windows => "windows",
             OsName::Linux | OsName::Unknown => "linux-glibc",
         };
-        let arch = match self.platform.arch {
-            "x86_64" => "x64",
-            arch => arch,
-        };
+        let arch = arch_name(self.platform);
         // Most versions for Windows have no other.
         let archive_type = match self.platform.os {
             OsName::Windows => "zip",
@@ -152,11 +167,12 @@ impl MetadataItem for AzulItem {
              &release_status=ga&availability_types=ca&page=1&page_size=1\
              &include_fields=sha256_hash,size"
         );
-        // An older Forb asked for another type.
+        // The type is in the name, as an older Forb saved answers about another one.
         let name = format!("azul-java-{major_version}-{archive_type}.json");
         listing(&name, origin, dir)
     }
 
+    /// How long the saved answer is used without asking again.
     fn max_age(&self) -> Duration {
         MAX_AGE
     }
@@ -165,20 +181,19 @@ impl MetadataItem for AzulItem {
 impl MetadataItem for AdoptiumItem {
     type Output = Vec<AdoptiumAsset>;
 
+    /// What's being loaded, for messages about it.
     fn kind(&self) -> MetadataKind {
         MetadataKind::Javas(JavaVendor::Adoptium)
     }
 
+    /// Adoptium's answer, which only has the newest Temurin for the platform and version.
     fn remote_file(&self, dir: &Dir) -> RemoteFile {
         let os = match self.platform.os {
             OsName::Osx => "mac",
             OsName::Windows => "windows",
             OsName::Linux | OsName::Unknown => "linux",
         };
-        let arch = match self.platform.arch {
-            "x86_64" => "x64",
-            arch => arch,
-        };
+        let arch = arch_name(self.platform);
         let major_version = self.major_version;
         let origin = format!(
             "{ADOPTIUM}/{major_version}/hotspot?architecture={arch}&image_type=jre&os={os}\
@@ -188,48 +203,62 @@ impl MetadataItem for AdoptiumItem {
         listing(&name, origin, dir)
     }
 
+    /// How long the saved answer is used without asking again.
     fn max_age(&self) -> Duration {
         MAX_AGE
     }
 }
 
 impl Forb {
-    /// Finds `vendor`'s Java `major_version`, and its archive if it isn't installed yet.
+    /// The newest archive with Java `major_version` that Adoptium offers, or Azul for every
+    /// other `vendor`, or `None` if there's none for `platform`.
+    async fn newest_package(
+        &self,
+        major_version: u32,
+        vendor: JavaVendor,
+        platform: Platform,
+    ) -> ForbResult<Option<Package>> {
+        if vendor == JavaVendor::Adoptium {
+            let assets = self
+                .load_metadata(&AdoptiumItem {
+                    major_version,
+                    platform,
+                })
+                .await?;
+            return Ok(assets.into_iter().next().map(|it| it.binary.package));
+        }
+        let packages = self
+            .load_metadata(&AzulItem {
+                major_version,
+                platform,
+            })
+            .await?;
+        Ok(packages.into_iter().next())
+    }
+
+    /// Finds `vendor`'s Java for what wants `major_version`, and its archive if it isn't
+    /// installed yet or is damaged.
     pub(super) async fn find_archived(
         &self,
         major_version: u32,
         vendor: JavaVendor,
         platform: Platform,
     ) -> ForbResult<(FutureJava, Vec<RemoteFile>)> {
-        // Nobody supports 16 anymore, and what needs it runs on 17.
-        let major_version = if major_version == 16 {
-            17
-        } else {
-            major_version
-        };
-        let missing = ForbError::JavaUnavailable { major_version };
-        let (name, origin, sha256, size) = if vendor == JavaVendor::Adoptium {
-            let item = AdoptiumItem {
-                major_version,
-                platform,
-            };
-            let found = self.load_metadata(&item).await?;
-            let package = found.into_iter().next().ok_or(missing)?.binary.package;
-            (package.name, package.link, package.checksum, package.size)
-        } else {
-            let item = AzulItem {
-                major_version,
-                platform,
-            };
-            let found = self.load_metadata(&item).await?;
-            let it = found.into_iter().next().ok_or(missing)?;
-            (it.name, it.download_url, it.sha256_hash, it.size)
-        };
+        let major_version = offered_version(major_version);
+        let Package {
+            name,
+            download_url,
+            sha256_hash,
+            size,
+        } = self
+            .newest_package(major_version, vendor, platform)
+            .await?
+            .ok_or(ForbError::JavaUnavailable { major_version })?;
 
         let dir = &self.inner.dir;
         let folder = [".tar.gz", ".zip"]
             .iter()
-            .find_map(|it| name.strip_suffix(it))
+            .find_map(|ending| name.strip_suffix(ending))
             .unwrap_or(&name);
         let archived = Archived {
             major_version,
@@ -238,16 +267,13 @@ impl Forb {
             archive: dir.java_cache().join(&name),
         };
         let file = RemoteFile {
-            expected_hash: Some(Hash::sha256(sha256)),
+            expected_hash: Some(Hash::sha256(sha256_hash)),
             expected_size: Some(size),
-            ..RemoteFile::new(name, origin, archived.archive.clone())
+            ..RemoteFile::new(name, download_url, archived.archive.clone())
         };
-        let is_there = blocking::unblock({
-            let (root, record) = (archived.root.clone(), archived.record.clone());
-            move || is_whole(&root, &record, major_version)
-        });
-        let is_there = is_there.await;
-        let files = if is_there { Vec::new() } else { vec![file] };
+        let installed = archived.clone();
+        let is_installed = blocking::unblock(move || installed.is_whole()).await;
+        let files = if is_installed { Vec::new() } else { vec![file] };
         Ok((FutureJava::Archived(archived), files))
     }
 
@@ -256,36 +282,52 @@ impl Forb {
         let _lock = self.acquire_path_lock(java.root.clone()).await;
         let staging = self.inner.dir.staging();
         blocking::unblock(move || {
-            let Archived {
-                major_version,
-                root,
-                archive,
-                record,
-            } = java;
-            let nothing = || broken(&root, "there's no Java in it");
-            if !is_whole(&root, &record, major_version) {
-                let staged = tempfile::tempdir_in(staging)?;
-                let unpacked = staged.path().join("java");
-                unpack(&archive, &unpacked)?;
-                check(&in_folder(&unpacked).ok_or_else(nothing)?, major_version)?;
-
-                let folder = root.parent().unwrap_or(&root);
-                fs::create_dir_all(folder)?;
-                // What's left of a damaged one.
-                fs::remove_dir_all(&root).if_there()?;
-                fs::rename(&unpacked, &root)?;
-                note_size(size_of(&root), &record)?;
-                sync_folder(folder)?;
-                let _ = fs::remove_file(archive);
-                info!("unpacked Java {major_version} to '{}'", root.display());
+            if !java.is_whole() {
+                java.install(&staging)?;
             }
-            let path = in_folder(&root).ok_or_else(nothing)?;
             Ok(Java {
-                path,
-                major_version,
+                path: java.program_in(&java.root)?,
+                major_version: java.major_version,
             })
         })
         .await
+    }
+}
+
+impl Archived {
+    /// Whether it's installed and not damaged, blocking.
+    fn is_whole(&self) -> bool {
+        is_whole(&self.root, &self.record, self.major_version)
+    }
+
+    /// The `java` program in `folder`, failing if there's none, blocking.
+    fn program_in(&self, folder: &Path) -> ForbResult<PathBuf> {
+        java_in_folder(folder).ok_or_else(|| broken(&self.root, "there's no Java in it"))
+    }
+
+    /// Unpacks the archive in `staging`, and only puts it in place and deletes the archive if it
+    /// runs, blocking.
+    fn install(&self, staging: &Path) -> ForbResult<()> {
+        let staged = tempfile::tempdir_in(staging)?;
+        let unpacked = staged.path().join("java");
+        unpack(&self.archive, &unpacked)?;
+        check(&self.program_in(&unpacked)?, self.major_version)?;
+
+        let root = &self.root;
+        let vendor_folder = root.parent().unwrap_or(root);
+        fs::create_dir_all(vendor_folder)?;
+        // What's left of a damaged one.
+        fs::remove_dir_all(root).if_there()?;
+        fs::rename(&unpacked, root)?;
+        note_size(size_of(root), &self.record)?;
+        sync_folder(vendor_folder)?;
+        let _ = fs::remove_file(&self.archive);
+        info!(
+            "unpacked Java {} to '{}'",
+            self.major_version,
+            root.display()
+        );
+        Ok(())
     }
 }
 
@@ -297,9 +339,17 @@ mod test_vendor {
     };
 
     use flate2::{Compression, write::GzEncoder};
+    use futures::executor::block_on;
     use zip::{ZipWriter, write::SimpleFileOptions};
 
-    use super::{AzulItem, in_folder, is_whole, note_size, unpack};
+    use super::{AzulItem, is_whole, java_in_folder, note_size, unpack};
+    use crate::{
+        JavaVendor,
+        java::FutureJava,
+        metadata::MetadataItem,
+        mojang::models::{OsName, Platform},
+        testing::forb,
+    };
 
     #[test]
     fn notices_missing_files() {
@@ -327,7 +377,7 @@ mod test_vendor {
 
     #[test]
     fn keeps_answers_for_each_kind_of_archive_apart() {
-        let (_root, forb) = crate::testing::forb();
+        let (_root, forb) = forb();
         let saved = |os| {
             let item = AzulItem {
                 major_version: 21,
@@ -367,7 +417,7 @@ mod test_vendor {
         for (archive, to) in [(zip, "from-zip"), (tar, "from-tar")] {
             let to = root.path().join(to);
             unpack(&archive, &to).unwrap();
-            assert_eq!(in_folder(&to), Some(to.join(&program)));
+            assert_eq!(java_in_folder(&to), Some(to.join(&program)));
         }
     }
 
@@ -391,16 +441,6 @@ mod test_vendor {
             assert!(name.ends_with(".zip"), "{vendor:?} {major_version}: {name}");
         }
     }
-
-    use crate::testing::forb;
-    use futures::executor::block_on;
-
-    use crate::{
-        JavaVendor,
-        java::FutureJava,
-        metadata::MetadataItem,
-        mojang::models::{OsName, Platform},
-    };
 
     #[test]
     #[ignore = "needs the internet"]

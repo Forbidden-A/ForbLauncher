@@ -23,6 +23,7 @@ pub struct Closing {
     pub failed: Vec<io::Error>,
 }
 
+/// The search for the windows of a process.
 struct Search {
     process: u32,
     closing: Closing,
@@ -30,6 +31,7 @@ struct Search {
 }
 
 impl Search {
+    /// Looks at one window, and notes it if it's visible and belongs to the process.
     fn look_at(&mut self, window: HWND) {
         let mut process = 0;
         // SAFETY: The system only writes the number, which stays at zero for a window that's
@@ -47,7 +49,7 @@ impl Search {
     }
 }
 
-/// Gets every window, returning whether it wants more.
+/// Gets every window from the system, returning whether it wants more.
 unsafe extern "system" fn look_at(window: HWND, search: LPARAM) -> BOOL {
     // SAFETY: `EnumWindows` hands over the search that it got, which nothing else uses.
     let search = unsafe { &mut *(search.0 as *mut Search) };

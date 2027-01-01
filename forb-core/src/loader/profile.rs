@@ -1,3 +1,5 @@
+//! What a mod loader changes about a version, and saving that.
+
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -12,6 +14,7 @@ use crate::{
     write::write_safe,
 };
 
+/// The format of `LoaderProfile`, where one with another number is worked out again.
 const PROFILE_VERSION: u32 = 1;
 
 /// What a mod loader changes about a version, saved so that it's only worked out once.
@@ -43,6 +46,7 @@ pub(super) struct LoaderLibrary {
     pub(super) size: Option<u64>,
 }
 
+/// A file that installing the loader made, with the hash that it had then.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct MadeFile {
     /// Relative to `libraries/`.
@@ -51,6 +55,7 @@ pub(super) struct MadeFile {
 }
 
 impl LoaderLibrary {
+    /// The library as a file to download, the way that Mojang describes one.
     pub(super) fn to_artifact(&self) -> Artifact {
         Artifact {
             path: self.path.clone(),
@@ -60,6 +65,7 @@ impl LoaderLibrary {
         }
     }
 
+    /// The library as an entry of Mojang's version JSON.
     fn to_library(&self) -> Library {
         Library {
             name: self.name.clone(),
@@ -75,6 +81,7 @@ impl LoaderLibrary {
 }
 
 impl LoaderProfile {
+    /// A profile without any libraries or arguments.
     pub(super) fn new(id: String, main_class: String) -> Self {
         Self {
             version: PROFILE_VERSION,
@@ -88,17 +95,17 @@ impl LoaderProfile {
         }
     }
 
-    /// Changes Mojang's `version` into one that starts the loader, preferring the loader's
-    /// libraries.
+    /// Changes Mojang's `version` into one that starts the loader, whose libraries replace
+    /// Mojang's versions of the same ones.
     pub(crate) fn apply(&self, version: &mut VersionJson) {
-        let own: Vec<_> = self
+        let loader_ids: Vec<_> = self
             .libraries
             .iter()
             .filter_map(|it| MavenId::parse(&it.name))
             .collect();
         version.libraries.retain(|library| {
             let id = MavenId::parse(&library.name);
-            !id.is_some_and(|id| own.iter().any(|own| own.same_library(&id)))
+            !id.is_some_and(|id| loader_ids.iter().any(|it| it.same_library(&id)))
         });
         let libraries = self.libraries.iter().map(LoaderLibrary::to_library);
         version.libraries.splice(0..0, libraries);
@@ -117,14 +124,11 @@ impl LoaderProfile {
 
     /// Whether every file that installing the loader made is still there and whole.
     async fn is_whole(&self, forb: &Forb) -> ForbResult<bool> {
-        let files: Vec<(PathBuf, Hash)> = self
-            .made
-            .iter()
-            .map(|file| {
-                let path = forb.inner.dir.library(&file.path)?;
-                Ok((path, Hash::sha1(&file.sha1)))
-            })
-            .collect::<ForbResult<_>>()?;
+        let files = self.made.iter().map(|file| {
+            let path = forb.inner.dir.library(&file.path)?;
+            Ok((path, Hash::sha1(&file.sha1)))
+        });
+        let files: Vec<(PathBuf, Hash)> = files.collect::<ForbResult<_>>()?;
         let whole = blocking::unblock(move || {
             files
                 .iter()
@@ -135,7 +139,8 @@ impl LoaderProfile {
 }
 
 impl Forb {
-    /// What was worked out for `loader` before, unless it can't be used anymore.
+    /// What was worked out for `loader` before, or `None` if it has to be done again, e.g., as
+    /// files that it made are damaged.
     pub(super) async fn saved_profile(
         &self,
         loader: &Loader,
@@ -160,6 +165,7 @@ impl Forb {
         }
     }
 
+    /// Saves what was worked out for `loader`, for the next start.
     pub(super) async fn save_profile(
         &self,
         loader: &Loader,

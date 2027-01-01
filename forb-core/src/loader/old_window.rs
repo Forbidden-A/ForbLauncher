@@ -1,4 +1,4 @@
-//! Starts versions before 1.6 in a window of LWJGL instead of Java's, with
+//! Starts versions before 1.6 on macOS in a window of LWJGL instead of Java's, with
 //! <https://github.com/MCPHackers/LaunchWrapper> and the files from
 //! <https://github.com/MCPHackers/BetterJSONs>.
 
@@ -10,12 +10,13 @@ use crate::{
     mojang::models::{OsName, Platform, VersionJson, VersionKind},
 };
 
-/// What Mojang starts these versions with.
-const MOJANGS: &str = "net.minecraft.launchwrapper.Launch";
+/// The class that Mojang starts these versions with.
+const MOJANGS_CLASS: &str = "net.minecraft.launchwrapper.Launch";
+/// The class that takes its place.
 const MAIN_CLASS: &str = "org.mcphackers.launchwrapper.Launch";
-/// Mojang's libraries for its own wrapper.
+/// How the libraries that only Mojang's own wrapper needs start.
 const NOT_NEEDED: [&str; 2] = ["net.minecraft:launchwrapper:", "org.ow2.asm:asm-all:"];
-/// Their Maven coordinate, repository, SHA-1 and size.
+/// The libraries of the new wrapper: their Maven coordinate, repository, SHA-1 and size.
 const LIBRARIES: [(&str, &str, &str, u64); 5] = [
     (
         "org.mcphackers:launchwrapper:1.3.0",
@@ -48,21 +49,23 @@ const LIBRARIES: [(&str, &str, &str, u64); 5] = [
         74_840,
     ),
 ];
+/// The arguments for the new wrapper, each with its name.
 const ARGUMENTS: &str = "--username ${auth_player_name} --uuid ${auth_uuid} \
     --session ${auth_session} --accessToken ${auth_access_token} --version ${version_name} \
     --gameDir ${game_directory} --assetsDir ${assets_root} --assetIndex ${assets_index_name}";
 
-/// Uses a window of LWJGL for a `version` whose window belongs to Java, if `platform` is
-/// macOS.
+/// Changes `version` to open a window of LWJGL if `platform` is macOS and its window would
+/// belong to Java.
 pub(crate) fn replace(version: &mut VersionJson, platform: Platform) {
-    if platform.os != OsName::Osx || version.main_class != MOJANGS {
+    if platform.os != OsName::Osx || version.main_class != MOJANGS_CLASS {
         return;
     }
 
     let mut libraries = Vec::new();
     for (name, repository, sha1, size) in LIBRARIES {
-        let id = MavenId::parse(name).expect("the names are part of Forb");
-        let path = id.path();
+        let path = MavenId::parse(name)
+            .expect("the names are part of Forb")
+            .path();
         libraries.push(LoaderLibrary {
             name: name.into(),
             url: format!("{repository}/{path}"),
@@ -87,7 +90,7 @@ pub(crate) fn replace(version: &mut VersionJson, platform: Platform) {
 
 #[cfg(test)]
 mod test_old_window {
-    use super::{MAIN_CLASS, MOJANGS, replace};
+    use super::{MAIN_CLASS, MOJANGS_CLASS, replace};
     use crate::mojang::models::{OsName, Platform, VersionJson};
 
     fn replaced(version_id: &str, os: OsName) -> VersionJson {
@@ -116,7 +119,7 @@ mod test_old_window {
 
     #[test]
     fn leaves_everything_else_alone() {
-        assert_eq!(replaced("b1.7.3", OsName::Linux).main_class, MOJANGS);
+        assert_eq!(replaced("b1.7.3", OsName::Linux).main_class, MOJANGS_CLASS);
         let newer = replaced("1.12.2", OsName::Osx);
         assert_eq!(newer.main_class, "net.minecraft.client.main.Main");
     }

@@ -1,3 +1,5 @@
+//! The command line that starts a game, from the templates in Mojang's version JSON.
+
 use std::{collections::HashMap, env, path::Path, slice};
 
 use md5::{Digest, Md5};
@@ -6,7 +8,7 @@ use tracing::warn;
 use crate::{
     ForbError, ForbResult, GameSettings, StartIn,
     account::{GameAccount, Secret},
-    content::{USUAL_PORT, host_and_port},
+    content::{DEFAULT_PORT, host_and_port},
     dir::text,
     game::{folder::GameFolder, old},
     mojang::models::{Argument, ArgumentValue, Feature, Platform, VersionJson, allowed},
@@ -17,7 +19,7 @@ const LAUNCHER_NAME: &str = "Forb";
 pub(super) const QUICK_PLAY_PATH: &str = "quickPlayPath";
 const CLASSPATH_SEPARATOR: &str = if cfg!(windows) { ";" } else { ":" };
 
-/// Who plays.
+/// The player that a game starts with.
 pub(super) struct Player {
     pub(super) name: String,
     pub(super) uuid: String,
@@ -49,6 +51,7 @@ impl Player {
 }
 
 impl From<GameAccount> for Player {
+    /// A signed-in player with their token for the game.
     fn from(GameAccount { account, token }: GameAccount) -> Self {
         Self {
             name: account.name,
@@ -161,7 +164,7 @@ fn applying<'a>(
     })
 }
 
-/// Everything after `java`, starting with `first` and ending with the player's arguments.
+/// Every argument after `java`, starting with `first` and ending with the player's own.
 pub(super) fn arguments(
     first: Vec<String>,
     version: &VersionJson,
@@ -171,8 +174,8 @@ pub(super) fn arguments(
     settings: &GameSettings,
     player: &Player,
 ) -> ForbResult<Vec<String>> {
-    let old = old::arguments(version);
-    let Some(templates) = version.arguments.as_ref().or(old.as_ref()) else {
+    let old_templates = old::arguments(version);
+    let Some(templates) = version.arguments.as_ref().or(old_templates.as_ref()) else {
         return Err(ForbError::UnsupportedVersion(version.version_id.clone()));
     };
     let filled = |arguments| applying(arguments, platform, &[]).map(|it| fill(it, values));
@@ -180,27 +183,28 @@ pub(super) fn arguments(
     let mut java_values = values.clone();
     java_values.insert("version_name", client_jar_name(&version.version_id));
 
-    let mut all = first;
-    all.extend(applying(&templates.jvm, platform, &[]).map(|it| fill(it, &java_values)));
+    let mut arguments_so_far = first;
+    arguments_so_far
+        .extend(applying(&templates.jvm, platform, &[]).map(|it| fill(it, &java_values)));
     if let (Some(logging), Some(path)) = (&version.logging, log_config) {
         let path = HashMap::from([("path", text(path)?)]);
-        all.push(fill(&logging.client.argument, &path));
+        arguments_so_far.push(fill(&logging.client.argument, &path));
     }
     if settings.java_arguments.is_none() {
-        all.extend(filled(&templates.default_user_jvm));
+        arguments_so_far.extend(filled(&templates.default_user_jvm));
     }
-    all.extend(settings.memory_mb.map(|it| format!("-Xmx{it}M")));
-    all.extend(settings.java_arguments.iter().flatten().cloned());
-    all.push(version.main_class.clone());
+    arguments_so_far.extend(settings.memory_mb.map(|it| format!("-Xmx{it}M")));
+    arguments_so_far.extend(settings.java_arguments.iter().flatten().cloned());
+    arguments_so_far.push(version.main_class.clone());
     let game = &templates.game;
-    all.extend(game_arguments(
+    arguments_so_far.extend(game_arguments(
         game,
         platform,
         values,
         settings,
         player.demo,
     ));
-    Ok(all)
+    Ok(arguments_so_far)
 }
 
 /// The arguments for the game itself, with its window and where it starts.
@@ -213,7 +217,7 @@ fn game_arguments(
 ) -> Vec<String> {
     let mut values = values.clone();
     let mut features = Vec::new();
-    let mut last = Vec::new();
+    let mut extra = Vec::new();
     let knows = |feature| {
         templates.iter().any(|argument| match argument {
             Argument::Conditional { rules, .. } => {
@@ -229,18 +233,18 @@ fn game_arguments(
             values.insert("resolution_width", width);
             values.insert("resolution_height", height);
         } else {
-            last.extend(["--width".into(), width, "--height".into(), height]);
+            extra.extend(["--width".into(), width, "--height".into(), height]);
         }
     }
     if demo {
         if knows(Feature::Demo) {
             features.push(Feature::Demo);
         } else {
-            last.push("--demo".into());
+            extra.push("--demo".into());
         }
     }
     if settings.window.fullscreen == Some(true) {
-        last.push("--fullscreen".into());
+        extra.push("--fullscreen".into());
     }
 
     if knows(Feature::QuickPlaySupport) && values.contains_key(QUICK_PLAY_PATH) {
@@ -259,14 +263,14 @@ fn game_arguments(
         Some(StartIn::Server(server)) => {
             // Before 1.20.
             let (host, port) = host_and_port(server);
-            let port = port.unwrap_or(USUAL_PORT).to_string();
-            last.extend(["--server".into(), host.into(), "--port".into(), port]);
+            let port = port.unwrap_or(DEFAULT_PORT).to_string();
+            extra.extend(["--server".into(), host.into(), "--port".into(), port]);
         }
         None => {}
     }
 
     let arguments = applying(templates, platform, &features).map(|it| fill(it, &values));
-    arguments.chain(last).collect()
+    arguments.chain(extra).collect()
 }
 
 #[cfg(test)]

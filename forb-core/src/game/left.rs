@@ -17,7 +17,9 @@ use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
 use super::{GameFolder, GameHandle, battery, running::ask_to_quit, session::Watched};
-use crate::{AccountId, Forb, ForbError, ForbResult, InstanceId, if_there::IfThere};
+use crate::{
+    AccountId, Forb, ForbError, ForbResult, InstanceId, if_there::IfThere, metadata::parse_json,
+};
 
 /// How often to look whether the game is still there.
 const INTERVAL: Duration = Duration::from_secs(1);
@@ -39,12 +41,12 @@ impl GameNote {
         fs::write(path, serde_json::to_vec(&note)?)
     }
 
-    /// Blocks.
+    /// Reads the note at `path`, or returns `None` if that fails, blocking.
     fn load(path: &Path) -> Option<Self> {
-        serde_json::from_slice(&fs::read(path).ok()?).ok()
+        parse_json(path).ok()
     }
 
-    /// Blocks.
+    /// Deletes the note at `path`, blocking.
     pub(super) fn forget(path: &Path) -> io::Result<()> {
         fs::remove_file(path).if_there().map(drop)
     }
@@ -165,7 +167,7 @@ impl Forb {
 }
 
 impl GameHandle {
-    /// Waits until a game that isn't Forb's child is gone.
+    /// Waits until a game that isn't Forb's child is gone, measuring it and passing on `quit_game`.
     async fn wait_for(&self, process: u32, folder: &GameFolder, quit_asked: oneshot::Receiver<()>) {
         let gone = async {
             loop {

@@ -1,6 +1,9 @@
+//! Choosing one of Mojang's Javas.
+
+use super::check::major_of;
 use crate::mojang::models::{JavaRuntime, JavaRuntimes, JavaVersion, OsName, Platform};
 
-/// Mojang's name for `platform` in the runtime list.
+/// Mojang's name for `platform` in the runtime list, or `None` if there are no Javas for it.
 fn platform_key(platform: Platform) -> Option<&'static str> {
     Some(match (platform.os, platform.arch) {
         (OsName::Osx, "aarch64") => "mac-os-arm64",
@@ -14,14 +17,6 @@ fn platform_key(platform: Platform) -> Option<&'static str> {
     })
 }
 
-/// The leading number of a version name, e.g., 21 for "21.0.13.1-1" and 8 for "8u202".
-fn major_version(name: &str) -> Option<u32> {
-    let end = name
-        .find(|c: char| !c.is_ascii_digit())
-        .unwrap_or(name.len());
-    name[..end].parse().ok()
-}
-
 /// A runtime that fits, with its component name and major version.
 #[derive(Debug)]
 pub(super) struct Picked<'a> {
@@ -30,7 +25,8 @@ pub(super) struct Picked<'a> {
     pub(super) runtime: &'a JavaRuntime,
 }
 
-/// The runtime `wanted` names, or else the closest newer one.
+/// The runtime that `wanted` names, or else the closest newer one that isn't a snapshot, but
+/// never a newer one in place of Java 8.
 pub(super) fn pick<'a>(
     runtimes: &'a JavaRuntimes,
     platform: Platform,
@@ -38,11 +34,12 @@ pub(super) fn pick<'a>(
 ) -> Option<Picked<'a>> {
     let components = runtimes.0.get(platform_key(platform)?)?;
     let available = || {
-        components.iter().filter_map(|(component, runtimes)| {
-            let runtime = runtimes.first()?;
+        components.iter().filter_map(|(component, builds)| {
+            // Empty if Mojang doesn't have it for this platform.
+            let runtime = builds.first()?;
             Some(Picked {
                 component,
-                major_version: major_version(&runtime.version.name)?,
+                major_version: major_of(&runtime.version.name)?,
                 runtime,
             })
         })
@@ -67,7 +64,7 @@ pub(super) fn pick<'a>(
 mod test_pick {
     use serde_json::json;
 
-    use super::{major_version, pick};
+    use super::pick;
     use crate::mojang::models::{JavaRuntimes, JavaVersion, OsName, Platform};
 
     const MAC: Platform = Platform {
@@ -159,12 +156,5 @@ mod test_pick {
             let expected = expected.map(|(component, major)| (component.to_owned(), major));
             assert_eq!(picked(platform, component, major), expected, "{case}");
         }
-    }
-
-    #[test]
-    fn major_versions() {
-        assert_eq!(major_version("25.0.5.1-1"), Some(25));
-        assert_eq!(major_version("8u202"), Some(8));
-        assert_eq!(major_version("nightly"), None);
     }
 }

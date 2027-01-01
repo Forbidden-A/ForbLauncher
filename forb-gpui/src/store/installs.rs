@@ -1,11 +1,11 @@
-//! Mods, modpacks and other files from a platform or the player.
+//! Installing mods, modpacks and other files.
 
-use std::path::PathBuf;
+use std::{collections::HashMap, path::PathBuf};
 
-use forb_core::{FileKind, Forb, ForbResult, InstanceId, Platform, Project};
+use forb_core::{FileKind, Forb, ForbResult, InstalledProject, InstanceId, Platform, Project};
 use gpui_kit::*;
 
-use super::{NewFrom, Page, Store};
+use super::{ModUpdates, NewFrom, Page, SearchedBy, Store};
 use crate::{
     texts,
     ui::{self, Wanted},
@@ -31,6 +31,19 @@ pub(crate) enum Install {
     Made(InstanceId),
 }
 
+/// What instances have from platforms, get, and could update.
+#[derive(Default)]
+pub(crate) struct Installing {
+    /// By project, and the instance that gets it.
+    pub(crate) installs: HashMap<InstallKey, Install>,
+    /// What's already in an instance, for each one whose projects were looked at.
+    pub(crate) installed: HashMap<InstanceId, Vec<InstalledProject>>,
+    /// By instance, for each one that was opened.
+    pub(crate) updates: HashMap<InstanceId, ModUpdates>,
+    /// The instances whose updates are searched next.
+    pub(super) unsearched: Vec<InstanceId>,
+}
+
 impl Store {
     /// The progress of what's being installed, or `None` while there's no total.
     pub(crate) fn install_fraction(&self, project: &Project) -> Option<f64> {
@@ -54,7 +67,7 @@ impl Store {
             project: project.id.clone(),
         };
         let name = project.name.clone();
-        let again = {
+        let retry = {
             let (project, version, world) = (project.clone(), version.clone(), world.clone());
             let instance = key.instance.clone();
             move |this: &mut Self, cx: &mut Context<Self>| {
@@ -84,48 +97,54 @@ impl Store {
             move |this, result: ForbResult<Option<InstanceId>>, cx| {
                 if let Some(id) = &key.instance {
                     this.reload_installed(id, cx);
-                    this.search_updates(id, false, cx);
+                    this.search_updates(id, SearchedBy::Forb, cx);
                     this.files_changed(cx);
                 }
                 // This runs in that task and can't drop it.
-                if let Some(Install::Running { task, .. }) = this.installs.remove(&key) {
+                if let Some(Install::Running { task, .. }) = this.installing.installs.remove(&key) {
                     task.detach();
                 }
-                this.finished(&name, texts::texts(cx).now_installed, &result, cx);
+                this.notify_if_ok(&name, texts::texts(cx).messages.now_installed, &result, cx);
                 match result {
                     Ok(Some(made)) => {
                         this.say_what_is_off(&made, cx);
-                        this.installs.insert(key, Install::Made(made.clone()));
+                        this.installing
+                            .installs
+                            .insert(key, Install::Made(made.clone()));
                         this.leave_modpacks(made, cx);
                     }
                     Ok(None) => {}
-                    Err(error) => this.show_problem_or_retry(Some(error), again),
+                    Err(error) => this.show_problem_or_retry(Some(error), retry),
                 }
             }
         });
         self.problem = None;
-        self.installs.insert(key, Install::Running { name, task });
+        self.installing
+            .installs
+            .insert(key, Install::Running { name, task });
         cx.notify();
     }
 
     /// Closes the page that led to a new modpack and opens it if the player waited there,
     /// unless another one is still being installed.
     fn leave_modpacks(&mut self, made: InstanceId, cx: &mut Context<Self>) {
-        let is_busy = self.installs.iter().any(|(key, install)| {
+        let is_busy = self.installing.installs.iter().any(|(key, install)| {
             key.instance.is_none() && matches!(install, Install::Running { .. })
         });
         // The player can be making another instance there.
-        let is_left = self.new_from != NewFrom::Modpacks || self.creating.is_some();
-        if is_busy || is_left || !self.tabs.contains(&Page::NewInstance) {
+        let is_left =
+            self.navigation.new_from != NewFrom::Modpacks || self.making.creating.is_some();
+        if is_busy || is_left || !self.navigation.tabs.contains(&Page::NewInstance) {
             return;
         }
-        let has_waited = self.page == Page::NewInstance;
+        let has_waited = self.navigation.page == Page::NewInstance;
         self.close(&Page::NewInstance, cx);
         if has_waited {
             self.open(Page::Instance(made), cx);
         }
     }
 
+    /// Lets the player choose files and adds them to an instance.
     pub(crate) fn choose_files_to_add(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
         let id = id.clone();
         ui::choose(Wanted::Anything, cx, move |this, paths, cx| {
@@ -153,12 +172,12 @@ impl Store {
     ) {
         let id = id.clone();
         let work = move |forb: Forb| async move { Ok(forb.add_files(&id, paths).await) };
-        self.act_and(cx, work, move |this, (packs, added, result), cx| {
-            then(result.is_ok(), cx);
+        self.run_command_then(cx, work, move |this, files, cx| {
+            then(files.result.is_ok(), cx);
             this.files_changed(cx);
-            this.say_what_was_added(&added, cx);
-            this.show_problem(result.err());
-            for path in packs {
+            this.say_what_was_added(&files.added, cx);
+            this.show_problem(files.result.err());
+            for path in files.modpacks {
                 this.offer_file(path, false, cx);
             }
         });
@@ -168,26 +187,28 @@ impl Store {
     fn say_what_was_added(&self, added: &[FileKind], cx: &mut Context<Self>) {
         let texts = texts::texts(cx);
         let name = |kind: &FileKind| match kind {
-            FileKind::Mod => Some(texts.mods),
-            FileKind::ResourcePack => Some(texts.resource_packs),
-            FileKind::Shader => Some(texts.shaders),
-            FileKind::DataPack => Some(texts.data_packs),
-            FileKind::World => Some(texts.worlds),
+            FileKind::Mod => Some(texts.common.mods),
+            FileKind::ResourcePack => Some(texts.common.resource_packs),
+            FileKind::Shader => Some(texts.common.shaders),
+            FileKind::DataPack => Some(texts.common.data_packs),
+            FileKind::World => Some(texts.common.worlds),
             FileKind::Modpack => None,
         };
         let mut places: Vec<_> = added.iter().filter_map(name).collect();
         places.sort_unstable();
         places.dedup();
         if !places.is_empty() {
-            ui::say((texts.added_to)(&places.join(", ")), cx);
+            ui::say((texts.messages.added_to)(&places.join(", ")), cx);
         }
     }
 
+    /// Cancels an install by dropping its task.
     pub(crate) fn cancel_install(&mut self, key: &InstallKey, cx: &mut Context<Self>) {
-        self.installs.remove(key);
+        self.installing.installs.remove(key);
         cx.notify();
     }
 
+    /// Reads which projects an instance has, and finds them on the other platform.
     pub(crate) fn reload_installed(&mut self, id: &InstanceId, cx: &mut Context<Self>) {
         let (forb, id) = (self.forb.clone(), id.clone());
         let command = {
@@ -195,14 +216,14 @@ impl Store {
             async move { forb.installed_projects(&id).await }
         };
         Self::run_or_show(cx, command, |this, installed, cx| {
-            this.installed.insert(id.clone(), installed);
+            this.installing.installed.insert(id.clone(), installed);
             let forb = this.forb.clone();
             let command = {
                 let id = id.clone();
                 async move { forb.find_twins(&id).await }
             };
             Self::run_or_show(cx, command, |this, installed, _| {
-                this.installed.insert(id, installed);
+                this.installing.installed.insert(id, installed);
             });
         });
     }

@@ -18,9 +18,7 @@ impl Forb {
         project: &Project,
         version: &str,
     ) -> ForbResult<()> {
-        let instance = self.find_instance(id).await?;
-        let folder = instance.game_folder();
-        self.ensure_no_search(&folder).await?;
+        let (instance, folder) = self.instance_to_change(id).await?;
         let task = self.start_task(TaskKind::InstallProject {
             name: project.name.clone(),
         });
@@ -77,8 +75,7 @@ impl Forb {
         name: &str,
         change: impl FnOnce(&Path, &mut ContentRecord, usize) -> ForbResult<()> + Send + 'static,
     ) -> ForbResult<()> {
-        let folder = self.find_instance(id).await?.game_folder();
-        self.ensure_no_search(&folder).await?;
+        let (_, folder) = self.instance_to_change(id).await?;
         let name = name.to_owned();
         self.change_record(&folder, move |_, folder, record| {
             match record.added_packs.iter().position(|it| it.name == name) {

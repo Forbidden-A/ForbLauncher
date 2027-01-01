@@ -1,3 +1,5 @@
+//! Hiding personal details in logs that a player might share.
+
 #[cfg(not(unix))]
 use std::env;
 use std::{
@@ -17,8 +19,8 @@ const DEVICE: &str = "<device>";
 const USER: &str = "<user>";
 const ACCOUNT: &str = "<account>";
 const ADDRESS: &str = "<address>";
-/// Names that say nothing about the player.
-const USUAL_USERS: [&str; 5] = ["admin", "home", "minecraft", "root", "user"];
+/// Common user names that say nothing about the player.
+const COMMON_USERS: [&str; 5] = ["admin", "home", "minecraft", "root", "user"];
 /// What Minecraft writes before the name of the device that plays its sounds.
 const OPENAL: &str = "OpenAL initialized on device ";
 /// OpenAL adds this to the names outside of macOS.
@@ -57,7 +59,7 @@ pub(crate) struct Redactor {
 }
 
 impl Redactor {
-    /// `accounts` are the UUIDs of players without dashes.
+    /// Hides `token`, the player's home folder and `accounts`, which are UUIDs without dashes.
     pub(crate) fn new(token: Option<&Secret>, accounts: &[String]) -> Self {
         let token = token.map(|token| (token.expose().to_owned(), "<token>"));
         // It usually has the player's real name in it.
@@ -70,21 +72,27 @@ impl Redactor {
         let accounts = accounts
             .iter()
             .filter(|it| it.len() == 32 && it.is_ascii())
-            .flat_map(|it| {
-                let parts = [&it[..8], &it[8..12], &it[12..16], &it[16..20], &it[20..]];
-                [(it.clone(), ACCOUNT), (parts.join("-"), ACCOUNT)]
+            .flat_map(|uuid| {
+                let parts = [
+                    &uuid[..8],
+                    &uuid[8..12],
+                    &uuid[12..16],
+                    &uuid[16..20],
+                    &uuid[20..],
+                ];
+                [(uuid.clone(), ACCOUNT), (parts.join("-"), ACCOUNT)]
             });
 
         let hidden = token.into_iter().chain(home).chain(accounts);
         Self {
             hidden: hidden.filter(|(text, _)| text.len() > 1).collect(),
             // A shorter one would hide parts of normal texts.
-            user: user.filter(|it| it.len() > 2 && !USUAL_USERS.contains(&it.as_str())),
+            user: user.filter(|it| it.len() > 2 && !COMMON_USERS.contains(&it.as_str())),
             devices: Mutex::new(own_name().into_iter().collect()),
         }
     }
 
-    /// For logs of games that ended.
+    /// Hides every known account, for logs of games that ended.
     pub(crate) fn for_accounts_of(forb: &Forb) -> Self {
         let accounts: Vec<_> = forb
             .accounts()
@@ -95,6 +103,7 @@ impl Redactor {
         Self::new(None, &accounts)
     }
 
+    /// Replaces everything personal in `text`.
     pub(crate) fn apply(&self, text: String) -> String {
         let text = self.hidden.iter().fold(text, |text, (hidden, shown)| {
             if text.contains(hidden) {
@@ -103,10 +112,11 @@ impl Redactor {
                 text
             }
         });
-        self.without_devices(text)
+        self.without_names(text)
     }
 
-    fn without_devices(&self, text: String) -> String {
+    /// Replaces names of devices, the player's own name and internet addresses in every line.
+    fn without_names(&self, text: String) -> String {
         let mut devices = lock(&self.devices);
         for name in text.lines().filter_map(|it| Some(&it[named_device(it)?])) {
             // One word could also be something else.
@@ -207,14 +217,14 @@ fn address(line: &str) -> Option<Range<usize>> {
         let run = run.start..run.start + text.len();
         let found: Ipv4Addr = text.parse().ok()?;
         let after = &line[run.end..];
-        let has_port = [":", ", "].iter().any(|it| {
-            let port = after.strip_prefix(it);
+        let has_port = [":", ", "].iter().any(|separator| {
+            let port = after.strip_prefix(separator);
             port.is_some_and(|it| it.starts_with(|it: char| it.is_ascii_digit()))
         });
         let is_one = is_about_one || has_port || line[..run.start].ends_with('/');
-        let is_usual = found.is_loopback() || found.is_unspecified() || found.is_broadcast();
+        let is_common = found.is_loopback() || found.is_unspecified() || found.is_broadcast();
         let is_longer = after.starts_with(|it: char| it.is_alphanumeric() || "-+".contains(it));
-        (is_one && !is_usual && !is_longer).then_some(run)
+        (is_one && !is_common && !is_longer).then_some(run)
     });
     let v6 = || {
         runs(|it| it.is_ascii_hexdigit() || it == ':').find_map(|run| {
@@ -227,8 +237,8 @@ fn address(line: &str) -> Option<Range<usize>> {
             let texts = [Some(text), text.rsplit_once(':').map(|it| it.0)];
             texts.into_iter().flatten().find_map(|text| {
                 let found: Ipv6Addr = text.parse().ok()?;
-                let is_usual = found.is_loopback() || found.is_unspecified();
-                (!is_usual).then(|| run.start..run.start + text.len())
+                let is_common = found.is_loopback() || found.is_unspecified();
+                (!is_common).then(|| run.start..run.start + text.len())
             })
         })
     };

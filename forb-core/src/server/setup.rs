@@ -5,10 +5,10 @@ use std::{fs, path::Path};
 use serde::{Deserialize, Serialize};
 use tracing::info;
 
-use super::USUAL_MEMORY;
+use super::DEFAULT_MEMORY;
 use crate::{
     Forb, ForbResult, InstanceId,
-    content::LEVEL,
+    content::{self, LEVEL},
     dir::ensure_is_relative,
     game::{GameFolder, copy_with_links_except},
     if_there::IfThere,
@@ -33,7 +33,7 @@ pub struct ServerStart {
 
 impl ServerStart {
     /// Where games look for a server.
-    pub const USUAL_PORT: u16 = 25565;
+    pub const DEFAULT_PORT: u16 = content::DEFAULT_PORT;
 }
 
 /// What a server started with the last time, or would without any changes.
@@ -42,7 +42,7 @@ pub struct ServerSetup {
     pub port: u16,
     pub memory_mb: Option<u32>,
     /// What it has without `memory_mb`.
-    pub usual_memory_mb: u32,
+    pub default_memory_mb: u32,
     pub has_world: bool,
 }
 
@@ -76,6 +76,7 @@ fn with_property(text: &str, name: &str, value: &str) -> String {
     format!("{text}{end}{name}={value}\n")
 }
 
+/// Reads `server.properties`, or nothing if it isn't there, blocking.
 fn read_properties(folder: &GameFolder) -> ForbResult<String> {
     let text = fs::read_to_string(folder.minecraft().join(PROPERTIES)).if_there()?;
     Ok(text.unwrap_or_default())
@@ -88,23 +89,23 @@ fn world_name(properties: &str) -> &str {
 }
 
 /// How much memory the player chose, blocking.
-fn memory(folder: &GameFolder) -> ForbResult<Option<u32>> {
+fn chosen_memory(folder: &GameFolder) -> ForbResult<Option<u32>> {
     let saved = fs::read(folder.server_setup()).if_there()?;
-    // A broken one only means the usual memory.
+    // A broken one only means the default memory.
     let saved: Option<Saved> = saved.and_then(|it| serde_json::from_slice(&it).ok());
     Ok(saved.unwrap_or_default().memory_mb)
 }
 
-/// Prepares the stopped server in `folder` for `start`, blocking.
-fn apply(folder: &GameFolder, start: &ServerStart) -> ForbResult<()> {
+/// Saves the memory and port of `start` for the stopped server in `folder`, blocking.
+fn save_start(folder: &GameFolder, start: &ServerStart) -> ForbResult<()> {
     let saved = Saved {
         memory_mb: start.memory_mb,
     };
     replace(&folder.server_setup(), &serde_json::to_vec(&saved)?)?;
     let text = read_properties(folder)?;
     let port = start.port.to_string();
-    // Without the line, it's the usual one already.
-    if start.port != ServerStart::USUAL_PORT || property(&text, PORT).is_some() {
+    // Without the line, it's the default one already.
+    if start.port != ServerStart::DEFAULT_PORT || property(&text, PORT).is_some() {
         let new = with_property(&text, PORT, &port);
         if new != text {
             replace(&folder.minecraft().join(PROPERTIES), new.as_bytes())?;
@@ -146,13 +147,13 @@ impl Forb {
     /// How the instance's server starts without any changes.
     pub async fn server_setup(&self, id: &InstanceId) -> ForbResult<ServerSetup> {
         let folder = self.server_folder(id).await?;
-        let usual = self.merged_settings(id).await?.memory_mb;
+        let memory_of_games = self.merged_settings(id).await?.memory_mb;
         blocking::unblock(move || {
             let port = property(&read_properties(&folder)?, PORT).and_then(|it| it.parse().ok());
             Ok(ServerSetup {
-                port: port.unwrap_or(ServerStart::USUAL_PORT),
-                memory_mb: memory(&folder)?,
-                usual_memory_mb: usual.unwrap_or(USUAL_MEMORY),
+                port: port.unwrap_or(ServerStart::DEFAULT_PORT),
+                memory_mb: chosen_memory(&folder)?,
+                default_memory_mb: memory_of_games.unwrap_or(DEFAULT_MEMORY),
                 has_world: has_world(&folder)?,
             })
         })
@@ -170,7 +171,7 @@ impl Forb {
         let folder = folder.clone();
         let id = id.clone();
         blocking::unblock(move || {
-            apply(&folder, &start)?;
+            save_start(&folder, &start)?;
             let Some(world) = start.world.filter(|_| !has_world(&folder).unwrap_or(true)) else {
                 return Ok(());
             };
@@ -213,7 +214,7 @@ mod test_setup {
         let mine = add(&forb, "Mine", |_| Ok(()));
         let setup = || block_on(forb.server_setup(&mine.id)).unwrap();
         let first = setup();
-        assert_eq!(first.port, ServerStart::USUAL_PORT);
+        assert_eq!(first.port, ServerStart::DEFAULT_PORT);
         assert_eq!(first.memory_mb, None);
         assert!(!first.has_world);
 

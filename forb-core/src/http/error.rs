@@ -1,8 +1,11 @@
+//! What can go wrong with a request.
+
 use std::{io::ErrorKind, time::Duration};
 use ureq::{Error as UreqError, Timeout as UreqTimeout};
 
 pub(super) type NetworkResult<T> = Result<T, NetworkError>;
 
+/// Why a request failed, with the address that it went to.
 #[derive(Debug, Clone, thiserror::Error)]
 #[non_exhaustive]
 pub enum NetworkError {
@@ -23,6 +26,7 @@ pub enum NetworkError {
     BadStatus { origin: String, status: u16 },
     #[error("connection reset")]
     ConnectionReset { origin: String },
+    /// The server says when to ask again, which a broken one can do too.
     #[error("'{origin}' rate-limited, retry after {retry_after:?}")]
     RateLimited {
         origin: String,
@@ -42,6 +46,7 @@ pub enum TimeoutKind {
 }
 
 impl NetworkError {
+    /// Turns the error of the HTTP library into one of Forb's.
     pub(super) fn from_ureq(value: UreqError, origin: String) -> Self {
         match value {
             UreqError::BadUri(_) => Self::BadUri { origin },

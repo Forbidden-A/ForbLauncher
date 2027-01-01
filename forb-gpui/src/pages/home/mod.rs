@@ -1,3 +1,5 @@
+//! Home, with every instance.
+
 mod card;
 mod side;
 
@@ -8,9 +10,9 @@ use gpui_kit::{
     assets,
     base::LogicalStyledExt,
     component::{
-        ActiveTheme, Icon, IconName, Sizable,
-        button::{Button, ButtonVariants},
-        input::{Input, InputState},
+        Icon, IconName, Sizable,
+        button::Button,
+        input::InputState,
         menu::{ContextMenuExt, DropdownMenu},
     },
     prelude::FluentBuilder,
@@ -21,11 +23,12 @@ use crate::{
     full_text::full_text,
     store::{NewFrom, Page, Store},
     texts::texts,
-    theme::{RADIUS, look},
+    theme::look,
     ui::{self, on_store},
     widgets,
 };
-use card::{CARD, card, row};
+pub(super) use card::{CARD, FLOWERS, PICTURE};
+use card::{card, row};
 use side::PLACES;
 
 /// The least width of what's next to the cards.
@@ -44,15 +47,17 @@ pub(crate) struct HomePage {
     places: Vec<LastPlace>,
     /// The pictures of worlds and servers, by their place in `places`.
     pictures: HashMap<usize, Arc<RenderImage>>,
-    /// `Store::file_changes` and the running games when the places were read last.
+    /// `Store::file_changes` and how many instances and running games there were when the places
+    /// were read last.
     read_at: Option<(u64, usize, usize)>,
     _reading: Task<()>,
     _subscriptions: [Subscription; 2],
 }
 
 impl HomePage {
+    /// Creates the page.
     pub(crate) fn new(store: &Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder(texts(cx).search));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(texts(cx).common.search));
         let subscriptions = [
             cx.observe(store, |this, _, cx| {
                 this.read_changed_places(cx);
@@ -105,44 +110,34 @@ impl HomePage {
     /// Lets the player type what to search for.
     pub(crate) fn find(&self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.store.read(cx).instances.instances.is_empty() {
-            self.search.update(cx, |it, cx| it.focus(window, cx));
+            ui::focus(&self.search, window, cx);
         }
     }
 
+    /// The title, the search and the buttons next to it.
     fn header(&self, is_wide: bool, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let chips = self.chips(cx);
         let store = self.store.read(cx);
-        let title = widgets::title(texts.home, cx).flex_none().ps(px(6.), cx);
-        let search = widgets::row(cx)
+        let title = widgets::title(texts.common.home, cx)
+            .flex_none()
+            .ps(px(6.), cx);
+        let search = widgets::search_field(&self.search, look(cx).panel, cx)
             .h(BUTTON)
             .w(px(200.))
-            .when(!is_wide, |it| it.flex_1())
-            .px(px(4.))
-            .rounded(RADIUS)
-            .bg(look(cx).panel)
-            .child(
-                Input::new(&self.search)
-                    .appearance(false)
-                    .cleanable(true)
-                    .prefix(
-                        Icon::new(IconName::Search)
-                            .with_size(px(16.))
-                            .text_color(cx.theme().muted_foreground),
-                    ),
-            );
+            .when(!is_wide, |it| it.flex_1());
         let has_instances = !store.instances.instances.is_empty();
         let updates = widgets::icon_button(
             "home-updates",
             assets::IconName::Download,
-            texts.all_updates,
+            texts.common.all_updates,
             BUTTON,
         )
         .bg(look(cx).panel)
         .on_click(ui::open(Page::Updates));
         let new = Button::new("new-instance")
             .icon(IconName::Plus)
-            .label(texts.new_instance)
+            .label(texts.common.new_instance)
             .on_click(ui::open(Page::NewInstance));
         let tools = widgets::row(cx)
             .gap(px(10.))
@@ -178,22 +173,23 @@ impl HomePage {
         header.flex_col().child(first).child(tools)
     }
 
-    /// One for every folder, if there's any.
+    /// The buttons that choose a folder, or none without any folder.
     fn chips(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let store = self.store.read(cx);
-        let folders = store.instances.folders();
+        let folders = store.instances.groups();
         if folders.is_empty() {
             return Vec::new();
         }
         let all = store.instances.instances.len();
-        let chips = folders.into_iter().map(|(name, count)| (Some(name), count));
-        let chips: Vec<_> = [(None, all)].into_iter().chain(chips).collect();
+        let folder_chips = folders.into_iter().map(|(name, count)| (Some(name), count));
+        let chips: Vec<_> = [(None, all)].into_iter().chain(folder_chips).collect();
         let chips = chips.into_iter().enumerate();
         chips
             .map(|(index, (folder, count))| self.chip(index, folder, count, cx))
             .collect()
     }
 
+    /// The button that shows the instances of one folder, or of all of them.
     fn chip(
         &self,
         index: usize,
@@ -203,8 +199,10 @@ impl HomePage {
     ) -> AnyElement {
         let look = look(cx);
         let is_current = self.folder == folder;
-        let name = folder.clone().unwrap_or_else(|| texts(cx).show_all.into());
-        let shown = folder.clone();
+        let name = folder
+            .clone()
+            .unwrap_or_else(|| texts(cx).home.show_all.into());
+        let clicked = folder.clone();
         let chip = Button::new(("folder", index))
             .h(px(34.))
             .px(px(13.))
@@ -212,7 +210,7 @@ impl HomePage {
             .border_0()
             .bg(if is_current { look.current } else { look.panel })
             .font_weight(FontWeight::SEMIBOLD)
-            .accessibility_label((texts(cx).folder_count)(&name, count))
+            .accessibility_label((texts(cx).home.folder_count)(&name, count))
             .child(name)
             .child(
                 div()
@@ -220,7 +218,7 @@ impl HomePage {
                     .child(count.to_string()),
             )
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.folder.clone_from(&shown);
+                this.folder.clone_from(&clicked);
                 cx.notify();
             }));
         let Some(folder) = folder else {
@@ -233,7 +231,7 @@ impl HomePage {
             .child(chip)
             .context_menu(move |menu, _, cx| {
                 let (view, folder) = (view.clone(), folder.clone());
-                menu.item(ui::item(texts(cx).rename, move |window, cx| {
+                menu.item(ui::item(texts(cx).common.rename, move |window, cx| {
                     rename_folder(&view, &folder, window, cx);
                 }))
             })
@@ -241,14 +239,15 @@ impl HomePage {
     }
 }
 
+/// Asks for the new name of a folder.
 fn rename_folder(view: &WeakEntity<HomePage>, old: &str, window: &mut Window, cx: &mut App) {
     let texts = texts(cx);
     let (view, from) = (view.clone(), old.to_owned());
     ui::ask_text(
-        texts.rename,
+        texts.common.rename,
         None,
         old,
-        texts.save,
+        texts.common.save,
         move |name, _, cx| {
             let _ = view.update(cx, |this, _| {
                 if this.folder.as_ref() == Some(&from) {
@@ -256,7 +255,7 @@ fn rename_folder(view: &WeakEntity<HomePage>, old: &str, window: &mut Window, cx
                 }
             });
             let from = from.clone();
-            ui::act(cx, move |forb| async move {
+            ui::run_command(cx, move |forb| async move {
                 forb.rename_group(&from, &name).await
             });
         },
@@ -277,14 +276,13 @@ fn sort_button(store: &Store, cx: &App) -> impl IntoElement + use<> {
         .font_weight(FontWeight::SEMIBOLD)
         .icon(Icon::new(assets::IconName::ArrowUpDown).with_size(px(16.)))
         .label(texts(cx).library_sort(sort))
-        .tooltip(texts(cx).sort_by)
+        .tooltip(texts(cx).common.sort_by)
         .dropdown_menu(move |menu, _, cx| {
-            LibrarySort::ALL.into_iter().fold(menu, |menu, choice| {
-                let name = texts(cx).library_sort(choice);
-                let item = ui::store_item(name, move |store, cx| {
+            let choices = LibrarySort::ALL.map(|it| (it, texts(cx).library_sort(it)));
+            ui::choice_items(menu, choices, &sort, |choice, _, cx| {
+                Store::global(cx).update(cx, |store, cx| {
                     store.change_settings(cx, |it| it.appearance.sort = Some(choice));
                 });
-                menu.item(item.checked(choice == sort))
             })
         })
 }
@@ -293,9 +291,9 @@ fn sort_button(store: &Store, cx: &App) -> impl IntoElement + use<> {
 fn list_button(store: &Store, cx: &App) -> Button {
     let is_list = store.settings.appearance.shows_list();
     let (icon, name) = if is_list {
-        (assets::IconName::LayoutGrid, texts(cx).show_as_cards)
+        (assets::IconName::LayoutGrid, texts(cx).home.show_as_cards)
     } else {
-        (assets::IconName::List, texts(cx).show_as_list)
+        (assets::IconName::List, texts(cx).home.show_as_list)
     };
     widgets::icon_button("home-list", icon, name, BUTTON)
         .bg(look(cx).panel)
@@ -312,22 +310,17 @@ fn deleted(store: &Store, cx: &App) -> Option<Div> {
     }
     let undo = Button::new("undo-delete")
         .small()
-        .label(texts(cx).undo)
+        .label(texts(cx).common.undo)
         .on_click(on_store(|store, cx| {
-            store.act(cx, |forb| async move { forb.undo_delete().await });
+            store.run_command(cx, |forb| async move { forb.undo_delete().await });
         }));
-    let close = Button::new("hide-deleted")
-        .ghost()
-        .xsmall()
-        .icon(IconName::Close)
-        .tooltip(texts(cx).close)
-        .accessibility_label(texts(cx).close)
+    let close = widgets::close_button("hide-deleted", texts(cx).common.close)
         .on_click(on_store(Store::hide_deleted));
     let text = div()
         .flex_1()
         .min_w_0()
         .truncate()
-        .child(full_text((texts(cx).was_deleted)(name)));
+        .child(full_text((texts(cx).home.was_deleted)(name)));
     Some(
         widgets::strip(look(cx).panel, cx)
             .child(text)
@@ -341,20 +334,20 @@ fn broken(index: usize, broken: &BrokenInstance, cx: &App) -> Div {
     let (file, shown) = (broken.file.clone(), broken.file.clone());
     let open = Button::new(("open-broken", index))
         .small()
-        .label(texts(cx).open_file)
+        .label(texts(cx).home.open_file)
         .on_click(move |_, _, cx| ui::open_text(file.clone(), cx));
     let show = Button::new(("show-broken", index))
         .small()
-        .label(texts(cx).show_file)
+        .label(texts(cx).common.show_file)
         .on_click(move |_, _, cx| cx.reveal_path(&shown));
     let is_copy = matches!(broken.error, ForbError::RepeatedInstance(_));
     let copied = broken.clone();
     let split = Button::new(("split-broken", index))
         .small()
-        .label(texts(cx).own_instance)
+        .label(texts(cx).home.own_instance)
         .on_click(on_store(move |store, cx| {
             let broken = copied.clone();
-            store.act(cx, |forb| async move { forb.give_new_id(&broken).await });
+            store.run_command(cx, |forb| async move { forb.give_new_id(&broken).await });
         }));
     let text = div()
         .flex_1()
@@ -373,21 +366,21 @@ fn broken(index: usize, broken: &BrokenInstance, cx: &App) -> Div {
         .child(show)
 }
 
-/// The start, before there's any instance.
+/// What Home shows before there's any instance.
 fn empty(store: &Store, cx: &App) -> impl IntoElement + use<> {
     let texts = texts(cx);
     let new = Button::new("first-instance")
         .icon(IconName::Plus)
-        .label(texts.new_instance)
+        .label(texts.common.new_instance)
         .on_click(ui::open(Page::NewInstance));
     let import = Button::new("first-import")
         .h(BUTTON)
         .px(px(16.))
-        .label(texts.import)
+        .label(texts.common.import)
         .on_click(on_store(|store, cx| {
             store.make_instance(NewFrom::Launchers, cx);
         }));
-    let can_import = !store.importable.is_empty();
+    let can_import = !store.importing.importable.is_empty();
     let card = widgets::card(cx).child(
         div()
             .relative()
@@ -395,8 +388,8 @@ fn empty(store: &Store, cx: &App) -> impl IntoElement + use<> {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(widgets::heading(21., texts.library_empty))
-            .child(widgets::quiet(texts.library_empty_hint, cx))
+            .child(widgets::heading(21., texts.home.library_empty))
+            .child(widgets::quiet(texts.home.library_empty_hint, cx))
             .child(
                 widgets::row(cx)
                     .pt(px(12.))
@@ -410,47 +403,18 @@ fn empty(store: &Store, cx: &App) -> impl IntoElement + use<> {
         .child(widgets::narrow(px(560.), card, cx))
 }
 
-impl Render for HomePage {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let is_wide = widgets::is_wide(window);
-        let header = self.header(is_wide, cx);
-        let search = ui::text_of(&self.search, cx);
-        let store = self.store.read(cx);
-        let page = div().size_full().flex().flex_col().child(header);
-        let strips = deleted(store, cx).into_iter();
-        let strips = strips.chain(
-            store
-                .instances
-                .broken
-                .iter()
-                .enumerate()
-                .map(|(index, it)| broken(index, it, cx)),
-        );
-        let strips: Vec<_> = strips.collect();
-        let strips = (!strips.is_empty()).then(|| {
-            div()
-                .flex_none()
-                .pb(px(10.))
-                .flex()
-                .flex_col()
-                .gap(px(8.))
-                .children(strips)
-        });
-        if store.instances.instances.is_empty() {
-            return page
-                .children(strips.map(|it| it.mx(widgets::MARGIN)))
-                .child(empty(store, cx));
-        }
-
-        let is_known = |folder: &String| store.instances.folders().contains_key(folder);
+impl HomePage {
+    /// The instances that match the search and the folder, as cards or a list.
+    fn instances(&self, search: &str, store: &Store, cx: &App) -> Div {
+        let is_known = |folder: &String| store.instances.groups().contains_key(folder);
         let folder = self.folder.as_ref().filter(|it| is_known(it));
         let mut shown = store.sorted();
-        shown.retain(|it| it.matches(&search));
+        shown.retain(|it| it.matches(search));
         shown.retain(|it| folder.is_none() || it.group.as_ref() == folder);
         let last = store.instances.last_played().map(|it| &it.id);
         let nothing = shown
             .is_empty()
-            .then(|| widgets::strip(look(cx).panel, cx).child(texts(cx).no_matches));
+            .then(|| widgets::strip(look(cx).panel, cx).child(texts(cx).common.no_matches));
         let is_list = store.settings.appearance.shows_list();
         let part = if is_list { row } else { card };
         let parts: Vec<_> = shown
@@ -458,7 +422,7 @@ impl Render for HomePage {
             .enumerate()
             .map(|(index, it)| part(index, it, last == Some(&it.id), store, cx))
             .collect();
-        let cards = if is_list {
+        if is_list {
             let list = (!parts.is_empty()).then(|| widgets::card(cx).py(px(6.)).children(parts));
             div().w_full().children(nothing).children(list)
         } else {
@@ -468,7 +432,49 @@ impl Render for HomePage {
                 .gap(widgets::GAP)
                 .children(nothing)
                 .children(parts)
-        };
+        }
+    }
+}
+
+/// The messages above the instances, if there are any.
+fn strips(store: &Store, cx: &App) -> Option<Div> {
+    let strips = deleted(store, cx).into_iter();
+    let strips = strips.chain(
+        store
+            .instances
+            .broken
+            .iter()
+            .enumerate()
+            .map(|(index, it)| broken(index, it, cx)),
+    );
+    let strips: Vec<_> = strips.collect();
+    (!strips.is_empty()).then(|| {
+        div()
+            .flex_none()
+            .pb(px(10.))
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .children(strips)
+    })
+}
+
+impl Render for HomePage {
+    /// Draws the instances, and what's next to them if there's space.
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let is_wide = widgets::is_wide(window);
+        let header = self.header(is_wide, cx);
+        let search = ui::text_of(&self.search, cx);
+        let store = self.store.read(cx);
+        let page = div().size_full().flex().flex_col().child(header);
+        let strips = strips(store, cx);
+        if store.instances.instances.is_empty() {
+            return page
+                .children(strips.map(|it| it.mx(widgets::MARGIN)))
+                .child(empty(store, cx));
+        }
+
+        let cards = self.instances(&search, store, cx);
         let side = self.side(store, cx);
 
         let scrolling = div()

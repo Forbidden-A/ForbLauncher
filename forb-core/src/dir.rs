@@ -1,3 +1,5 @@
+//! Every folder and file that Forb uses, in one place.
+
 use std::{
     env, fs,
     path::{self, Component, Path, PathBuf},
@@ -29,19 +31,19 @@ impl Dir {
     }
 
     /// Where Forb's files are: next to a portable Forb, where the player moved them, or
-    /// the OS's usual place.
+    /// the OS's default place.
     pub fn installed() -> ForbResult<Self> {
-        let usual = Self::usual()?;
-        match fs::read_to_string(usual.join(MOVED)) {
+        let default_root = Self::default_root()?;
+        match fs::read_to_string(default_root.join(MOVED)) {
             Ok(moved) if Path::new(moved.trim()).is_dir() => Self::at(moved.trim()),
             Ok(moved) => Err(ForbError::NoDataFolder(moved.trim().into())),
-            Err(_) => Self::at(usual),
+            Err(_) => Self::at(default_root),
         }
     }
 
-    /// Looks for Forb's files in `folder` from the next start on, or in the usual place.
+    /// Looks for Forb's files in `folder` from the next start on, or in the default place.
     pub fn use_folder(folder: Option<&Path>) -> ForbResult<()> {
-        let pointer = Self::usual()?.join(MOVED);
+        let pointer = Self::default_root()?.join(MOVED);
         match folder {
             Some(folder) => replace(&pointer, folder.display().to_string().as_bytes())?,
             None => {
@@ -52,8 +54,8 @@ impl Dir {
     }
 
     /// Where Forb's files are unless the player moved them: the folder next to a portable
-    /// Forb, or the OS's usual data root, e.g., ~/Library/Application Support/Forb.
-    pub(crate) fn usual() -> ForbResult<PathBuf> {
+    /// Forb, or the OS's default data root, e.g., ~/Library/Application Support/Forb.
+    pub(crate) fn default_root() -> ForbResult<PathBuf> {
         if let Some(portable) = portable() {
             return Ok(portable);
         }
@@ -61,6 +63,7 @@ impl Dir {
         Ok(dirs.data_dir().join("Forb"))
     }
 
+    /// The folder that everything is in.
     pub fn root(&self) -> &Path {
         &self.root
     }
@@ -70,6 +73,7 @@ impl Dir {
         self.cache().join("loaders")
     }
 
+    /// What a version of a mod loader changes about Minecraft.
     pub(crate) fn loader_profile(&self, loader: &Loader, version_id: &str) -> PathBuf {
         let Loader { kind, version } = loader;
         let name = format!("{}-{version_id}-{version}.json", kind.id());
@@ -81,6 +85,7 @@ impl Dir {
         self.root.join("logs")
     }
 
+    /// Forb's log from `age` runs ago.
     pub(crate) fn own_log(&self, age: usize) -> PathBuf {
         self.logs().join(format!("forb-{age}.log"))
     }
@@ -100,6 +105,7 @@ impl Dir {
         self.root.join("staging")
     }
 
+    /// Everything about the game.
     pub(crate) fn minecraft(&self) -> PathBuf {
         self.root.join("minecraft")
     }
@@ -151,6 +157,7 @@ impl Dir {
         ))
     }
 
+    /// The assets of every version.
     pub(crate) fn assets(&self) -> PathBuf {
         self.minecraft().join("assets")
     }
@@ -167,6 +174,7 @@ impl Dir {
             .join(format!("{sha1}.xml"))
     }
 
+    /// The assets themselves, named by their hashes.
     pub(crate) fn asset_objects(&self) -> PathBuf {
         self.assets().join("objects")
     }
@@ -192,14 +200,17 @@ impl Dir {
         Ok(self.store().join(&sha1[..2]).join(&sha1))
     }
 
+    /// The player's instances.
     pub(crate) fn instances(&self) -> PathBuf {
         self.minecraft().join("instances")
     }
 
+    /// Mojang's list of Javas.
     pub(crate) fn mojang_runtimes(&self) -> PathBuf {
         self.mojang_cache().join("java_runtimes.json")
     }
 
+    /// The Javas that Forb downloaded.
     pub(crate) fn java(&self) -> PathBuf {
         self.root.join("java")
     }
@@ -249,6 +260,7 @@ impl Dir {
         self.cache().join("java")
     }
 
+    /// The Javas from one vendor.
     pub(crate) fn java_vendor(&self, vendor: &str) -> PathBuf {
         self.java().join(vendor)
     }
@@ -322,7 +334,7 @@ pub(crate) fn ensure_is_relative(path: &str) -> ForbResult<()> {
     safe.ok_or_else(|| ForbError::UnsafePath(path.into()))
 }
 
-/// Joins `path` to `folder`, fails if it would leave it.
+/// Joins `path` to `folder`, failing if it would leave it.
 pub(crate) fn inside(folder: &Path, path: &str) -> ForbResult<PathBuf> {
     ensure_is_relative(path).map(|()| folder.join(path))
 }

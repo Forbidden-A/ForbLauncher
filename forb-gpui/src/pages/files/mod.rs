@@ -1,3 +1,5 @@
+//! The panel with an instance's mods, resource packs or shaders.
+
 mod groups;
 mod menu;
 mod mods;
@@ -29,7 +31,9 @@ use crate::{
     ui, widgets,
 };
 
+/// How wide and high an icon is.
 const ICON_SIDE: Pixels = px(32.);
+/// How many pixels an icon has.
 const ICON_SIZE: (u32, u32) = (64, 64);
 /// How many mods get their icons at once.
 const ICONS_AT_ONCE: usize = 16;
@@ -59,6 +63,7 @@ pub(crate) struct FilesPage {
 }
 
 impl FilesPage {
+    /// Creates the panel and reads the files.
     pub(crate) fn new(
         store: &Entity<Store>,
         id: InstanceId,
@@ -66,7 +71,7 @@ impl FilesPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder(texts(cx).search));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(texts(cx).common.search));
         let subscriptions = [
             cx.subscribe(&search, |this, search, event, cx| {
                 if matches!(event, InputEvent::Change) {
@@ -76,7 +81,7 @@ impl FilesPage {
             }),
             cx.observe(store, |this, store, cx| {
                 let store = store.read(cx);
-                let updates = store.updates.get(&this.id);
+                let updates = store.installing.updates.get(&this.id);
                 let changing = store.play_state(&this.id) != PlayState::Ready
                     || updates.is_some_and(ModUpdates::installing);
                 let has_changed = this.file_changes != store.file_changes;
@@ -87,11 +92,7 @@ impl FilesPage {
                 this.was_changing = changing;
                 cx.notify();
             }),
-            cx.observe_window_activation(window, |this, window, cx| {
-                if window.is_window_active() {
-                    this.read(cx);
-                }
-            }),
+            ui::on_return(window, cx, |this: &mut Self, cx| this.read(cx)),
             cx.on_release(|this, cx| {
                 for icon in this.icons.drain().filter_map(|(_, it)| it) {
                     cx.drop_image(icon, None);
@@ -118,6 +119,7 @@ impl FilesPage {
         page
     }
 
+    /// Changes how much space the panel has.
     pub(crate) fn set_space(&mut self, space: Space, window: &mut Window, cx: &mut Context<Self>) {
         if self.space != space {
             self.space = space;
@@ -132,10 +134,10 @@ impl FilesPage {
         }
     }
 
-    /// Looks at the instance's folder again.
+    /// Reads the instance's files again, and searches for updates if that was long ago.
     pub(crate) fn read(&mut self, cx: &mut Context<Self>) {
         self.store
-            .update(cx, |store, cx| store.search_updates_sometimes(&self.id, cx));
+            .update(cx, |store, cx| store.search_updates_if_old(&self.id, cx));
         let (forb, id) = (self.store.read(cx).forb.clone(), self.id.clone());
         let read = async move { forb.instance_content(&id).await };
         self._reading = ui::run(cx, read, |this, content, cx| match content {
@@ -217,10 +219,11 @@ impl FilesPage {
     /// Lets the player type what to search for.
     pub(crate) fn find(&self, window: &mut Window, cx: &mut Context<Self>) {
         if self.shows_search() && self.selected.is_empty() {
-            self.search.update(cx, |it, cx| it.focus(window, cx));
+            ui::focus(&self.search, window, cx);
         }
     }
 
+    /// Whether there's space for the search, and something to find.
     fn shows_search(&self) -> bool {
         self.space == Space::Large && self.count() != Some(0)
     }
@@ -233,6 +236,7 @@ impl FilesPage {
 }
 
 impl Render for FilesPage {
+    /// Draws the search and the files.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let page = div().size_full().flex().flex_col();
         let Some(content) = self.content.clone() else {
@@ -264,6 +268,7 @@ fn filled() -> Div {
     div().flex_1().min_h_0().flex().flex_col()
 }
 
+/// A text in place of an empty list.
 fn nothing(text: &'static str, cx: &App) -> Div {
     filled().child(widgets::quiet(text, cx).pt(px(4.)))
 }
@@ -273,10 +278,10 @@ pub(crate) struct WantsToBrowse;
 
 impl EventEmitter<WantsToBrowse> for FilesPage {}
 
-/// What a player without any files can do.
+/// The button that opens the browser, for a panel without files.
 fn browse_button(cx: &mut Context<FilesPage>) -> Div {
     let button = Button::new("browse-first")
-        .label(texts(cx).browse_online)
+        .label(texts(cx).common.browse_online)
         .on_click(cx.listener(|_, _, _, cx| cx.emit(WantsToBrowse)));
     widgets::row(cx).pt(px(12.)).child(button)
 }

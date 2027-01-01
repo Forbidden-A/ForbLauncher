@@ -15,6 +15,7 @@ pub struct LastWindow {
     pub tabs: Vec<LastTab>,
 }
 
+/// Where Forb's window was, and how big.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WindowPlace {
     pub x: f32,
@@ -49,11 +50,13 @@ impl Forb {
         }
     }
 
+    /// Writes the file, failing if that isn't possible.
     async fn write_last_window(&self, window: &LastWindow) -> ForbResult<()> {
         let bytes = serde_json::to_vec(window)?;
         write_safe(&self.inner.dir, &self.last_window_file(), bytes).await
     }
 
+    /// Where the window's place is saved.
     fn last_window_file(&self) -> PathBuf {
         self.inner.dir.cache().join("window.json")
     }

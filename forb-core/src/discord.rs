@@ -56,6 +56,7 @@ struct Activity {
 }
 
 impl Activity {
+    /// The activity as Discord wants it.
     fn to_json(&self) -> Value {
         let since = self.since.duration_since(SystemTime::UNIX_EPOCH);
         let mut activity = json!({
@@ -77,7 +78,7 @@ type Pipe = std::os::unix::net::UnixStream;
 #[cfg(windows)]
 type Pipe = std::fs::File;
 
-/// Blocks shortly.
+/// Connects to Discord, waiting for it only as long as `PATIENCE`.
 #[cfg(unix)]
 fn connect(path: &Path) -> io::Result<Pipe> {
     let pipe = Pipe::connect(path)?;
@@ -86,7 +87,7 @@ fn connect(path: &Path) -> io::Result<Pipe> {
     Ok(pipe)
 }
 
-/// Blocks shortly.
+/// Connects to Discord, blocking shortly.
 #[cfg(windows)]
 fn connect(path: &Path) -> io::Result<Pipe> {
     std::fs::File::options().read(true).write(true).open(path)
@@ -158,8 +159,8 @@ impl<P: Read + Write> Connection<P> {
         loop {
             let mut head = [0; 8];
             self.0.read_exact(&mut head)?;
-            let [kind, length] = [&head[..4], &head[4..]].map(|it| {
-                let bytes = it.try_into().unwrap_or_default();
+            let [kind, length] = [&head[..4], &head[4..]].map(|part| {
+                let bytes = part.try_into().unwrap_or_default();
                 u32::from_le_bytes(bytes)
             });
             if length > LONGEST_ANSWER {
@@ -175,6 +176,7 @@ impl<P: Read + Write> Connection<P> {
         }
     }
 
+    /// Sends a message with its kind and length in front, blocking.
     fn send(&mut self, kind: u32, message: &[u8]) -> io::Result<()> {
         let length = u32::try_from(message.len()).map_err(io::Error::other)?;
         // In one piece, as Windows keeps the pieces apart.

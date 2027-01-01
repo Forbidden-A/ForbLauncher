@@ -1,3 +1,5 @@
+//! Java: finding, downloading and checking the one that a game needs.
+
 use std::{fs, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -27,7 +29,9 @@ mod found;
 mod pick;
 mod vendor;
 
+/// The folder of Mojang's Javas.
 const MOJANG: &str = "mojang";
+/// The format of `CheckRecord`, where one with another number doesn't count.
 const RECORD_VERSION: u32 = 1;
 
 /// A Java that runs.
@@ -42,17 +46,18 @@ pub struct Java {
 #[derive(Debug, Serialize, Deserialize)]
 struct CheckRecord {
     version: u32,
+    /// Hash of the file list.
     file_list: String,
 }
 
-/// A Java that's on its way.
+/// A Java that was found, but whose files may still have to be downloaded.
 #[derive(Debug)]
 pub(crate) enum FutureJava {
     Mojang(Box<Runtime>),
     Archived(Archived),
 }
 
-/// A Mojang runtime being installed or repaired.
+/// A runtime of Mojang that may still have to be installed, repaired or checked.
 #[derive(Debug)]
 pub(crate) struct Runtime {
     component: String,
@@ -63,10 +68,11 @@ pub(crate) struct Runtime {
     file_list: String,
     /// Where the `CheckRecord` is.
     record: PathBuf,
+    /// Whether its folder had files that aren't in the list, so it has to be checked again.
     leftovers_deleted: bool,
 }
 
-/// Where a runtime keeps its `java` program.
+/// Where a runtime of Mojang keeps its `java` program.
 fn java_program(platform: Platform) -> &'static str {
     match platform.os {
         OsName::Osx => "jre.bundle/Contents/Home/bin/java",
@@ -76,8 +82,8 @@ fn java_program(platform: Platform) -> &'static str {
 }
 
 impl Forb {
-    /// The player's own Java, if they chose one, failing if `wanted` doesn't fit it, unless
-    /// they said that's fine.
+    /// The player's own Java, if they chose one, failing if it doesn't fit `wanted` while
+    /// warnings are on.
     pub(crate) async fn own_java(
         &self,
         wanted: &JavaVersion,
@@ -113,18 +119,18 @@ impl Forb {
         if vendor != JavaVendor::Mojang {
             return self.find_archived(major_version, vendor, platform).await;
         }
-        let found = match self.find_runtime(wanted, platform).await {
+        match self.find_runtime(wanted, platform).await {
+            Ok((runtime, files)) => Ok((FutureJava::Mojang(Box::new(runtime)), files)),
             Err(ForbError::JavaUnavailable { .. }) => {
-                let vendor = JavaVendor::Azul;
-                return self.find_archived(major_version, vendor, platform).await;
+                self.find_archived(major_version, JavaVendor::Azul, platform)
+                    .await
             }
-            found => found?,
-        };
-        let (runtime, files) = found;
-        Ok((FutureJava::Mojang(Box::new(runtime)), files))
+            Err(error) => Err(error),
+        }
     }
 
-    /// Finishes a Java once its files are there.
+    /// Finishes a Java once its files are there, where `downloaded` says whether some of them
+    /// are new.
     pub(crate) async fn finish_java(&self, java: FutureJava, downloaded: bool) -> ForbResult<Java> {
         match java {
             FutureJava::Mojang(runtime) => self.finish_runtime(*runtime, downloaded).await,
@@ -132,7 +138,8 @@ impl Forb {
         }
     }
 
-    /// Finds the Mojang runtime for `wanted`, and what it needs downloaded.
+    /// Finds the runtime of Mojang for `wanted` and what it needs downloaded, and deletes what
+    /// doesn't belong in its folder.
     async fn find_runtime(
         &self,
         wanted: &JavaVersion,
@@ -149,7 +156,7 @@ impl Forb {
         let list: JavaFiles = read_json(list_file.dest.clone()).await?;
 
         let root = dir.java_runtime(MOJANG, picked.component)?;
-        let (files, downloads) = RuntimeFiles::new(dir, root.clone(), list)?;
+        let (files, downloads) = RuntimeFiles::new(root.clone(), list)?;
 
         // Before the downloads, a folder in a file's place would block them.
         let leftovers = files.clone();
@@ -171,7 +178,8 @@ impl Forb {
         Ok((runtime, downloads))
     }
 
-    /// Finishes `runtime` once its files are there, and checks that it runs.
+    /// Finishes `runtime` once its files are there, and checks that it runs if something changed
+    /// since the last check, deleting it if it doesn't.
     async fn finish_runtime(&self, runtime: Runtime, downloaded: bool) -> ForbResult<Java> {
         let _lock = self.acquire_path_lock(runtime.root.clone()).await;
 
@@ -209,7 +217,7 @@ impl Forb {
 }
 
 impl Runtime {
-    /// Whether or not this exact file list already passed the check.
+    /// Whether this exact file list already passed the check.
     async fn passed_before(&self) -> bool {
         read_json::<CheckRecord>(self.record.clone())
             .await
@@ -218,7 +226,7 @@ impl Runtime {
             })
     }
 
-    /// Deletes the runtime for a new try.
+    /// Deletes the runtime and its record, so that the next try starts from nothing.
     async fn delete(&self) -> ForbResult<()> {
         let root = self.root.clone();
         let record = self.record.clone();
@@ -344,7 +352,6 @@ mod test_java {
 
         let java = setup.prepare(true).unwrap();
         assert_eq!(java.major_version, 25);
-        assert_eq!(java.path, setup.runtime.join("bin/java"));
         assert_eq!(java.path, setup.runtime.join("bin/java"));
         assert_eq!(setup.runs(), 1);
 

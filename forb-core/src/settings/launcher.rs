@@ -1,3 +1,5 @@
+//! How Forb itself behaves, and how it gets to the internet.
+
 use std::{fmt, path::PathBuf};
 
 use kdl::{KdlDocument, KdlNode};
@@ -24,6 +26,7 @@ pub enum WhilePlaying {
 impl WhilePlaying {
     pub const ALL: [Self; 4] = [Self::Stay, Self::Hide, Self::MenuBar, Self::Quit];
 
+    /// Its name in the settings file.
     fn name(self) -> &'static str {
         match self {
             Self::Stay => "stay",
@@ -71,12 +74,13 @@ pub enum LauncherSwitch {
 
 impl LauncherSwitch {
     /// What counts without a choice.
-    fn is_usually_on(self) -> bool {
+    fn is_on_by_default(self) -> bool {
         self != Self::MenuBar
     }
 }
 
 impl LauncherSettings {
+    /// Whether something is on, by the player's choice or by default.
     pub fn is_on(&self, switch: LauncherSwitch) -> bool {
         let choice = match switch {
             LauncherSwitch::MenuBar => self.menu_bar,
@@ -86,10 +90,10 @@ impl LauncherSettings {
             LauncherSwitch::WorldBackups => self.back_up_worlds,
             LauncherSwitch::ForbUpdates => self.look_for_updates,
         };
-        choice.unwrap_or(switch.is_usually_on())
+        choice.unwrap_or(switch.is_on_by_default())
     }
 
-    /// Only a choice that changes something is kept.
+    /// Switches something on or off, keeping only a choice that differs from the default.
     pub fn switch(&mut self, switch: LauncherSwitch, on: bool) {
         let choice = match switch {
             LauncherSwitch::MenuBar => &mut self.menu_bar,
@@ -99,9 +103,10 @@ impl LauncherSettings {
             LauncherSwitch::WorldBackups => &mut self.back_up_worlds,
             LauncherSwitch::ForbUpdates => &mut self.look_for_updates,
         };
-        *choice = (on != switch.is_usually_on()).then_some(on);
+        *choice = (on != switch.is_on_by_default()).then_some(on);
     }
 
+    /// Reads the section `launcher`.
     pub(super) fn read(&mut self, node: &KdlNode) -> Found<()> {
         for node in section(node)? {
             match node.name().value() {
@@ -132,9 +137,9 @@ impl LauncherSettings {
         Ok(())
     }
 
+    /// Writes the section `launcher`, leaving out what isn't set.
     pub(super) fn write(&self, document: &mut KdlDocument) {
-        let is_unset = *self == Self::default();
-        let Some(mut section) = Section::open(document, "launcher", is_unset) else {
+        let Some(mut section) = Section::of(document, "launcher", self) else {
             return;
         };
         section.text("while-playing", self.while_playing.map(WhilePlaying::name));
@@ -155,7 +160,7 @@ impl LauncherSettings {
 pub struct ApiKey(String);
 
 impl ApiKey {
-    /// `None` if `text` can't be a key.
+    /// The key in `text`, or `None` if it can't be one.
     pub fn new(text: &str) -> Option<Self> {
         let text = text.trim();
         let is_key = !text.is_empty() && text.bytes().all(|it| it.is_ascii_graphic());
@@ -169,6 +174,7 @@ impl ApiKey {
 }
 
 impl fmt::Debug for ApiKey {
+    /// Leaves out the key.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("ApiKey(…)")
     }
@@ -213,10 +219,12 @@ pub struct WrongNetwork {
     pub discord_app: bool,
 }
 
+/// Whether `text` is the address of a proxy.
 fn is_proxy(text: &str) -> bool {
     ureq::Proxy::new(text).is_ok()
 }
 
+/// Whether `text` can be sent as a user agent.
 fn is_user_agent(text: &str) -> bool {
     !text.trim().is_empty() && text.bytes().all(|it| it.is_ascii_graphic() || it == b' ')
 }
@@ -227,12 +235,14 @@ fn is_microsoft_app(text: &str) -> bool {
     text.split('-').all(is_hex) && text.split('-').map(str::len).eq([8, 4, 4, 4, 12])
 }
 
+/// Whether `text` looks like the ID of an application, which is a number.
 fn is_discord_app(text: &str) -> bool {
     text.bytes().all(|it| it.is_ascii_digit()) && text.parse::<u64>().is_ok()
 }
 
-/// Uses `typed` if `is_right`, or nothing if it's empty, and says whether it's wrong.
-fn is_wrong(setting: &mut Option<String>, typed: &str, is_right: fn(&str) -> bool) -> bool {
+/// Sets `setting` to `typed` if that `is_right`, or to nothing if it's empty, returning whether
+/// it was wrong.
+fn set_typed(setting: &mut Option<String>, typed: &str, is_right: fn(&str) -> bool) -> bool {
     let typed = typed.trim();
     let wrong = !typed.is_empty() && !is_right(typed);
     if !wrong {
@@ -241,7 +251,7 @@ fn is_wrong(setting: &mut Option<String>, typed: &str, is_right: fn(&str) -> boo
     wrong
 }
 
-/// The text of `node` if `is_right`.
+/// The text of `node`, or a problem with it unless it `is_right`.
 fn checked(node: &KdlNode, is_right: fn(&str) -> bool) -> Found<Option<String>> {
     let text = Some(text(node)?).filter(|it| is_right(it));
     known(node, text).map(Some)
@@ -260,14 +270,14 @@ impl NetworkSettings {
     /// Uses what the player typed, and keeps the value from before for what's wrong.
     pub fn read_typed(&mut self, typed: TypedNetwork<'_>) -> WrongNetwork {
         let mut wrong = WrongNetwork {
-            proxy: is_wrong(&mut self.proxy, typed.proxy, is_proxy),
-            user_agent: is_wrong(&mut self.user_agent, typed.user_agent, is_user_agent),
-            microsoft_app: is_wrong(
+            proxy: set_typed(&mut self.proxy, typed.proxy, is_proxy),
+            user_agent: set_typed(&mut self.user_agent, typed.user_agent, is_user_agent),
+            microsoft_app: set_typed(
                 &mut self.microsoft_app,
                 typed.microsoft_app,
                 is_microsoft_app,
             ),
-            discord_app: is_wrong(&mut self.discord_app, typed.discord_app, is_discord_app),
+            discord_app: set_typed(&mut self.discord_app, typed.discord_app, is_discord_app),
             ..WrongNetwork::default()
         };
         let downloads = typed.downloads.trim();
@@ -285,6 +295,7 @@ impl NetworkSettings {
         wrong
     }
 
+    /// Reads the section `network`.
     pub(super) fn read(&mut self, node: &KdlNode) -> Found<()> {
         for node in section(node)? {
             match node.name().value() {
@@ -304,9 +315,9 @@ impl NetworkSettings {
         Ok(())
     }
 
+    /// Writes the section `network`, leaving out what isn't set.
     pub(super) fn write(&self, document: &mut KdlDocument) {
-        let is_unset = *self == Self::default();
-        let Some(mut section) = Section::open(document, "network", is_unset) else {
+        let Some(mut section) = Section::of(document, "network", self) else {
             return;
         };
         section.text("proxy", self.proxy.as_deref());

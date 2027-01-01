@@ -15,7 +15,7 @@ use async_io::Timer;
 use tracing::info;
 
 use super::{ContentFile, by_hand::downloads_folder, install::copy_safe};
-use crate::{Forb, ForbError, ForbResult, counted::counted, download::sha1_of, lock::lock};
+use crate::{Dir, Forb, ForbError, ForbResult, counted::counted, download::sha1_of, lock::lock};
 
 /// How often Forb looks for new files.
 const PAUSE: Duration = Duration::from_secs(1);
@@ -31,7 +31,7 @@ pub struct BlockedDownload {
     pub done: bool,
 }
 
-/// Every file that Forb waits for, by the number of who needs them.
+/// Every file that Forb waits for, by the number of the install that needs it.
 #[derive(Debug, Default)]
 pub(crate) struct BlockedDownloads {
     next: AtomicU64,
@@ -56,6 +56,7 @@ impl Waiting {
 }
 
 impl Drop for Waiting {
+    /// Stops waiting for these files.
     fn drop(&mut self) {
         let number = self.number;
         self.forb
@@ -75,6 +76,7 @@ impl Forb {
         self.change_waiting(Vec::clear);
     }
 
+    /// Changes what Forb waits for in the snapshot.
     fn change_waiting(&self, change: impl FnOnce(&mut Vec<(u64, BlockedDownload)>)) {
         self.inner
             .change(&self.inner.platforms.blocked.waiting, change);
@@ -88,23 +90,14 @@ impl Forb {
         self.wait_for_blocked_in(downloads_folder()?, files).await
     }
 
+    /// Waits until every file arrived in `folder`, and moves each one into the store.
     pub(super) async fn wait_for_blocked_in(
         &self,
         folder: PathBuf,
         files: Vec<ContentFile>,
     ) -> ForbResult<()> {
         let dir = self.inner.dir.clone();
-        let missing = blocking::unblock(move || {
-            let mut missing = Vec::new();
-            for file in files {
-                let dest = dir.store_file(&file.sha1)?;
-                if !is_it(&dest, &file) {
-                    missing.push((file, dest));
-                }
-            }
-            ForbResult::Ok(missing)
-        });
-        let mut missing = missing.await?;
+        let mut missing = blocking::unblock(move || missing_in_store(&dir, files)).await?;
         if missing.is_empty() {
             return Ok(());
         }
@@ -138,9 +131,9 @@ impl Forb {
                 break;
             }
             if !arrived.is_empty() {
-                self.change_waiting(|it| {
-                    let own = it.iter_mut().filter(|(owner, _)| *owner == number);
-                    for (_, shown) in own.filter(|(_, it)| arrived.contains(&it.name)) {
+                self.change_waiting(|waiting| {
+                    let own = waiting.iter_mut().filter(|(owner, _)| *owner == number);
+                    for (_, shown) in own.filter(|(_, waiting)| arrived.contains(&waiting.name)) {
                         shown.done = true;
                     }
                 });
@@ -155,6 +148,18 @@ impl Forb {
         info!("waiting until the player downloads {count} done");
         Ok(())
     }
+}
+
+/// Those of `files` that aren't in the store, and where they go there, blocking.
+fn missing_in_store(dir: &Dir, files: Vec<ContentFile>) -> ForbResult<Vec<Missing>> {
+    let mut missing = Vec::new();
+    for file in files {
+        let dest = dir.store_file(&file.sha1)?;
+        if !is_it(&dest, &file) {
+            missing.push((file, dest));
+        }
+    }
+    Ok(missing)
 }
 
 /// Whether `file` is at `path`, comparing the size first since that's quick, blocking.

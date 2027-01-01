@@ -1,7 +1,11 @@
+//! The page with the settings.
+
 mod launcher;
 mod lists;
 mod looks;
+mod network;
 mod storage;
+mod themes;
 
 use std::{
     collections::{BTreeSet, HashMap},
@@ -9,8 +13,7 @@ use std::{
 };
 
 use forb_core::{
-    Daylight, GameSettings, Kit, NetworkSettings, Preset, Settings, Storage, StoragePart,
-    WrongNetwork,
+    Daylight, GameSettings, Kit, Preset, Settings, Storage, StoragePart, WrongNetwork,
 };
 use gpui_kit::{
     assets,
@@ -18,7 +21,6 @@ use gpui_kit::{
     component::{
         Icon, Selectable, Sizable,
         button::{Button, ButtonVariants},
-        input::InputState,
         slider::{SliderEvent, SliderState},
     },
     prelude::FluentBuilder,
@@ -26,7 +28,7 @@ use gpui_kit::{
 };
 
 use crate::{
-    about,
+    dialogs,
     sections::Sections,
     settings_form::SettingsForm,
     store::Store,
@@ -36,10 +38,12 @@ use crate::{
     widgets,
 };
 use looks::TEXT_SIZES;
+use network::NetworkFields;
 
 /// How far sections of a part are from each other.
 const SECTION_GAP: Pixels = px(26.);
 
+/// The parts of the page, each one with its own sections.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Part {
     Forb,
@@ -51,15 +55,17 @@ enum Part {
 impl Part {
     const ALL: [Self; 4] = [Self::Forb, Self::Games, Self::Presets, Self::Storage];
 
+    /// The title of the part.
     fn name(self, cx: &App) -> &'static str {
         match self {
             Self::Forb => "Forb",
-            Self::Games => texts(cx).every_instance,
-            Self::Presets => texts(cx).presets,
-            Self::Storage => texts(cx).storage,
+            Self::Games => texts(cx).settings.every_instance,
+            Self::Presets => texts(cx).settings.presets,
+            Self::Storage => texts(cx).settings.storage,
         }
     }
 
+    /// The icon of the part.
     fn icon(self) -> assets::IconName {
         match self {
             Self::Forb => assets::IconName::Leaf,
@@ -77,13 +83,9 @@ pub(crate) struct SettingsPage {
     sections: Sections,
     text_size: Entity<SliderState>,
     form: Entity<SettingsForm>,
+    /// What hears the changes of `form`.
     form_changed: Subscription,
-    proxy: Entity<InputState>,
-    downloads: Entity<InputState>,
-    curseforge_key: Entity<InputState>,
-    user_agent: Entity<InputState>,
-    microsoft_app: Entity<InputState>,
-    discord_app: Entity<InputState>,
+    network: NetworkFields,
     /// What was typed there but can't be used.
     wrong_network: WrongNetwork,
     /// Whether something counts only after a restart.
@@ -92,74 +94,42 @@ pub(crate) struct SettingsPage {
     own_themes: Vec<(String, Look)>,
     /// Which themes are hidden, where `true` means the dark ones.
     closed_themes: BTreeSet<bool>,
-    /// Small windows for the themes, by the frame and the light.
+    /// The small windows in the pictures of the themes, by the light.
     pictures: HashMap<Daylight, Arc<RenderImage>>,
     presets: Vec<Preset>,
     kits: Vec<Kit>,
     /// Whether new instances get the player's own options.
     has_defaults: bool,
+    /// What takes how much space, or `None` until it was measured.
     storage: Option<Storage>,
     /// What's being deleted, to be downloaded again.
     freeing: Option<StoragePart>,
+    /// Whether Forb's files are being moved to another folder.
     is_moving: bool,
     /// `Store::file_changes` when the lists were read last.
     file_changes: u64,
-    /// The same with `Store::theme_changes`.
+    /// The store's `own_themes.changes` when the lists were read last.
     theme_changes: u64,
-    _subscriptions: Vec<Subscription>,
+    _subscriptions: [Subscription; 2],
 }
 
 impl SettingsPage {
+    /// Creates the page with the current settings in its fields.
     pub(crate) fn new(store: &Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let settings = store.read(cx).settings.clone();
-        let slider = |value: u32, least, most, cx: &mut Context<Self>| {
-            cx.new(|_| {
-                SliderState::new()
-                    .min(least)
-                    .max(most)
-                    .step(1.)
-                    .default_value(value as f32)
-            })
-        };
-        let size = settings.appearance.text_size();
-        let text_size = slider(size, TEXT_SIZES.0, TEXT_SIZES.1, cx);
+        let size = settings.appearance.text_size() as f32;
+        let text_size = cx.new(|_| {
+            SliderState::new()
+                .min(TEXT_SIZES.0)
+                .max(TEXT_SIZES.1)
+                .step(1.)
+                .default_value(size)
+        });
         let sections = Sections::default();
         let (form, form_changed) = Self::form(settings.game, &sections, window, cx);
 
-        let network = settings.network;
-        let proxy = network.proxy.unwrap_or_default();
-        let proxy = ui::line(proxy, texts(cx).proxy_none, window, cx);
-        let downloads = network.downloads.map(|it| it.to_string());
-        let downloads = ui::line(
-            downloads.unwrap_or_default(),
-            texts(cx).downloads_automatic,
-            window,
-            cx,
-        );
-
-        let key = network.curseforge_key;
-        let key = key.map(|it| it.expose().to_owned()).unwrap_or_default();
-        let curseforge_key = ui::line(key, "", window, cx);
-        curseforge_key.update(cx, |it, cx| it.set_masked(true, window, cx));
-        let mut own = |setting: Option<String>, forbs| {
-            let input = ui::line(setting.unwrap_or_default(), forbs, window, cx);
-            let changed = cx.subscribe(&input, |this, _, event, cx| {
-                this.network_changed(event, cx);
-            });
-            (input, changed)
-        };
-        let (user_agent, user_agent_changed) = own(network.user_agent, NetworkSettings::USER_AGENT);
-        let (microsoft_app, microsoft_app_changed) =
-            own(network.microsoft_app, NetworkSettings::MICROSOFT_APP);
-        let (discord_app, discord_app_changed) = own(
-            network.discord_app,
-            NetworkSettings::DISCORD_APP.unwrap_or_default(),
-        );
-
-        let subscriptions = vec![
-            user_agent_changed,
-            microsoft_app_changed,
-            discord_app_changed,
+        let network = NetworkFields::new(settings.network, window, cx);
+        let subscriptions = [
             cx.subscribe(&text_size, |_, _, event, cx| {
                 if let SliderEvent::Change(value) = event {
                     let size = value.end() as u32;
@@ -167,15 +137,8 @@ impl SettingsPage {
                     change_settings(cx, |it| it.appearance.text_size = own);
                 }
             }),
-            cx.subscribe(&proxy, |this, _, event, cx| this.network_changed(event, cx)),
-            cx.subscribe(&downloads, |this, _, event, cx| {
-                this.network_changed(event, cx);
-            }),
-            cx.subscribe(&curseforge_key, |this, _, event, cx| {
-                this.network_changed(event, cx);
-            }),
             cx.observe_in(store, window, |this, store, window, cx| {
-                let theme_changes = store.read(cx).theme_changes;
+                let theme_changes = store.read(cx).own_themes.changes;
                 if this.theme_changes != theme_changes {
                     this.theme_changes = theme_changes;
                     this.read_lists(cx);
@@ -201,12 +164,7 @@ impl SettingsPage {
             text_size,
             form,
             form_changed,
-            proxy,
-            downloads,
-            curseforge_key,
-            user_agent,
-            microsoft_app,
-            discord_app,
+            network,
             wrong_network: WrongNetwork::default(),
             needs_restart: false,
             own_themes: Vec::new(),
@@ -219,7 +177,7 @@ impl SettingsPage {
             freeing: None,
             is_moving: false,
             file_changes: store.read(cx).file_changes,
-            theme_changes: store.read(cx).theme_changes,
+            theme_changes: store.read(cx).own_themes.changes,
             _subscriptions: subscriptions,
         };
         page.read_lists(cx);
@@ -227,6 +185,7 @@ impl SettingsPage {
         page
     }
 
+    /// The form with the settings of every game, and what hears its changes.
     fn form(
         settings: GameSettings,
         sections: &Sections,
@@ -243,15 +202,13 @@ impl SettingsPage {
         });
         (form, changed)
     }
-}
 
-impl SettingsPage {
     /// Shows the hints in the fields in the current language.
     pub(crate) fn change_language(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let texts = texts(cx);
         let hints = [
-            (&self.proxy, texts.proxy_none),
-            (&self.downloads, texts.downloads_automatic),
+            (&self.network.proxy, texts.settings.proxy_none),
+            (&self.network.downloads, texts.settings.downloads_automatic),
         ];
         for (field, hint) in hints {
             field.update(cx, |it, cx| it.set_placeholder(hint, window, cx));
@@ -262,6 +219,7 @@ impl SettingsPage {
         cx.notify();
     }
 
+    /// Shows another part from its top.
     fn show_part(&mut self, part: Part, cx: &mut Context<Self>) {
         self.part = part;
         self.sections.go_to_top();
@@ -276,19 +234,27 @@ impl SettingsPage {
         let texts = texts(cx);
         let names = match self.part {
             Part::Forb => vec![
-                texts.theme,
-                texts.window,
-                texts.text_part,
-                texts.home,
-                texts.while_playing,
-                texts.safety,
-                texts.notifications,
-                texts.internet,
-                texts.advanced,
+                texts.settings.theme,
+                texts.common.window,
+                texts.settings.text_part,
+                texts.common.home,
+                texts.settings.while_playing,
+                texts.settings.safety,
+                texts.settings.notifications,
+                texts.settings.internet,
+                texts.settings.advanced,
             ],
             Part::Games => self.form.read(cx).section_names(cx),
-            Part::Presets => vec![texts.presets, texts.starter_kits, texts.own_defaults],
-            Part::Storage => vec![texts.downloaded_files, texts.folders_part, texts.instances],
+            Part::Presets => vec![
+                texts.settings.presets,
+                texts.settings.starter_kits,
+                texts.settings.own_defaults,
+            ],
+            Part::Storage => vec![
+                texts.settings.downloaded_files,
+                texts.settings.folders_part,
+                texts.settings.instances,
+            ],
         };
         names.into_iter().map(Into::into).collect()
     }
@@ -333,20 +299,21 @@ impl SettingsPage {
 }
 
 impl Render for SettingsPage {
+    /// Draws the shown part, with the links to its sections if there's space.
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let is_wide = widgets::is_wide_for_text(window);
         let body = match self.part {
             Part::Forb => self.forb_part(cx),
             Part::Games => div()
-                .child(widgets::note(texts.every_instance_hint, cx).pb(px(20.)))
+                .child(widgets::note(texts.settings.every_instance_hint, cx).pb(px(20.)))
                 .child(self.form.clone()),
             Part::Presets => self.presets_part(cx),
             Part::Storage => self.storage_part(cx),
         };
-        let body = widgets::narrow(widgets::FORM, body, cx);
+        let body = widgets::narrow(widgets::FORM_WIDTH, body, cx);
         let file = Button::new("settings-file")
-            .label(texts.open_settings_file)
+            .label(texts.settings.open_settings_file)
             .on_click(on_store(|store, cx| {
                 let file = store.forb.settings_file();
                 if file.exists() {
@@ -356,9 +323,9 @@ impl Render for SettingsPage {
                 }
             }));
         let about = Button::new("about")
-            .label(texts.about_forb)
-            .on_click(|_, window, cx| about::show(window, cx));
-        let header = widgets::header(texts.settings, cx)
+            .label(texts.common.about_forb)
+            .on_click(|_, window, cx| dialogs::about::show(window, cx));
+        let header = widgets::header(texts.common.settings, cx)
             .child(widgets::header_button(about, cx))
             .child(widgets::header_button(file, cx));
         let body = self.sections.page("settings").px(px(22.)).child(body);
@@ -367,12 +334,9 @@ impl Render for SettingsPage {
         let page = if is_wide {
             page.flex_row_dir(cx).child(self.navigation(cx)).child(body)
         } else {
-            let view = cx.weak_entity();
-            let choose = move |part, _: &mut Window, cx: &mut App| {
-                let _ = view.update(cx, |this, cx| this.show_part(part, cx));
-            };
-            let parts = Part::ALL.map(|it| (it, it.name(cx).into()));
-            let parts = widgets::choices("settings-part", parts, self.part, choose, cx);
+            let choose = ui::on_choice(cx, |this: &mut Self, part, _, cx| this.show_part(part, cx));
+            let names = Part::ALL.map(|it| (it, it.name(cx).into()));
+            let parts = widgets::choices("settings-part", names, self.part, choose, cx);
             page.flex_col().child(parts).child(body)
         };
         widgets::fixed_page(header).child(page)
@@ -384,6 +348,7 @@ fn in_order(sections: impl IntoIterator<Item = Div>) -> Div {
     div().flex().flex_col().gap(SECTION_GAP).children(sections)
 }
 
+/// Changes the settings and saves them soon.
 fn change_settings(cx: &mut App, change: impl FnOnce(&mut Settings)) {
     Store::global(cx).update(cx, |store, cx| store.change_settings(cx, change));
 }

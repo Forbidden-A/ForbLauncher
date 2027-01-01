@@ -4,7 +4,7 @@ use std::{iter, path::PathBuf, time::Duration};
 
 use forb_core::{ArgumentProblem, InstanceId, JavaChoice, JavaReason, JavaVendor, KosmicKrisp};
 use gpui_kit::{
-    component::{Sizable, button::Button, menu::DropdownMenu, slider::Slider, switch::Switch},
+    component::{Sizable, button::Button, menu::DropdownMenu, switch::Switch},
     *,
 };
 
@@ -12,7 +12,7 @@ use super::{SettingsForm, with_text};
 use crate::{
     full_text::full_text,
     store::Store,
-    texts::texts,
+    texts::{Texts, texts},
     theme::look,
     ui::{self, Wanted},
     widgets,
@@ -21,14 +21,13 @@ use crate::{
 /// How long to wait for the next key press before Java looks at the arguments.
 const CHECK_DELAY: Duration = Duration::from_millis(700);
 
+/// How many megabytes the slider for the memory moves at once.
 pub(super) const MEMORY_STEP: f32 = 512.;
-
+/// The least megabytes that the player can choose.
 pub(super) const LEAST_MEMORY: f32 = 1024.;
-
-/// Without a choice, the slider starts here.
-pub(crate) const USUAL_MEMORY: u32 = 4096;
-
-/// If the OS doesn't say how much there is.
+/// Where the slider for the memory starts without a choice, in megabytes.
+pub(crate) const DEFAULT_MEMORY: u32 = 4096;
+/// How many megabytes this computer has if the system doesn't say it.
 pub(super) const ASSUMED_MEMORY: u64 = 16 * 1024;
 
 /// The Java that the player can choose.
@@ -67,37 +66,38 @@ impl SettingsForm {
         });
     }
 
+    /// What's wrong with the arguments, if anything is.
     fn argument_problem(&self, cx: &App) -> Option<String> {
         let texts = texts(cx);
         let problems: Vec<_> = self
             .argument_problems
             .iter()
-            .map(|it| match it {
-                ArgumentProblem::NoDash(text) => (texts.argument_no_dash)(text),
+            .map(|problem| match problem {
+                ArgumentProblem::NoDash(text) => (texts.settings.argument_no_dash)(text),
                 ArgumentProblem::TooMuchMemory {
                     wanted_mb,
                     total_mb,
                 } => {
                     let size =
                         |megabytes: u64| texts.gigabytes(megabytes.try_into().unwrap_or(u32::MAX));
-                    (texts.argument_memory)(&size(*wanted_mb), &size(*total_mb))
+                    (texts.settings.argument_memory)(&size(*wanted_mb), &size(*total_mb))
                 }
                 ArgumentProblem::FromJava {
                     major_version,
                     message,
                     stops: true,
-                } => (texts.argument_refused)(*major_version, message),
+                } => (texts.settings.argument_refused)(*major_version, message),
                 ArgumentProblem::FromJava {
                     major_version,
                     message,
                     stops: false,
-                } => (texts.argument_ignored)(*major_version, message),
+                } => (texts.settings.argument_ignored)(*major_version, message),
             })
             .collect();
         (!problems.is_empty()).then(|| problems.join("\n"))
     }
 
-    /// Shows what Forb chose for the instance `id`.
+    /// Makes this the form of the instance `id`, and loads what Forb chose for it.
     pub(crate) fn load_opinions(
         &mut self,
         id: &InstanceId,
@@ -120,6 +120,7 @@ impl SettingsForm {
         .detach();
     }
 
+    /// Looks for the Javas on this computer, once.
     fn find_javas(&mut self, cx: &mut Context<Self>) {
         if self.javas.is_some() {
             return;
@@ -130,39 +131,36 @@ impl SettingsForm {
         ui::run(cx, found, |this, found, _| this.javas = Some(found)).detach();
     }
 
+    /// The arguments that were typed, one for each line.
     pub(super) fn argument_lines(&self, cx: &App) -> Vec<String> {
         let text = self.arguments.read(cx).value();
         let lines = text.lines().map(str::trim);
         lines.filter(|it| !it.is_empty()).map(Into::into).collect()
     }
 
+    /// The memory of the game, automatic or chosen.
     pub(super) fn memory(&self, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let own = self.settings.memory_mb;
         let inherited = self.global.as_ref().and_then(|it| it.memory_mb);
         let hint = match (own, inherited, &self.global) {
             (Some(megabytes), ..) => texts.gigabytes(megabytes),
-            (None, Some(megabytes), _) => (texts.as_everywhere)(&texts.gigabytes(megabytes)),
+            (None, Some(megabytes), _) => (texts.common.as_everywhere)(&texts.gigabytes(megabytes)),
             (None, None, _) => match &self.opinions {
-                Some(it) => (texts.memory_for_mods)(&texts.gigabytes(it.memory_mb), it.mods),
-                None => texts.memory_automatic.into(),
+                Some(it) => {
+                    (texts.settings.memory_for_mods)(&texts.gigabytes(it.memory_mb), it.mods)
+                }
+                None => texts.common.memory_automatic.into(),
             },
         };
 
-        let view = cx.weak_entity();
-        let choose = move |own: bool, _: &mut Window, cx: &mut App| {
-            let _ = view.update(cx, |this, cx| {
-                let shown = this.memory.read(cx).value().end() as u32;
-                this.settings.memory_mb = own.then_some(shown);
-                this.changed(cx);
-            });
-        };
-        let kinds = [
-            (false, texts.automatic.into()),
-            (true, texts.own_java.into()),
-        ];
-        let choices = widgets::choices("own-memory", kinds, own.is_some(), choose, cx);
-        let line = widgets::setting(texts.memory, Some(hint), choices, cx);
+        let choose = ui::on_choice(cx, |this: &mut Self, own: bool, _, cx| {
+            let shown = this.memory.read(cx).value().end() as u32;
+            this.settings.memory_mb = own.then_some(shown);
+            this.changed(cx);
+        });
+        let choices = widgets::automatic_or_own("own-memory", own.is_some(), choose, cx);
+        let line = widgets::setting(texts.common.memory, Some(hint), choices, cx);
         if own.is_none() {
             return line;
         }
@@ -170,14 +168,10 @@ impl SettingsForm {
             .border_t_1()
             .border_color(look(cx).hairline)
             .child(line.border_t_0())
-            .child(
-                div()
-                    .pt(px(4.))
-                    .pb(px(18.))
-                    .child(Slider::new(&self.memory).accessibility_label(texts.memory)),
-            )
+            .child(widgets::memory_slider(&self.memory, cx))
     }
 
+    /// The arguments for Java, automatic or chosen.
     pub(super) fn arguments(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let own = self.settings.java_arguments.is_some();
@@ -186,11 +180,11 @@ impl SettingsForm {
             .as_ref()
             .and_then(|it| it.java_arguments.as_ref());
         let hint = match inherited {
-            _ if own => texts.arguments_own.into(),
-            Some(arguments) => (texts.as_everywhere)(&arguments.join(" ")),
+            _ if own => texts.settings.arguments_own.into(),
+            Some(arguments) => (texts.common.as_everywhere)(&arguments.join(" ")),
             None => match &self.opinions {
-                Some(it) => (texts.arguments_chosen)(&it.java_arguments.join(" ")),
-                None => texts.arguments_automatic.into(),
+                Some(it) => (texts.settings.arguments_chosen)(&it.java_arguments.join(" ")),
+                None => texts.settings.arguments_automatic.into(),
             },
         };
 
@@ -203,16 +197,17 @@ impl SettingsForm {
                 this.changed(cx);
             }));
         if !own {
-            return widgets::setting(texts.java_arguments, Some(hint), choose, cx);
+            return widgets::setting(texts.settings.java_arguments, Some(hint), choose, cx);
         }
         with_text(
-            widgets::setting(texts.java_arguments, Some(hint), choose, cx),
+            widgets::setting(texts.settings.java_arguments, Some(hint), choose, cx),
             &self.arguments,
             self.argument_problem(cx),
             cx,
         )
     }
 
+    /// Which Java runs the game.
     pub(super) fn java(&self, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let own = match &self.settings.java {
@@ -228,72 +223,36 @@ impl SettingsForm {
             };
             (JavaKind::From(vendor), name.into())
         });
-        let kinds = iter::once((JavaKind::Forbs, texts.automatic.into()))
+        let kinds = iter::once((JavaKind::Forbs, texts.common.automatic.into()))
             .chain(vendors)
-            .chain([(JavaKind::Own, texts.own_java.into())]);
-        let view = cx.weak_entity();
-        let choose = move |kind, _: &mut Window, cx: &mut App| {
-            let _ = view.update(cx, |this, cx| {
-                this.find_javas(cx);
-                this.settings.java = match kind {
-                    JavaKind::Forbs => None,
-                    JavaKind::From(vendor) => Some(JavaChoice::From(vendor)),
-                    JavaKind::Own => match &this.settings.java {
-                        Some(JavaChoice::Own(path)) => Some(JavaChoice::Own(path.clone())),
-                        _ => Some(JavaChoice::Own(PathBuf::new())),
-                    },
-                };
-                if !this.lacks_java() {
-                    this.check_arguments(cx);
-                    this.changed(cx);
-                }
-                cx.notify();
-            });
-        };
-        let hint = match (own, &self.opinions) {
-            (JavaKind::Forbs, Some(it)) => Some(match it.java_reason {
-                JavaReason::Mojang => (texts.java_mojang)(it.java),
-                JavaReason::Newer => (texts.java_newer)(it.java),
-            }),
-            (JavaKind::From(_), _) => Some(texts.java_downloaded.into()),
-            _ => None,
-        };
+            .chain([(JavaKind::Own, texts.common.own_java.into())]);
+        let choose = ui::on_choice(cx, |this: &mut Self, kind, _, cx| {
+            this.find_javas(cx);
+            this.settings.java = match kind {
+                JavaKind::Forbs => None,
+                JavaKind::From(vendor) => Some(JavaChoice::From(vendor)),
+                JavaKind::Own => match &this.settings.java {
+                    Some(JavaChoice::Own(path)) => Some(JavaChoice::Own(path.clone())),
+                    _ => Some(JavaChoice::Own(PathBuf::new())),
+                },
+            };
+            if !this.lacks_java() {
+                this.check_arguments(cx);
+                this.changed(cx);
+            }
+        });
+        let hint = self.java_hint(own, texts);
         let choices = widgets::choices("java", kinds, own, choose, cx);
-        let line = widgets::setting(texts.version, hint, choices, cx);
+        let line = widgets::setting(texts.common.version, hint, choices, cx);
         let Some(JavaChoice::Own(path)) = &self.settings.java else {
             return line;
         };
 
         let shown = if path.as_os_str().is_empty() {
-            texts.choose_java.to_owned()
+            texts.settings.choose_java.to_owned()
         } else {
             forb_texts::short_path(path)
         };
-        let (view, javas) = (cx.weak_entity(), self.javas.clone().unwrap_or_default());
-        let list = Button::new("own-java")
-            .small()
-            .label(texts.choose)
-            .dropdown_caret(true)
-            .on_click(cx.listener(|this, _, _, cx| this.find_javas(cx)))
-            .dropdown_menu(move |menu, _, _| {
-                let menu =
-                    javas
-                        .iter()
-                        .fold(menu.max_h(px(360.)).scrollable(true), |menu, java| {
-                            let (view, path) = (view.clone(), java.path.clone());
-                            let slow = if java.native { "" } else { " · Rosetta" };
-                            let (name, vendor) = (texts.java, &java.vendor);
-                            let label = format!("{name} {} · {vendor}{slow}", java.version);
-                            menu.item(ui::item(label, move |_, cx| {
-                                let _ = view.update(cx, |this, cx| this.use_java(path.clone(), cx));
-                            }))
-                        });
-                let view = view.clone();
-                menu.separator()
-                    .item(ui::item(texts.other_file, move |_, cx| {
-                        let _ = view.update(cx, |this, cx| this.choose_java(cx));
-                    }))
-            });
         div()
             .border_t_1()
             .border_color(look(cx).hairline)
@@ -303,8 +262,50 @@ impl SettingsForm {
                     .pb(px(14.))
                     .gap(px(12.))
                     .child(div().flex_1().min_w_0().truncate().child(full_text(shown)))
-                    .child(list),
+                    .child(self.own_java_button(cx)),
             )
+    }
+
+    /// Why Forb chose which Java, or where a chosen one comes from.
+    fn java_hint(&self, kind: JavaKind, texts: &Texts) -> Option<String> {
+        match (kind, &self.opinions) {
+            (JavaKind::Forbs, Some(it)) => Some(match it.java_reason {
+                JavaReason::Mojang => (texts.settings.java_mojang)(it.java),
+                JavaReason::Newer => (texts.settings.java_newer)(it.java),
+            }),
+            (JavaKind::From(_), _) => Some(texts.settings.java_downloaded.into()),
+            _ => None,
+        }
+    }
+
+    /// The menu with the Javas on this computer, which also takes another file.
+    fn own_java_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let texts = texts(cx);
+        let (view, javas) = (cx.weak_entity(), self.javas.clone().unwrap_or_default());
+        Button::new("own-java")
+            .small()
+            .label(texts.settings.choose)
+            .dropdown_caret(true)
+            .on_click(cx.listener(|this, _, _, cx| this.find_javas(cx)))
+            .dropdown_menu(move |menu, _, _| {
+                let menu =
+                    javas
+                        .iter()
+                        .fold(menu.max_h(px(360.)).scrollable(true), |menu, java| {
+                            let (view, path) = (view.clone(), java.path.clone());
+                            let slow = if java.native { "" } else { " · Rosetta" };
+                            let (name, vendor) = (texts.common.java, &java.vendor);
+                            let label = format!("{name} {} · {vendor}{slow}", java.version);
+                            menu.item(ui::item(label, move |_, cx| {
+                                let _ = view.update(cx, |this, cx| this.use_java(path.clone(), cx));
+                            }))
+                        });
+                let view = view.clone();
+                menu.separator()
+                    .item(ui::item(texts.settings.other_file, move |_, cx| {
+                        let _ = view.update(cx, |this, cx| this.choose_java(cx));
+                    }))
+            })
     }
 
     /// Whether the player wants an own Java, but didn't choose which.
@@ -312,17 +313,16 @@ impl SettingsForm {
         self.settings.java == Some(JavaChoice::Own(PathBuf::new()))
     }
 
+    /// Uses the Java at `path`.
     fn use_java(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         self.settings.java = Some(JavaChoice::Own(path));
         self.check_arguments(cx);
         self.changed(cx);
     }
 
+    /// Lets the player choose a Java, and uses it if it runs.
     fn choose_java(&self, cx: &mut Context<Self>) {
-        ui::choose(Wanted::FileOrFolder, cx, |_, mut paths, cx| {
-            let Some(path) = paths.pop() else {
-                return;
-            };
+        ui::choose_one(Wanted::FileOrFolder, cx, |_, path, cx| {
             let forb = Store::forb(cx);
             let java = async move { forb.look_at_java(&path).await };
             ui::run(cx, java, |this, java, cx| match java {

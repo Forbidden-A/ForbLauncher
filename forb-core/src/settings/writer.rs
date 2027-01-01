@@ -1,3 +1,5 @@
+//! Changing files that players can edit, without touching their comments and layout.
+
 use std::path::{Path, PathBuf};
 
 use kdl::{
@@ -6,7 +8,7 @@ use kdl::{
 
 use crate::{ForbResult, settings::reader};
 
-/// The document in `text`, which was read successfully before.
+/// Parses `text` with its comments and layout, for changing it.
 pub(crate) fn open(text: &str, newest: i128) -> ForbResult<KdlDocument> {
     reader::parse(text, Path::new(""), newest, |it| Ok(it.clone()))
 }
@@ -17,14 +19,17 @@ pub(crate) fn quoted(text: &str) -> KdlEntry {
     entry(KdlEntry::new(text), format!("{text:?}"))
 }
 
+/// `number` as a value.
 pub(crate) fn number(number: u32) -> KdlEntry {
     entry(KdlEntry::new(i128::from(number)), number.to_string())
 }
 
+/// `value` as `#true` or `#false`.
 pub(crate) fn boolean(value: bool) -> KdlEntry {
     entry(KdlEntry::new(value), format!("#{value}"))
 }
 
+/// Writes `entry` as exactly `value_repr`, after a space.
 fn entry(mut entry: KdlEntry, value_repr: String) -> KdlEntry {
     entry.set_format(KdlEntryFormat {
         value_repr,
@@ -65,7 +70,7 @@ pub(crate) fn set(
     add(document, node, " ".repeat(indent));
 }
 
-/// Settings between the braces of a node, where `None` goes away.
+/// The settings between the braces of a node.
 pub(crate) struct Section<'a> {
     pub(crate) nodes: &'a mut KdlDocument,
 }
@@ -74,8 +79,8 @@ impl<'a> Section<'a> {
     /// How far its nodes are from the left.
     const INDENT: usize = 4;
 
-    /// The section `name`, which is added if it's missing, or `None` if `is_unset` says
-    /// that there's nothing to write, and it's missing.
+    /// Opens the section `name`, adding it if it's missing, or returns `None` if it's missing and
+    /// `is_unset`.
     pub(crate) fn open(document: &'a mut KdlDocument, name: &str, is_unset: bool) -> Option<Self> {
         if document.get(name).is_none() {
             if is_unset {
@@ -95,28 +100,42 @@ impl<'a> Section<'a> {
         Some(Self { nodes })
     }
 
+    /// The section `name` for `settings`, or `None` if it's missing and nothing in them is set.
+    pub(crate) fn of<T: Default + PartialEq>(
+        document: &'a mut KdlDocument,
+        name: &str,
+        settings: &T,
+    ) -> Option<Self> {
+        Self::open(document, name, *settings == T::default())
+    }
+
+    /// Sets or removes a value that's on or off.
     pub(crate) fn boolean(&mut self, name: &str, value: Option<bool>) {
         self.set(name, value.map(|it| vec![boolean(it)]));
     }
 
+    /// Sets or removes a number.
     pub(crate) fn number(&mut self, name: &str, value: Option<u32>) {
         self.set(name, value.map(|it| vec![number(it)]));
     }
 
+    /// Sets or removes a text.
     pub(crate) fn text(&mut self, name: &str, value: Option<&str>) {
         self.set(name, value.map(|it| vec![quoted(it)]));
     }
 
+    /// Sets or removes a path.
     pub(crate) fn path(&mut self, name: &str, value: Option<&PathBuf>) {
         self.text(name, value.map(|it| it.to_string_lossy()).as_deref());
     }
 
-    /// Without paths, the setting goes away.
+    /// Sets a list of paths, or removes an empty one.
     pub(crate) fn paths(&mut self, name: &str, paths: &[PathBuf]) {
         let texts = paths.iter().map(|it| quoted(&it.to_string_lossy()));
         self.set(name, (!paths.is_empty()).then(|| texts.collect()));
     }
 
+    /// Sets the values of a node in this section, or removes it.
     pub(crate) fn set(&mut self, name: &str, values: Option<Vec<KdlEntry>>) {
         set(self.nodes, name, values, Self::INDENT);
     }

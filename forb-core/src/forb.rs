@@ -1,3 +1,5 @@
+//! The handle to core, which every command is a method of.
+
 use std::{
     collections::{HashMap, HashSet},
     fs,
@@ -18,12 +20,12 @@ use crate::{
     account::Accounts,
     content::ModCache,
     download::{Downloads, Ensured, MAX_DOWNLOADS, Providers, RemoteFile, max_verifies},
-    game::{Games, NamedAssets, ensure_playable},
+    game::{Games, NamedAssets, NativesJar, ensure_playable},
     http::Network,
     if_there::IfThere,
     instance::Instances,
     java::FutureJava,
-    loader::{LoaderSetup, old_window},
+    loader::{Installer, LoaderSetup, old_window},
     malware::HashCache,
     metadata::read_json,
     mojang::{
@@ -39,6 +41,7 @@ use crate::{
     task::{TaskFile, Tasks},
 };
 
+/// What every copy of a `Forb` shares.
 #[derive(Debug)]
 pub(crate) struct InnerForb {
     root_lock: fs::File,
@@ -65,6 +68,7 @@ pub(crate) struct InnerForb {
 }
 
 impl Drop for InnerForb {
+    /// Empties `staging` and lets another Forb use the folder.
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(self.dir.staging());
         // A program that's just being started can still hold a copy.
@@ -79,8 +83,7 @@ pub(crate) struct ReadyVersion {
     pub(crate) asset_index: PathBuf,
     /// Only for old versions.
     pub(crate) named_assets: Option<NamedAssets>,
-    /// The jars with natives to unpack, and what to skip in each.
-    pub(crate) natives: Vec<(PathBuf, Vec<String>)>,
+    pub(crate) natives: Vec<NativesJar>,
     /// `None` if the version has none that Forb knows.
     pub(crate) log_config: Option<PathBuf>,
 }
@@ -100,7 +103,7 @@ pub struct Forb {
 }
 
 impl Forb {
-    /// Opens Forb on `dir`, fails if another process already has it.
+    /// Opens Forb with its files in `dir`, failing if another process already has them.
     pub fn new(dir: Dir) -> ForbResult<Self> {
         let root = dir.root();
         let lock = fs::File::create(root.join("forb.lock"))?;
@@ -159,8 +162,9 @@ impl Forb {
         self.inner.change_counter.load(Ordering::SeqCst)
     }
 
+    /// Makes sure that a file is there and whole, downloading it if needed.
     pub(crate) async fn ensure(&self, remote_file: &RemoteFile) -> ForbResult<Ensured> {
-        remote_file.ensure(self.clone(), None).await
+        remote_file.ensure(self, None).await
     }
 
     /// What Mojang says about a version.
@@ -228,6 +232,31 @@ impl Forb {
         Ok((ChosenJava::Downloaded(java), files))
     }
 
+    /// Changes `version` into one that starts `loader`, or fixes its window without one,
+    /// returning the installer if that has to run once its files are there.
+    async fn apply_loader(
+        &self,
+        version: &mut VersionJson,
+        loader: Option<&Loader>,
+        version_id: &str,
+        platform: Platform,
+    ) -> ForbResult<Option<Box<Installer>>> {
+        let Some(loader) = loader else {
+            old_window::replace(version, platform);
+            return Ok(None);
+        };
+        match self.loader_setup(loader, version_id).await? {
+            LoaderSetup::Ready(profile) => {
+                profile.apply(version);
+                Ok(None)
+            }
+            LoaderSetup::Install(installer) => {
+                installer.profile.apply(version);
+                Ok(Some(installer))
+            }
+        }
+    }
+
     /// Downloads the files that `version_id` needs, and the Java that `settings` want.
     pub(crate) async fn prepare(
         &self,
@@ -244,22 +273,10 @@ impl Forb {
         let dir = &self.inner.dir;
         let platform = Platform::current();
         ensure_playable(&data)?;
-        let setup = match loader {
-            Some(loader) => Some(self.loader_setup(loader, version_id).await?),
-            None => None,
-        };
-        let (profile, installer) = match setup {
-            Some(LoaderSetup::Ready(profile)) => (Some(profile), None),
-            Some(LoaderSetup::Install(installer)) => {
-                (Some(installer.profile.clone()), Some(installer))
-            }
-            None => (None, None),
-        };
-        match profile {
-            Some(profile) => profile.apply(&mut data),
-            None => old_window::replace(&mut data, platform),
-        }
-        new_macs::fit(&mut data, platform);
+        let installer = self
+            .apply_loader(&mut data, loader, version_id, platform)
+            .await?;
+        new_macs::replace_libraries(&mut data, platform);
 
         let index_file = data.asset_index.remote_file(dir);
         self.ensure(&index_file).await?;
@@ -273,14 +290,9 @@ impl Forb {
         let client_jar = [data.client_jar(dir)];
         let mut libraries = data.library_downloads(dir, platform)?;
         let natives = data.native_files(dir, platform)?;
-        libraries.extend(natives.iter().map(|(file, _)| file.clone()));
+        libraries.extend(natives.iter().map(|it| it.jar.clone()));
         if let Some(installer) = &installer {
-            let needed = installer.library_files(dir)?;
-            let known: HashSet<_> = libraries.iter().map(|file| file.dest.clone()).collect();
-            let new = needed
-                .into_iter()
-                .filter(|file| !known.contains(&file.dest));
-            libraries.extend(new);
+            add_missing(&mut libraries, installer.library_files(dir)?);
         }
         let named_assets = NamedAssets::new(&assets, dir);
         let assets = assets.remote_files(dir);
@@ -310,11 +322,21 @@ impl Forb {
             named_assets,
             natives: natives
                 .into_iter()
-                .map(|(file, skipped)| (file.dest, skipped))
+                .map(|natives| NativesJar {
+                    path: natives.jar.dest,
+                    skipped: natives.skipped,
+                })
                 .collect(),
             log_config,
         })
     }
+}
+
+/// Adds the files of `needed` that aren't in `files`, by where they go.
+fn add_missing(files: &mut Vec<RemoteFile>, needed: Vec<RemoteFile>) {
+    let known: HashSet<_> = files.iter().map(|it| it.dest.clone()).collect();
+    let missing = needed.into_iter().filter(|it| !known.contains(&it.dest));
+    files.extend(missing);
 }
 
 #[cfg(test)]

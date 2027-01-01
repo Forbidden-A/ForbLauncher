@@ -1,3 +1,5 @@
+//! The page with Mojang's news.
+
 use forb_core::{Day, ForbResult, News, PageText, ReleaseNotes};
 use gpui_kit::{
     base::LogicalStyledExt,
@@ -16,13 +18,14 @@ use crate::{
     widgets,
 };
 
+/// The two parts of the page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Part {
     News,
     Versions,
 }
 
-/// Articles from Mojang, and what's new in each version of Minecraft.
+/// Articles from Mojang, and the release notes of each version of Minecraft.
 pub(crate) struct NewsPage {
     store: Entity<Store>,
     part: Part,
@@ -31,11 +34,13 @@ pub(crate) struct NewsPage {
     only_releases: bool,
     /// The version whose notes are shown.
     open: Option<ReleaseNotes>,
+    /// The text of `open`, or `None` while it loads.
     text: Option<ForbResult<PageText>>,
     _reading: Task<()>,
 }
 
 impl NewsPage {
+    /// Creates the page and loads the news.
     pub(crate) fn new(store: &Entity<Store>, cx: &mut Context<Self>) -> Self {
         let mut page = Self {
             store: store.clone(),
@@ -51,6 +56,7 @@ impl NewsPage {
         page
     }
 
+    /// Loads the news and release notes again.
     fn load(&mut self, cx: &mut Context<Self>) {
         (self.news, self.notes) = (None, None);
         let forb = self.store.read(cx).forb.clone();
@@ -66,6 +72,7 @@ impl NewsPage {
         cx.notify();
     }
 
+    /// Opens the notes of one version.
     fn read(&mut self, notes: ReleaseNotes, cx: &mut Context<Self>) {
         let forb = self.store.read(cx).forb.clone();
         self.text = None;
@@ -91,6 +98,7 @@ impl NewsPage {
         }
     }
 
+    /// One article, which opens on Mojang's website.
     fn article(index: usize, news: &News, cx: &App) -> impl IntoElement + use<> {
         let link = news.link.clone();
         let article = div().id(("article", index));
@@ -110,8 +118,8 @@ impl NewsPage {
                     .rounded(RADIUS)
                     .overflow_hidden()
                     .bg(look(cx).card)
-                    .children(news.picture.clone().map(|it| {
-                        img(it)
+                    .children(news.picture.clone().map(|picture| {
+                        img(picture)
                             .size_full()
                             .rounded(RADIUS)
                             .object_fit(ObjectFit::Cover)
@@ -126,10 +134,14 @@ impl NewsPage {
                     .gap(px(4.))
                     .child(widgets::heading(17., news.title.clone()))
                     .child(div().child(news.text.clone()))
-                    .child(widgets::note((texts(cx).day)(Day::date(news.date)), cx)),
+                    .child(widgets::note(
+                        (texts(cx).common.day)(Day::date(news.date)),
+                        cx,
+                    )),
             )
     }
 
+    /// The versions, with the notes of the open one.
     fn versions(&self, notes: &[ReleaseNotes], cx: &mut Context<Self>) -> Div {
         let shown = notes
             .iter()
@@ -140,7 +152,9 @@ impl NewsPage {
             .map(|(index, notes)| {
                 let is_open = open == Some(&notes.version_id);
                 let read = notes.clone();
-                let ago = notes.date.map(|it| (texts(cx).ago)(widgets::since(it)));
+                let ago = notes
+                    .date
+                    .map(|it| (texts(cx).common.ago)(widgets::since(it)));
                 div()
                     .id(("release-notes", index))
                     .px(px(12.))
@@ -163,24 +177,6 @@ impl NewsPage {
                     .children(ago.map(|it| widgets::note(it, cx)))
             })
             .collect();
-        let text = match (&self.open, &self.text) {
-            (None, _) => widgets::note(texts(cx).choose_version, cx).into_any_element(),
-            (Some(_), None) => Spinner::new().into_any_element(),
-            (Some(notes), Some(Ok(text))) => div()
-                .flex()
-                .flex_col()
-                .gap(px(14.))
-                .child(widgets::heading(20., notes.title.clone()))
-                .child(website_text(format!("notes-{}", notes.version_id), text))
-                .into_any_element(),
-            (Some(notes), Some(Err(error))) => {
-                let notes = notes.clone();
-                let again = cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.read(notes.clone(), cx);
-                });
-                widgets::failed(texts(cx).error(error), again, cx).into_any_element()
-            }
-        };
         div()
             .flex_1()
             .min_h_0()
@@ -204,30 +200,49 @@ impl NewsPage {
                     .h_full()
                     .overflow_y_scroll()
                     .pb(px(28.))
-                    .child(text),
+                    .child(self.open_notes(cx)),
             )
+    }
+
+    /// The text of the open notes, or what the player has to do or wait for instead.
+    fn open_notes(&self, cx: &mut Context<Self>) -> AnyElement {
+        match (&self.open, &self.text) {
+            (None, _) => widgets::note(texts(cx).news.choose_version, cx).into_any_element(),
+            (Some(_), None) => Spinner::new().into_any_element(),
+            (Some(notes), Some(Ok(text))) => div()
+                .flex()
+                .flex_col()
+                .gap(px(14.))
+                .child(widgets::heading(20., notes.title.clone()))
+                .child(website_text(format!("notes-{}", notes.version_id), text))
+                .into_any_element(),
+            (Some(notes), Some(Err(error))) => {
+                let notes = notes.clone();
+                let again = cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.read(notes.clone(), cx);
+                });
+                widgets::failed(texts(cx).error(error), again, cx).into_any_element()
+            }
+        }
     }
 }
 
 impl Render for NewsPage {
+    /// Draws the news or the versions.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let parts = [
-            (Part::News, texts.news.into()),
-            (Part::Versions, texts.release_notes.into()),
+            (Part::News, texts.common.news.into()),
+            (Part::Versions, texts.news.release_notes.into()),
         ];
-        let view = cx.weak_entity();
-        let choose = move |part, _: &mut Window, cx: &mut App| {
-            let _ = view.update(cx, |this, cx| {
-                this.part = part;
-                this.read_newest(cx);
-                cx.notify();
-            });
-        };
+        let choose = ui::on_choice(cx, |this: &mut Self, part, _, cx| {
+            this.part = part;
+            this.read_newest(cx);
+        });
         let only_releases = (self.part == Part::Versions).then(|| {
             Switch::new("only-releases")
                 .checked(self.only_releases)
-                .label(texts.only_releases)
+                .label(texts.news.only_releases)
                 .on_change(cx.listener(|this, on: &bool, _, cx| {
                     this.only_releases = *on;
                     cx.notify();
@@ -260,7 +275,7 @@ impl Render for NewsPage {
                 self.versions(&notes, cx).into_any_element()
             }
         };
-        let header = widgets::header(texts.news, cx)
+        let header = widgets::header(texts.common.news, cx)
             .children(only_releases.map(|it| div().text_color(look(cx).title).child(it)))
             .child(widgets::choices("news-part", parts, self.part, choose, cx));
         let body = div().size_full().flex().flex_col().child(body);

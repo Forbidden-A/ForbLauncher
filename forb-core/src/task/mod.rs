@@ -1,3 +1,5 @@
+//! Tasks, which show the player how far something is that takes a while, and download its files.
+
 use std::{
     cmp::Reverse,
     collections::HashSet,
@@ -26,15 +28,18 @@ use crate::{
     task::speed::Speed,
 };
 
-/// Every running task.
+/// Every running task, and how the earlier ones ended.
 #[derive(Debug, Default)]
 pub(crate) struct Tasks {
     next_id: AtomicU64,
+    /// How many tasks got everything done.
     finished: AtomicU64,
+    /// How many were cancelled or failed.
     unfinished: AtomicU64,
     running: Mutex<Vec<RunningTask>>,
 }
 
+/// A task as long as its handle lives.
 #[derive(Debug)]
 struct RunningTask {
     id: u64,
@@ -57,6 +62,7 @@ impl RunningTask {
         &mut self.parts[index]
     }
 
+    /// What the window sees of the task, with its speed at `now`.
     fn snapshot(&self, now: Instant) -> Task {
         let bytes_per_second = (self.phase == TaskPhase::Downloading)
             .then(|| self.speed.per_second(now))
@@ -96,10 +102,11 @@ impl Forb {
         }
     }
 
-    /// Adds a task that lasts until the handle is dropped.
+    /// Adds a task that lasts until the handle is dropped, which counts as cancelled or failed
+    /// without `finish`.
     pub(crate) fn start_task(&self, kind: TaskKind) -> TaskHandle {
         let id = self.inner.tasks.next_id.fetch_add(1, Ordering::Relaxed);
-        self.update_tasks(|tasks| {
+        self.change_tasks(|tasks| {
             tasks.push(RunningTask {
                 id,
                 kind,
@@ -116,7 +123,8 @@ impl Forb {
         }
     }
 
-    fn update_tasks(&self, change: impl FnOnce(&mut Vec<RunningTask>)) {
+    /// Changes the running tasks, and tells the window.
+    fn change_tasks(&self, change: impl FnOnce(&mut Vec<RunningTask>)) {
         self.inner.change(&self.inner.tasks.running, change);
     }
 }
@@ -128,7 +136,7 @@ pub(crate) struct TaskFile {
 }
 
 impl TaskFile {
-    /// Every file in `files`, counting for `part`.
+    /// All of `files`, counting for `part`.
     pub(crate) fn all(
         part: TaskPartKind,
         files: impl IntoIterator<Item = RemoteFile>,
@@ -136,6 +144,7 @@ impl TaskFile {
         files.into_iter().map(move |file| Self { part, file })
     }
 
+    /// How many bytes the file has, or 0 if nobody says.
     fn size(&self) -> u64 {
         self.file.expected_size.unwrap_or(0)
     }
@@ -149,6 +158,7 @@ pub(crate) struct TaskHandle {
 }
 
 impl Drop for TaskHandle {
+    /// Removes the task, and counts how it ended.
     fn drop(&mut self) {
         let tasks = &self.forb.inner.tasks;
         let count = if self.is_finished {
@@ -158,7 +168,7 @@ impl Drop for TaskHandle {
         };
         count.fetch_add(1, Ordering::SeqCst);
         self.forb
-            .update_tasks(|tasks| tasks.retain(|task| task.id != self.id));
+            .change_tasks(|tasks| tasks.retain(|task| task.id != self.id));
     }
 }
 
@@ -174,66 +184,64 @@ impl TaskHandle {
         &self,
         files: Vec<TaskFile>,
     ) -> ForbResult<HashSet<TaskPartKind>> {
-        self.start_phase(TaskPhase::Checking, &files);
-        let checks: Vec<_> = files
-            .iter()
-            .map(|file| async move {
-                let progress = self.progress(file.part);
-                let state = file.file.check(&self.forb).await?;
-                progress.finish_file(file.size());
-                ForbResult::Ok(state)
-            })
-            .collect();
-        let states = try_join_all(checks).await?;
-
+        let states = self.check_all(&files).await?;
         let count = |wanted| states.iter().filter(|&&state| state == wanted).count();
         let missing = count(FileState::Missing);
         let wrong_size = count(FileState::WrongSize);
         let wrong_hash = count(FileState::WrongHash);
 
-        let mut files: Vec<_> = files
+        let mut to_download: Vec<_> = files
             .into_iter()
             .zip(states)
             .filter(|(_, state)| *state != FileState::Valid)
             .map(|(file, _)| file)
             .collect();
-        let parts: HashSet<_> = files.iter().map(|file| file.part).collect();
-        if files.is_empty() {
+        let parts: HashSet<_> = to_download.iter().map(|file| file.part).collect();
+        if to_download.is_empty() {
             return Ok(parts);
         }
-        files.sort_by_key(|file| Reverse(file.size()));
+        to_download.sort_by_key(|file| Reverse(file.size()));
 
-        let megabytes = files.iter().map(TaskFile::size).sum::<u64>() as f64 / 1e6;
+        let megabytes = to_download.iter().map(TaskFile::size).sum::<u64>() as f64 / 1e6;
         info!(
             "downloading {} with {megabytes:.1} MB: {missing} missing, {wrong_size} of the wrong size, {wrong_hash} damaged",
-            counted(files.len(), "file")
+            counted(to_download.len(), "file")
         );
-        self.start_phase(TaskPhase::Downloading, &files);
-        let downloads: Vec<_> = files
-            .iter()
-            .map(|file| async move {
-                let progress = self.progress(file.part);
-                let ensured = file.file.ensure(self.forb.clone(), Some(progress));
-                match ensured.await.map_err(|it| named(it, file))? {
-                    // Another task got it first without counting it here.
-                    Ensured::AlreadyValid => progress.finish_file(file.size()),
-                    _ => progress.finish_file(0),
-                }
-                ForbResult::Ok(())
-            })
-            .collect();
-
-        // One failed file doesn't stop the others.
-        join_all(downloads)
-            .await
-            .into_iter()
-            .collect::<ForbResult<()>>()?;
+        self.download_all(&to_download).await?;
         Ok(parts)
     }
 
-    /// Starts every count over, with `files` as the new totals.
+    /// Checks what's there of each file, in the order of `files`.
+    async fn check_all(&self, files: &[TaskFile]) -> ForbResult<Vec<FileState>> {
+        self.start_phase(TaskPhase::Checking, files);
+        let checks = files.iter().map(|file| async move {
+            let state = file.file.check(&self.forb).await?;
+            self.progress(file.part).finish_file(file.size());
+            Ok(state)
+        });
+        try_join_all(checks).await
+    }
+
+    /// Downloads every file, failing at the end if one of them did.
+    async fn download_all(&self, files: &[TaskFile]) -> ForbResult<()> {
+        self.start_phase(TaskPhase::Downloading, files);
+        let downloads = files.iter().map(|file| async move {
+            let progress = self.progress(file.part);
+            let ensured = file.file.ensure(&self.forb, Some(progress)).await;
+            match ensured.map_err(|error| with_name(error, file))? {
+                // Another task got it first without counting it here.
+                Ensured::AlreadyValid => progress.finish_file(file.size()),
+                // Its bytes were counted as they arrived.
+                Ensured::Downloaded { .. } | Ensured::NotModified => progress.finish_file(0),
+            }
+            Ok(())
+        });
+        join_all(downloads).await.into_iter().collect()
+    }
+
+    /// Starts `phase` with every count at zero and `files` as the new totals.
     fn start_phase(&self, phase: TaskPhase, files: &[TaskFile]) {
-        self.update(|task| {
+        self.change(|task| {
             task.phase = phase;
             task.speed = Speed::new(Instant::now());
             for part in &mut task.parts {
@@ -247,35 +255,39 @@ impl TaskHandle {
         });
     }
 
-    /// Starts the last phase, whose steps have no files and count like bytes.
+    /// Starts running a mod loader's installer, whose steps count as files of one byte.
     pub(crate) fn start_steps(&self, count: usize) {
         self.start_phase(TaskPhase::Installing, &[]);
-        self.update(|task| {
+        self.change(|task| {
             let part = task.part(TaskPartKind::Loader);
             part.files_total = count as u64;
             part.bytes_total = count as u64;
         });
     }
 
+    /// Counts one step of the mod loader's installer as done.
     pub(crate) fn finish_step(&self) {
         self.progress(TaskPartKind::Loader).finish_file(1);
     }
 
+    /// The progress of one part.
     fn progress(&self, part: TaskPartKind) -> PartProgress<'_> {
         PartProgress { task: self, part }
     }
 
-    fn update(&self, callback: impl FnOnce(&mut RunningTask)) {
-        self.forb.update_tasks(|tasks| {
+    /// Changes the task, and tells the window.
+    fn change(&self, change: impl FnOnce(&mut RunningTask)) {
+        self.forb.change_tasks(|tasks| {
             if let Some(task) = tasks.iter_mut().find(|task| task.id == self.id) {
-                callback(task);
+                change(task);
             }
         });
     }
 }
 
-/// `error` with the name of a mod or the like, whose address says nothing to the player.
-fn named(error: ForbError, file: &TaskFile) -> ForbError {
+/// `error` with the name of its `file`, if that's a mod or the like that came damaged or that the
+/// server refused, as its address says nothing to the player.
+fn with_name(error: ForbError, file: &TaskFile) -> ForbError {
     let is_damaged = match &error {
         _ if file.part != TaskPartKind::Content => return error,
         ForbError::HashMismatch { .. } => true,
@@ -297,16 +309,16 @@ pub(crate) struct PartProgress<'a> {
 }
 
 impl<'a> PartProgress<'a> {
-    /// Counts one more file, and `bytes` that weren't counted yet.
+    /// Counts one more file, and those of its `bytes` that weren't counted yet.
     fn finish_file(&self, bytes: u64) {
-        self.task.update(|task| {
+        self.task.change(|task| {
             let part = task.part(self.part);
             part.files_done += 1;
             part.bytes_done += bytes;
         });
     }
 
-    /// Counts one download attempt.
+    /// Starts counting the bytes of one attempt to download the file.
     pub(crate) fn start_attempt(self) -> AttemptProgress<'a> {
         AttemptProgress {
             progress: self,
@@ -315,30 +327,33 @@ impl<'a> PartProgress<'a> {
     }
 }
 
-/// Bytes of one download attempt, taken back on drop unless it's kept.
+/// The bytes of one attempt to download a file, taken back on drop without `keep`.
 pub(crate) struct AttemptProgress<'a> {
     progress: PartProgress<'a>,
     bytes: u64,
 }
 
 impl AttemptProgress<'_> {
+    /// Counts bytes that arrived.
     pub(crate) fn add(&mut self, bytes: u64) {
         self.bytes += bytes;
-        self.progress.task.update(|task| {
+        self.progress.task.change(|task| {
             task.part(self.progress.part).bytes_done += bytes;
             task.speed.add(Instant::now(), bytes);
         });
     }
 
+    /// Lets the bytes count for good, as the file is whole.
     pub(crate) fn keep(mut self) {
         self.bytes = 0;
     }
 }
 
 impl Drop for AttemptProgress<'_> {
+    /// Takes back the bytes of an attempt that failed.
     fn drop(&mut self) {
         if self.bytes > 0 {
-            self.progress.task.update(|task| {
+            self.progress.task.change(|task| {
                 task.part(self.progress.part).bytes_done -= self.bytes;
             });
         }

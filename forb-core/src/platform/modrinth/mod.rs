@@ -36,13 +36,15 @@ fn query(search: &ProjectSearch) -> String {
         facets.push(vec![format!("versions:{version}")]);
     }
     if matches!(search.kind, ProjectKind::Mod | ProjectKind::Modpack) {
-        let wanted = match search.loader {
+        let loader_names = match search.loader {
             // Unlike a mod, a modpack for another loader brings that one along.
             Some(loader) if search.kind == ProjectKind::Mod => names_of(loader),
             Some(loader) => vec![loader.id()],
             None => LoaderKind::ALL.map(LoaderKind::id).to_vec(),
         };
-        let wanted = wanted.into_iter().map(|it| format!("categories:{it}"));
+        let wanted = loader_names
+            .into_iter()
+            .map(|it| format!("categories:{it}"));
         facets.push(wanted.collect());
     }
 
@@ -90,6 +92,7 @@ impl Forb {
         Ok(found)
     }
 
+    /// The projects that a search finds.
     pub(super) async fn search_modrinth(
         &self,
         search: &ProjectSearch,
@@ -103,6 +106,7 @@ impl Forb {
         })
     }
 
+    /// The categories for a kind of project.
     pub(super) async fn modrinth_categories(&self, kind: ProjectKind) -> ForbResult<Vec<Category>> {
         let tags: Vec<CategoryTag> = self.modrinth("tag/category").await?;
         // Data packs have the categories of mods.
@@ -113,29 +117,31 @@ impl Forb {
         let tags = tags
             .into_iter()
             .filter(|it| it.project_type == wanted)
-            .map(|it| {
-                let mut name = it.name.replace('-', " ");
+            .map(|tag| {
+                let mut name = tag.name.replace('-', " ");
                 if let Some(first) = name.get_mut(..1) {
                     first.make_ascii_uppercase();
                 }
-                Category { id: it.name, name }
+                Category { id: tag.name, name }
             });
         Ok(tags.collect())
     }
 
+    /// A project's page with its description.
     pub(super) async fn modrinth_page(&self, project: &str) -> ForbResult<ProjectPage> {
         let path = format!("project/{}", encoded(project));
         let project: FullProject = self.modrinth(&path).await?;
         Ok(project.into_page())
     }
 
+    /// What's new in a version.
     pub(super) async fn modrinth_changelog(&self, version: &str) -> ForbResult<PageText> {
         let path = format!("version/{}", encoded(version));
         let version: Changelog = self.modrinth(&path).await?;
         Ok(PageText::Markdown(version.changelog.unwrap_or_default()))
     }
 
-    /// By their IDs, or the names in their addresses.
+    /// Projects by their IDs, or by the names in their addresses.
     pub(super) async fn modrinth_projects(&self, ids: &[String]) -> ForbResult<Vec<Project>> {
         let projects = self.full_projects(ids).await?.into_iter();
         Ok(projects.map(FullProject::into_project).collect())
@@ -149,10 +155,17 @@ impl Forb {
         loader: LoaderKind,
     ) -> ForbResult<Vec<Project>> {
         let loaders = names_of(loader);
-        let fitting = self.full_projects(ids).await?.into_iter().filter(|it| {
-            it.game_versions.iter().any(|it| it == version_id)
-                && it.loaders.iter().any(|it| loaders.contains(&it.as_str()))
-        });
+        let fitting = self
+            .full_projects(ids)
+            .await?
+            .into_iter()
+            .filter(|project| {
+                project.game_versions.iter().any(|it| it == version_id)
+                    && project
+                        .loaders
+                        .iter()
+                        .any(|it| loaders.contains(&it.as_str()))
+            });
         Ok(fitting.map(FullProject::into_project).collect())
     }
 
@@ -172,11 +185,12 @@ impl Forb {
         Ok(projects.collect())
     }
 
+    /// Projects by their IDs, as Modrinth describes them.
     async fn full_projects(&self, ids: &[String]) -> ForbResult<Vec<FullProject>> {
         self.modrinth_all("projects", ids).await
     }
 
-    /// `None` if there's no such collection, or not everyone can see it.
+    /// A collection, or `None` if it's missing or private.
     pub(super) async fn modrinth_collection(&self, id: &str) -> ForbResult<Option<FullCollection>> {
         // Only the newer API has them.
         let api = self.inner.platforms.api.0.trim_end_matches("/v2");
@@ -187,7 +201,7 @@ impl Forb {
         }
     }
 
-    /// Newest first, like Modrinth lists them.
+    /// The releases of a project, newest first.
     pub(super) async fn modrinth_releases(
         &self,
         project: &str,
@@ -213,6 +227,7 @@ impl Forb {
         Ok(releases.collect())
     }
 
+    /// One version of a project, or `None` if it has no file.
     pub(super) async fn modrinth_release(
         &self,
         version: &str,

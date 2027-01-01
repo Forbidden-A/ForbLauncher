@@ -1,3 +1,5 @@
+//! Tests for finding the mod that causes a problem.
+
 use std::{collections::HashSet, fs, path::Path};
 
 use futures::executor::block_on;
@@ -152,7 +154,7 @@ fn puts_everything_back() {
     }
     assert!(starts <= 3);
     let bad = BadMod {
-        found: named("b"),
+        known_as: named("b"),
         needed_by: Vec::new(),
     };
     assert_eq!(state(), Some(ProblemSearch::Found(vec![bad])));

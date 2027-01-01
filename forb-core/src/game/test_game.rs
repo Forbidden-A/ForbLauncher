@@ -1,3 +1,5 @@
+//! Tests that start fake games.
+
 use std::{
     fs::{self, File},
     io::Write,

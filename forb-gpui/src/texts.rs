@@ -5,6 +5,7 @@ use gpui_kit::{base::LayoutDirection, *};
 
 pub(crate) use forb_texts::{Texts, name_of, system_language};
 
+/// The language that the window shows.
 struct CurrentLanguage(Language);
 
 impl Global for CurrentLanguage {}

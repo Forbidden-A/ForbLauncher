@@ -31,9 +31,9 @@ pub(crate) fn hand_over(arguments: &[PathBuf]) -> bool {
         return false;
     };
     // The other one can run in another folder.
-    let arguments = arguments.iter().map(|it| match it.exists() {
-        true => absolute(it).unwrap_or_else(|_| it.clone()),
-        false => it.clone(),
+    let arguments = arguments.iter().map(|argument| match argument.exists() {
+        true => absolute(argument).unwrap_or_else(|_| argument.clone()),
+        false => argument.clone(),
     });
     let arguments: Vec<_> = arguments.map(PathBuf::into_os_string).collect();
     let sent = other
@@ -42,9 +42,9 @@ pub(crate) fn hand_over(arguments: &[PathBuf]) -> bool {
     sent.is_ok()
 }
 
-/// Sends what other Forbs hand over to `opened`, needing the lock of Forb's folder,
+/// Sends what other Forbs hand over to `file_sender`, needing the lock of Forb's folder,
 /// blocking.
-pub(crate) fn listen(opened: UnboundedSender<Vec<PathBuf>>) {
+pub(crate) fn listen(file_sender: UnboundedSender<Vec<PathBuf>>) {
     let listener = Dir::installed().map(|it| it.socket()).map(|socket| {
         // The one of a Forb that crashed.
         let _ = fs::remove_file(&socket);
@@ -60,7 +60,7 @@ pub(crate) fn listen(opened: UnboundedSender<Vec<PathBuf>>) {
             match other.and_then(|it| read(&it)) {
                 Ok(paths) => {
                     info!("another Forb handed over {} paths", paths.len());
-                    if opened.unbounded_send(paths).is_err() {
+                    if file_sender.unbounded_send(paths).is_err() {
                         return;
                     }
                 }
@@ -70,6 +70,7 @@ pub(crate) fn listen(opened: UnboundedSender<Vec<PathBuf>>) {
     });
 }
 
+/// Reads the paths that another Forb sent.
 fn read(mut other: &UnixStream) -> io::Result<Vec<PathBuf>> {
     other.set_read_timeout(Some(PATIENCE))?;
     let mut bytes = Vec::new();
@@ -78,6 +79,7 @@ fn read(mut other: &UnixStream) -> io::Result<Vec<PathBuf>> {
     Ok(paths.filter_map(path).collect())
 }
 
+/// The path in `bytes`.
 #[cfg(unix)]
 fn path(bytes: &[u8]) -> Option<PathBuf> {
     use std::os::unix::ffi::OsStrExt;
@@ -85,7 +87,7 @@ fn path(bytes: &[u8]) -> Option<PathBuf> {
     Some(OsStr::from_bytes(bytes).into())
 }
 
-/// `None` for the rare names that aren't Unicode.
+/// The path in `bytes`, or `None` for the rare names that aren't Unicode.
 #[cfg(windows)]
 fn path(bytes: &[u8]) -> Option<PathBuf> {
     String::from_utf8(bytes.to_vec()).ok().map(Into::into)

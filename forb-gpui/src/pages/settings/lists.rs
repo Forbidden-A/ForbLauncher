@@ -2,12 +2,7 @@
 
 use forb_core::{ForbResult, InstanceId, Preset, SharedPart};
 use gpui_kit::{
-    component::{
-        IconName, Sizable,
-        button::{Button, ButtonVariants},
-        checkbox::Checkbox,
-        menu::DropdownMenu,
-    },
+    component::{Sizable, button::Button, checkbox::Checkbox, menu::DropdownMenu},
     *,
 };
 
@@ -48,25 +43,27 @@ impl SettingsPage {
         .detach();
     }
 
+    /// Saves a preset and reads the lists again.
     fn save_preset(&self, preset: Preset, cx: &mut Context<Self>) {
         let forb = self.store.read(cx).forb.clone();
         self.change_list(async move { forb.save_preset(&preset).await }, cx);
     }
 
+    /// One preset, with what it shares and who uses it.
     fn preset(&self, index: usize, preset: &Preset, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let store = self.store.read(cx);
-        let users: Vec<_> = store
+        let user_names: Vec<_> = store
             .instances
             .instances
             .iter()
             .filter(|it| it.preset.as_ref() == Some(&preset.name))
             .map(|it| it.name.clone())
             .collect();
-        let users = if users.is_empty() {
-            texts.preset_unused.to_owned()
+        let users = if user_names.is_empty() {
+            texts.settings.preset_unused.to_owned()
         } else {
-            users.join(", ")
+            user_names.join(", ")
         };
         let conflict = texts.preset_conflict(preset, &store.instances.instances);
         let warning = conflict.map(|it| {
@@ -88,26 +85,22 @@ impl SettingsPage {
                     this.save_preset(preset, cx);
                 }))
         });
-        let (view, name) = (cx.weak_entity(), preset.name.clone());
-        let delete = ui::more_menu(
+        let name = preset.name.clone();
+        let deleted_name = name.clone();
+        let delete = ui::on_agreed(cx, move |this: &mut Self, _, cx| {
+            let forb = this.store.read(cx).forb.clone();
+            let name = deleted_name.clone();
+            this.change_list(async move { forb.delete_preset(&name).await }, cx);
+        });
+        let menu = ui::more_menu(
             ("preset-menu", index),
             Some(&preset.name),
             cx,
             move |menu, _, _| {
-                let (view, name) = (view.clone(), name.clone());
+                let (delete, names) = (delete.clone(), [name.clone()]);
                 menu.item(
-                    ui::item(texts.move_to_trash, move |window, cx| {
-                        let (view, names) = (view.clone(), [name.clone()]);
-                        let name = name.clone();
-                        let work = move |_: &mut Window, cx: &mut App| {
-                            let name = name.clone();
-                            let _ = view.update(cx, |this: &mut Self, cx| {
-                                let forb = this.store.read(cx).forb.clone();
-                                let work = async move { forb.delete_preset(&name).await };
-                                this.change_list(work, cx);
-                            });
-                        };
-                        ui::ask_to_trash(&names, work, window, cx);
+                    ui::item(texts.common.move_to_trash, move |window, cx| {
+                        ui::ask_to_trash(&names, delete.clone(), window, cx);
                     })
                     .danger(),
                 )
@@ -130,7 +123,7 @@ impl SettingsPage {
                             .child(div().truncate().child(full_text(preset.name.clone())))
                             .child(widgets::note(users, cx).truncate()),
                     )
-                    .child(delete),
+                    .child(menu),
             )
             .child(
                 widgets::row(cx)
@@ -151,26 +144,29 @@ impl SettingsPage {
         let folder = self.store.read(cx).forb.defaults_folder();
         let open = Button::new("open-defaults")
             .small()
-            .label(texts.open_folder)
+            .label(texts.common.open_folder)
             .on_click(move |_, _, cx| cx.open_with_system(&folder));
         let remove = Button::new("remove-defaults")
             .small()
-            .label(texts.remove)
+            .label(texts.common.remove)
             .on_click(cx.listener(|_, _, window, cx| {
-                let view = cx.weak_entity();
-                let names = [texts.own_defaults.to_owned()];
-                let work = move |_: &mut Window, cx: &mut App| {
-                    let _ = view.update(cx, |this: &mut Self, cx| {
-                        let forb = this.store.read(cx).forb.clone();
-                        this.change_list(async move { forb.remove_defaults().await }, cx);
-                    });
-                };
+                let names = [texts.settings.own_defaults.to_owned()];
+                let work = ui::on_agreed(cx, |this: &mut Self, _, cx| {
+                    let forb = this.store.read(cx).forb.clone();
+                    this.change_list(async move { forb.remove_defaults().await }, cx);
+                });
                 ui::ask_to_trash(&names, work, window, cx);
             }));
         let buttons = widgets::row(cx).gap(px(4.)).child(open).child(remove);
-        Some(widgets::setting(texts.own_defaults_on, None, buttons, cx))
+        Some(widgets::setting(
+            texts.settings.own_defaults_on,
+            None,
+            buttons,
+            cx,
+        ))
     }
 
+    /// The starter kits, with a button that deletes each.
     fn kits(&self, cx: &mut Context<Self>) -> Vec<Div> {
         let texts = texts(cx);
         self.kits
@@ -178,21 +174,14 @@ impl SettingsPage {
             .enumerate()
             .map(|(index, kit)| {
                 let name = kit.name.clone();
-                let remove = Button::new(("remove-kit", index))
-                    .ghost()
-                    .xsmall()
-                    .icon(IconName::Close)
-                    .tooltip(texts.remove)
-                    .accessibility_label(texts.remove)
+                let remove = widgets::close_button(("remove-kit", index), texts.common.remove)
                     .on_click(cx.listener(move |_, _, window, cx| {
-                        let (view, removed) = (cx.weak_entity(), name.clone());
-                        let work = move |_: &mut Window, cx: &mut App| {
+                        let removed = name.clone();
+                        let work = ui::on_agreed(cx, move |this: &mut Self, _, cx| {
+                            let forb = this.store.read(cx).forb.clone();
                             let name = removed.clone();
-                            let _ = view.update(cx, |this: &mut Self, cx| {
-                                let forb = this.store.read(cx).forb.clone();
-                                this.change_list(async move { forb.delete_kit(&name).await }, cx);
-                            });
-                        };
+                            this.change_list(async move { forb.delete_kit(&name).await }, cx);
+                        });
                         ui::ask_to_remove(&name, work, window, cx);
                     }));
                 let projects = kit.projects().join(", ");
@@ -245,7 +234,7 @@ impl SettingsPage {
             return None;
         }
         let button = Button::new(id)
-            .label(texts(cx).from_instance)
+            .label(texts(cx).settings.from_instance)
             .dropdown_caret(true)
             .dropdown_menu(move |menu, _, _| {
                 let menu = menu.scrollable(true).max_h(px(320.));
@@ -256,17 +245,18 @@ impl SettingsPage {
         Some(div().child(widgets::row(cx).pt(px(4.)).child(button)))
     }
 
+    /// The sections with presets, starter kits and defaults.
     pub(super) fn presets_part(&self, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let new = Button::new("new-preset")
-            .label(texts.new_preset)
+            .label(texts.settings.new_preset)
             .on_click(cx.listener(|_, _, window, cx| {
                 let view = cx.weak_entity();
                 ui::ask_text(
-                    texts.new_preset,
+                    texts.settings.new_preset,
                     None,
                     "",
-                    texts.create,
+                    texts.common.create,
                     move |name, _, cx| {
                         let _ = view.update(cx, |this: &mut Self, cx| {
                             let parts = vec![SharedPart::Options, SharedPart::Servers];
@@ -298,9 +288,24 @@ impl SettingsPage {
             cx,
         ));
         in_order([
-            sections.explained_section(texts.presets, texts.presets_hint, presets, cx),
-            sections.explained_section(texts.starter_kits, texts.kits_hint, kits, cx),
-            sections.explained_section(texts.own_defaults, texts.defaults_hint, defaults, cx),
+            sections.explained_section(
+                texts.settings.presets,
+                texts.settings.presets_hint,
+                presets,
+                cx,
+            ),
+            sections.explained_section(
+                texts.settings.starter_kits,
+                texts.settings.kits_hint,
+                kits,
+                cx,
+            ),
+            sections.explained_section(
+                texts.settings.own_defaults,
+                texts.settings.defaults_hint,
+                defaults,
+                cx,
+            ),
         ])
     }
 }

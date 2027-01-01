@@ -1,3 +1,5 @@
+//! The small file next to each saved list that says how old it is, and which version of it the server sent.
+
 use std::{
     path::Path,
     time::{Duration, SystemTime},
@@ -10,11 +12,13 @@ use crate::{Dir, ForbResult, write::write_safe};
 
 const SIDECAR_VERSION: u32 = 1;
 
-/// When a cached file was last checked, saved next to it.
+/// When the server was last asked for a cached file, saved next to it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Sidecar {
+    /// The format of the sidecar itself.
     version: u32,
     pub(super) fetched_at: SystemTime,
+    /// The server's name for this version of the file, to ask for newer ones.
     pub(super) etag: Option<String>,
 }
 
@@ -50,11 +54,12 @@ impl Sidecar {
         }
     }
 
+    /// Saves this next to `cache_file`.
     pub(super) async fn write(&self, dir: &Dir, cache_file: &Path) -> ForbResult<()> {
         write_safe(dir, &Dir::sidecar(cache_file), serde_json::to_vec(self)?).await
     }
 
-    /// Whether or not the file is younger than `max_age`, unless its time is in the future.
+    /// Whether the file is younger than `max_age`, which one from the future never is.
     pub(super) fn is_fresh(&self, max_age: Duration) -> bool {
         SystemTime::now()
             .duration_since(self.fetched_at)

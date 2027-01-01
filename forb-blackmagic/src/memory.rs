@@ -2,7 +2,7 @@
 
 use std::{io, ptr};
 
-/// The level of macOS, where 1 is normal, 2 a warning and 4 critical.
+/// How full the memory is in macOS's levels, where 1 is normal, 2 a warning and 4 critical.
 pub fn pressure() -> io::Result<i32> {
     let mut level: libc::c_int = 0;
     let mut size = size_of_val(&level);

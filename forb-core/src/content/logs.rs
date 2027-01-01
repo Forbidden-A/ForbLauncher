@@ -1,4 +1,4 @@
-//! Logs of games that ended, and reports of crashes.
+//! The game's log files and crash reports.
 
 use std::{
     cmp::Reverse,
@@ -18,18 +18,19 @@ use crate::{Forb, ForbError, ForbResult, InstanceId, game::Redactor, http::ApiBo
 
 /// The address from <https://api.mclo.gs>.
 const UPLOAD: &str = "https://api.mclo.gs/1/log";
-/// The site takes 10 MiB.
+/// The most that the site takes, in bytes.
 const MAX_UPLOAD: usize = 10 * 1024 * 1024;
-/// Only the end of a bigger log is read.
+/// Only this much of the end of a log is read, in bytes.
 const MAX_BYTES: usize = 32 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LogKind {
     Game,
+    /// A crash report of the game or of Java.
     Crash,
 }
 
-/// A log of an instance.
+/// A log or crash report of an instance.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LogFile {
     pub kind: LogKind,
@@ -39,13 +40,14 @@ pub struct LogFile {
     pub size: u64,
 }
 
+/// What the site answers, which is either of these.
 #[derive(Debug, Deserialize)]
 struct Uploaded {
     url: Option<String>,
     error: Option<String>,
 }
 
-/// Newest first, blocking.
+/// The game's logs and crash reports, newest first, blocking.
 fn list(minecraft: &Path) -> ForbResult<Vec<LogFile>> {
     let mut logs = Vec::new();
     let folders = [
@@ -91,13 +93,13 @@ fn read_end(mut file: impl Read, most: usize) -> io::Result<Vec<u8>> {
 }
 
 impl Forb {
-    /// The logs of games in this instance that ended, newest first.
+    /// The logs and crash reports of this instance, newest first.
     pub async fn logs(&self, id: &InstanceId) -> ForbResult<Vec<LogFile>> {
         let minecraft = self.find_instance(id).await?.minecraft_folder();
         blocking::unblock(move || list(&minecraft)).await
     }
 
-    /// What's in a log, without what the player shouldn't share.
+    /// The text at the end of a log, without what the player shouldn't share.
     pub async fn read_log(&self, log: &LogFile) -> ForbResult<String> {
         let path = log.path.clone();
         let redactor = Redactor::for_accounts_of(self);
@@ -114,8 +116,8 @@ impl Forb {
         .await
     }
 
-    /// Uploads a log without private things to mclo.gs, returning an address that everyone
-    /// can read.
+    /// Uploads the end of a log to mclo.gs, without what the player shouldn't share, returning an
+    /// address that everyone can open.
     pub async fn upload_log(&self, text: &str) -> ForbResult<String> {
         let text = Redactor::for_accounts_of(self).apply(text.to_owned());
         let start = text.len().saturating_sub(MAX_UPLOAD);

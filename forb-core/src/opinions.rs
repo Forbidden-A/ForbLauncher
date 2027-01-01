@@ -33,14 +33,16 @@ const JAVA_21_ARGUMENTS: [&str; 6] = [
     "-XX:+UseStringDeduplication",
     "-XX:+PerfDisableSharedMem",
 ];
+/// Short pauses, as far as older Javas can.
 const OLD_ARGUMENTS: [&str; 4] = [
     "-XX:+UseG1GC",
     "-XX:+UnlockExperimentalVMOptions",
     "-XX:G1NewSizePercent=20",
     "-XX:MaxGCPauseMillis=50",
 ];
-/// How much memory up to how many mods, in MB.
+/// How much memory a game gets up to how many mods, in MB.
 const MEMORY: [(usize, u32); 3] = [(0, 4096), (100, 6144), (250, 8192)];
+/// How much it gets with more mods than that.
 const MOST_MEMORY: u32 = 10240;
 
 /// Why Forb chose a Java that Mojang didn't.
@@ -188,6 +190,7 @@ impl KosmicKrisp {
         Self::in_folder(&BaseDirs::new()?.home_dir().join("VulkanSDK"))
     }
 
+    /// The newest driver in a folder with Vulkan SDKs, blocking.
     fn in_folder(folder: &Path) -> Option<Self> {
         let sdks = fs::read_dir(folder).ok()?.flatten().filter_map(|entry| {
             let version = entry.file_name().into_string().ok()?;
@@ -199,13 +202,13 @@ impl KosmicKrisp {
             };
             (found.driver.is_file() && found.loader.is_file()).then_some(found)
         });
-        sdks.max_by_key(|it| {
-            let numbers = it.version.split('.').map(|it| it.parse().unwrap_or(0));
+        sdks.max_by_key(|sdk| {
+            let numbers = sdk.version.split('.').map(|it| it.parse().unwrap_or(0));
             numbers.collect::<Vec<u32>>()
         })
     }
 
-    /// The player's own variables and arguments stay.
+    /// Lets a game draw with it, unless the player's own variables or arguments say something else.
     fn add_to(&self, settings: &mut GameSettings, arguments: &mut Vec<String>) {
         const LIBRARY: &str = "-Dorg.lwjgl.vulkan.libname=";
         let variables = &mut settings.environment;

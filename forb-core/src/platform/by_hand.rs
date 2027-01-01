@@ -12,6 +12,7 @@ use directories::UserDirs;
 use super::{curseforge::class_name, encoded};
 use crate::{Forb, ForbError, ForbResult, ProjectKind, archive::read_zip, content::FileKind};
 
+/// Where CurseForge's website searches.
 const CURSEFORGE: &str = "https://www.curseforge.com/minecraft/search";
 
 /// Notices what arrives in the Downloads folder.
@@ -50,7 +51,7 @@ fn list(folder: &Path) -> ForbResult<Vec<PathBuf>> {
 }
 
 /// What the file is, once the browser is done with it, blocking.
-fn finished(path: &Path) -> Option<FileKind> {
+fn finished_kind(path: &Path) -> Option<FileKind> {
     let name = path.extension()?.to_string_lossy().to_lowercase();
     if !["jar", "zip", "mrpack"].contains(&name.as_str()) || !path.is_file() {
         return None;
@@ -64,8 +65,10 @@ fn finished(path: &Path) -> Option<FileKind> {
 pub fn downloads_folder() -> ForbResult<PathBuf> {
     let dirs = UserDirs::new().ok_or(ForbError::NoHomeDir)?;
     // Some Linux systems don't say where it is.
-    let usual = || dirs.home_dir().join("Downloads");
-    Ok(dirs.download_dir().map_or_else(usual, Path::to_path_buf))
+    let default_folder = || dirs.home_dir().join("Downloads");
+    Ok(dirs
+        .download_dir()
+        .map_or_else(default_folder, Path::to_path_buf))
 }
 
 impl Forb {
@@ -76,6 +79,7 @@ impl Forb {
 }
 
 impl NewDownloads {
+    /// Remembers what's in `folder` already.
     async fn in_folder(folder: PathBuf) -> ForbResult<Self> {
         blocking::unblock(move || {
             let before = Arc::new(list(&folder)?.into_iter().collect());
@@ -92,7 +96,7 @@ impl NewDownloads {
             paths.retain(|it| !before.contains(it));
             paths.sort();
             let found = paths.into_iter().filter_map(|path| {
-                let kind = finished(&path)?;
+                let kind = finished_kind(&path)?;
                 Some(NewDownload { path, kind })
             });
             Ok(found.collect())

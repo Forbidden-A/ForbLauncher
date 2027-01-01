@@ -93,6 +93,7 @@ fn fingerprint(mut bytes: Vec<u8>) -> u32 {
     murmur2(&bytes, SEED)
 }
 
+/// The IDs as numbers, without those that aren't any.
 fn numbers(ids: &[String]) -> Vec<u64> {
     ids.iter().filter_map(|it| it.parse().ok()).collect()
 }
@@ -135,6 +136,7 @@ impl Forb {
         self.inner.network.curseforge_key().is_some()
     }
 
+    /// Asks the API for something, failing without a key.
     async fn curseforge<T: DeserializeOwned>(&self, path: &str, body: ApiBody) -> ForbResult<T> {
         let Some(key) = self.inner.network.curseforge_key() else {
             return Err(ForbError::NoCurseForgeKey);
@@ -172,6 +174,7 @@ impl Forb {
         Ok(found)
     }
 
+    /// The projects that a search finds.
     pub(super) async fn search_curseforge(
         &self,
         search: &ProjectSearch,
@@ -187,21 +190,23 @@ impl Forb {
         })
     }
 
+    /// The categories for a kind of project, sorted by name.
     pub(super) async fn curseforge_categories(
         &self,
         kind: ProjectKind,
     ) -> ForbResult<Vec<Category>> {
         let path = format!("categories?gameId={GAME}&classId={}", class_of(kind));
         let answer: Answer<Vec<CategoryAnswer>> = self.curseforge(&path, ApiBody::None).await?;
-        let categories = answer.data.into_iter().map(|it| Category {
-            id: it.id.to_string(),
-            name: it.name,
+        let categories = answer.data.into_iter().map(|category| Category {
+            id: category.id.to_string(),
+            name: category.name,
         });
         let mut categories: Vec<_> = categories.collect();
         categories.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(categories)
     }
 
+    /// A project's page with its description.
     pub(super) async fn curseforge_page(&self, project: &str) -> ForbResult<ProjectPage> {
         let path = format!("mods/{}", encoded(project));
         let about: Answer<Mod> = self.curseforge(&path, ApiBody::None).await?;
@@ -210,6 +215,7 @@ impl Forb {
         Ok(about.data.into_page(text.data))
     }
 
+    /// What's new in a file.
     pub(super) async fn curseforge_changelog(
         &self,
         project: &str,
@@ -221,11 +227,12 @@ impl Forb {
         Ok(PageText::Html(answer.data))
     }
 
+    /// Projects by their IDs.
     pub(super) async fn curseforge_projects(&self, ids: &[String]) -> ForbResult<Vec<Project>> {
         let mods: Vec<Mod> = self.curseforge_all("mods", "modIds", &numbers(ids)).await?;
-        let projects = mods.into_iter().map(|it| {
-            let kind = kind_of(it.class_id);
-            it.into_project(kind)
+        let projects = mods.into_iter().map(|found| {
+            let kind = kind_of(found.class_id);
+            found.into_project(kind)
         });
         Ok(projects.collect())
     }
@@ -263,7 +270,7 @@ impl Forb {
         Ok(files)
     }
 
-    /// Newest first, without files that have no hash.
+    /// The releases of a project, newest first, without files that have no hash.
     pub(super) async fn curseforge_releases(
         &self,
         project: &str,
@@ -467,9 +474,9 @@ impl Forb {
         projects
             .into_iter()
             .filter(|it| it.newest_file(version_id, Some(loader), ALPHA).is_some())
-            .map(|it| {
-                let kind = kind_of(it.class_id);
-                it.into_project(kind)
+            .map(|found| {
+                let kind = kind_of(found.class_id);
+                found.into_project(kind)
             })
             .collect()
     }

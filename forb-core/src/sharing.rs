@@ -21,6 +21,7 @@ use crate::{
     write::{create_link, remove_link, replace, write_safe},
 };
 
+/// The file that says what a preset shares.
 const PRESET: &str = "preset.json";
 const PRESET_VERSION: u32 = 1;
 /// Options that only make sense in one instance.
@@ -55,7 +56,7 @@ impl SharedPart {
         Self::ModSettings,
     ];
 
-    /// Files are copied before and after a game.
+    /// Its files, which are copied before and after a game.
     fn files(self) -> &'static [&'static str] {
         match self {
             Self::Options => &[OPTIONS, "optionsof.txt", "optionsshaders.txt"],
@@ -64,7 +65,7 @@ impl SharedPart {
         }
     }
 
-    /// Folders are links to the preset's.
+    /// Its folder, which is a link to the preset's.
     fn folder(self) -> Option<&'static str> {
         match self {
             Self::Options | Self::Servers => None,
@@ -89,6 +90,7 @@ pub struct Preset {
     pub parts: Vec<SharedPart>,
 }
 
+/// `preset.json`.
 #[derive(Serialize, Deserialize)]
 struct PresetFile {
     version: u32,
@@ -99,8 +101,14 @@ struct PresetFile {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShareConflict {
     pub part: SharedPart,
-    /// The names of the instances, and what they play.
-    pub instances: Vec<(String, String)>,
+    pub instances: Vec<ConflictingInstance>,
+}
+
+/// An instance in a `ShareConflict`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConflictingInstance {
+    pub name: String,
+    pub version_id: String,
 }
 
 impl Preset {
@@ -132,7 +140,10 @@ impl Preset {
             part,
             instances: users
                 .iter()
-                .map(|it| (it.name.clone(), it.version_id.clone()))
+                .map(|it| ConflictingInstance {
+                    name: it.name.clone(),
+                    version_id: it.version_id.clone(),
+                })
                 .collect(),
         });
         conflicts.collect()
@@ -182,7 +193,7 @@ fn copy_files(parts: &[SharedPart], from: &Path, to: &Path) -> ForbResult<()> {
     Ok(())
 }
 
-/// "a.zip" of the instance "Mine" is "a (Mine).zip".
+/// The name of a file or folder that came from the instance `owner`, e.g., "a (Mine).zip".
 fn named_after(file: &Path, owner: &str) -> String {
     let name = file.file_name().unwrap_or_default().to_string_lossy();
     match name.rsplit_once('.') {
@@ -267,6 +278,7 @@ fn unlink(minecraft: &Path, shared: &Path, still_shared: &[SharedPart]) -> ForbR
 }
 
 impl Forb {
+    /// The folder of a preset, failing if `name` would leave the one for presets.
     fn preset_folder(&self, name: &str) -> ForbResult<PathBuf> {
         inside(&self.inner.dir.presets(), name)
     }
@@ -343,6 +355,7 @@ impl Forb {
         Ok(())
     }
 
+    /// Gives an instance its own copies of what it doesn't share anymore.
     async fn leave_folders(
         &self,
         instance: &Instance,
@@ -402,17 +415,25 @@ impl Forb {
         Ok(())
     }
 
-    /// Gives an instance what its preset shares, before a game, returning the folder that
-    /// the game needs in addition.
-    pub(crate) async fn bring_shared(&self, instance: &Instance) -> ForbResult<Option<PathBuf>> {
+    /// The preset that an instance uses and its folder, or `None` if it's gone or never was there.
+    async fn preset_of(&self, instance: &Instance) -> ForbResult<Option<(Preset, PathBuf)>> {
         let Some(name) = &instance.preset else {
             return Ok(None);
         };
         let presets = self.presets().await?;
-        let Some(preset) = presets.into_iter().find(|it| it.name == *name) else {
+        match presets.into_iter().find(|it| it.name == *name) {
+            Some(preset) => Ok(Some((preset, self.preset_folder(name)?))),
+            None => Ok(None),
+        }
+    }
+
+    /// Gives an instance what its preset shares, before a game, returning the folder that
+    /// the game needs in addition.
+    pub(crate) async fn bring_shared(&self, instance: &Instance) -> ForbResult<Option<PathBuf>> {
+        let Some((preset, shared)) = self.preset_of(instance).await? else {
             return Ok(None);
         };
-        let (shared, folder) = (self.preset_folder(name)?, instance.game_folder());
+        let folder = instance.game_folder();
         let owner = instance.name.replace(['/', '\\', ':'], " ");
         blocking::unblock(move || {
             let minecraft = folder.minecraft();
@@ -428,15 +449,10 @@ impl Forb {
 
     /// Gives the preset what changed in a game.
     pub(crate) async fn take_shared(&self, instance: &Instance) -> ForbResult<()> {
-        let Some(name) = &instance.preset else {
-            return Ok(());
-        };
-        let presets = self.presets().await?;
-        if let Some(preset) = presets.into_iter().find(|it| it.name == *name) {
-            let (shared, folder) = (self.preset_folder(name)?, instance.game_folder());
-            let copied =
-                blocking::unblock(move || copy_files(&preset.parts, &folder.minecraft(), &shared));
-            copied.await?;
+        if let Some((preset, shared)) = self.preset_of(instance).await? {
+            let folder = instance.game_folder();
+            blocking::unblock(move || copy_files(&preset.parts, &folder.minecraft(), &shared))
+                .await?;
         }
         Ok(())
     }

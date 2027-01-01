@@ -20,7 +20,7 @@ pub(crate) fn on_path(path: &str) -> &str {
     path.strip_suffix(OFF).unwrap_or(path)
 }
 
-/// A mod's file.
+/// The file of a mod, or of a pack that's a zip.
 pub(crate) struct Jar {
     pub(crate) path: PathBuf,
     /// Its name while it's switched on.
@@ -37,7 +37,7 @@ impl Jar {
         };
         let folder = name(self.path.parent());
         if folder == "datapacks" {
-            // They belong to a world.
+            // Those are in the folder of a world.
             let world = name(self.path.ancestors().nth(2));
             return format!("saves/{world}/{folder}/{}", self.file);
         }
@@ -51,20 +51,21 @@ pub(crate) fn count_mods(minecraft: &Path) -> usize {
     jars.iter().filter(|it| it.on).count()
 }
 
-/// Every mod in `folder`, by what its file is called, blocking.
+/// Every mod in `folder`, on or off, blocking.
 pub(crate) fn jars(folder: &Path) -> ForbResult<Vec<Jar>> {
     files(folder, ".jar")
 }
 
-/// Every pack in `folder` that's a file, blocking.
+/// Every pack in `folder` that's a zip, on or off, blocking.
 pub(crate) fn zips(folder: &Path) -> ForbResult<Vec<Jar>> {
     files(folder, ".zip")
 }
 
+/// The files in `folder` that end with `ending`, also those that are switched off, blocking.
 pub(super) fn files(folder: &Path, ending: &str) -> ForbResult<Vec<Jar>> {
     let jars = entries(folder)?.into_iter().filter_map(|(path, name)| {
         let file = on_path(&name);
-        // Unpacked ones aren't files.
+        // An unpacked one is a folder.
         (file.ends_with(ending) && !path.is_dir()).then(|| Jar {
             on: file == name,
             file: file.to_owned(),
@@ -86,15 +87,15 @@ pub(crate) fn switch(minecraft: &Path, path: &str, on: bool) -> io::Result<()> {
     fs::rename(from, to)
 }
 
-/// The path and name of everything visible in `folder`, or nothing if it's missing.
+/// The path and name of everything visible in `folder`, or nothing if it's missing, blocking.
 pub(super) fn entries(folder: &Path) -> ForbResult<Vec<(PathBuf, String)>> {
-    let mut found = Vec::new();
+    let mut visible = Vec::new();
     for entry in fs::read_dir(folder).if_there()?.into_iter().flatten() {
         let entry = entry?;
         let name = entry.file_name().to_string_lossy().into_owned();
         if !name.starts_with('.') {
-            found.push((entry.path(), name));
+            visible.push((entry.path(), name));
         }
     }
-    Ok(found)
+    Ok(visible)
 }

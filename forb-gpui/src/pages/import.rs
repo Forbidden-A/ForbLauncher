@@ -1,3 +1,5 @@
+//! The part of New instance that copies instances from other launchers.
+
 use forb_core::{ImportProblem, ImportableInstance, OtherLauncher};
 use gpui_kit::{
     component::{
@@ -9,7 +11,6 @@ use gpui_kit::{
 };
 
 use crate::{
-    full_text::full_text,
     store::{Import, Page, Store, import_key},
     texts::texts,
     theme::{look, text_size},
@@ -28,10 +29,10 @@ pub(super) fn import(store: &Store, cx: &App) -> Div {
         .flex_col()
         .gap(px(16.))
         .child(widgets::quiet(
-            if store.importable.is_empty() {
-                texts.nothing_to_import
+            if store.importing.importable.is_empty() {
+                texts.common.nothing_to_import
             } else {
-                texts.import_hint
+                texts.new_instance.import_hint
             },
             cx,
         ))
@@ -41,6 +42,7 @@ pub(super) fn import(store: &Store, cx: &App) -> Div {
 /// The instances of one launcher, or `None` if it has none.
 fn group(index: usize, launcher: OtherLauncher, store: &Store, cx: &App) -> Option<Div> {
     let instances: Vec<_> = store
+        .importing
         .importable
         .iter()
         .enumerate()
@@ -50,12 +52,12 @@ fn group(index: usize, launcher: OtherLauncher, store: &Store, cx: &App) -> Opti
         return None;
     }
 
-    let ready = instances.iter().filter(|(_, it)| store.can_import(it));
-    let ready = ready.count();
+    let importable = instances.iter().filter(|(_, it)| store.can_import(it));
+    let ready = importable.count();
     let name = if ready == instances.len() {
-        texts(cx).import_all.into()
+        texts(cx).new_instance.import_all.into()
     } else {
-        (texts(cx).import_some)(ready)
+        (texts(cx).new_instance.import_some)(ready)
     };
     let all = Button::new(("import-all", index))
         .primary()
@@ -74,14 +76,15 @@ fn group(index: usize, launcher: OtherLauncher, store: &Store, cx: &App) -> Opti
     Some(div().child(header).children(rows))
 }
 
+/// One instance, with a button or how far its import is.
 fn row(index: usize, instance: &ImportableInstance, store: &Store, cx: &App) -> impl IntoElement {
     let texts = texts(cx);
     let key = import_key(instance);
-    let state = store.imports.get(&key);
+    let state = store.importing.imports.get(&key);
     let problem = match (&instance.problem, state) {
-        (Some(ImportProblem::Loader(loader)), _) => Some((texts.import_no_loader)(loader)),
-        (Some(ImportProblem::OwnPart(part)), _) => Some((texts.import_own_part)(part)),
-        (Some(ImportProblem::Unreadable), _) => Some(texts.import_unreadable.into()),
+        (Some(ImportProblem::Loader(loader)), _) => Some((texts.common.import_no_loader)(loader)),
+        (Some(ImportProblem::OwnPart(part)), _) => Some((texts.new_instance.import_own_part)(part)),
+        (Some(ImportProblem::Unreadable), _) => Some(texts.new_instance.import_unreadable.into()),
         (None, Some(Import::Failed(error))) => Some(texts.error(error)),
         (None, _) => None,
     };
@@ -95,13 +98,15 @@ fn row(index: usize, instance: &ImportableInstance, store: &Store, cx: &App) -> 
             let page = Page::Instance(id.clone());
             let open = Button::new(("open-import", index))
                 .ghost()
-                .label(texts.open)
+                .label(texts.common.open)
                 .on_click(ui::open(page));
             Some(open.into_any_element())
         }
-        None | Some(Import::Done(_)) => Some(button.label(texts.import).into_any_element()),
-        Some(Import::Failed(_)) => Some(button.label(texts.try_again).into_any_element()),
-        Some(Import::Waiting) => Some(widgets::note(texts.import_waiting, cx).into_any_element()),
+        None | Some(Import::Done(_)) => Some(button.label(texts.common.import).into_any_element()),
+        Some(Import::Failed(_)) => Some(button.label(texts.common.try_again).into_any_element()),
+        Some(Import::Waiting) => {
+            Some(widgets::note(texts.new_instance.import_waiting, cx).into_any_element())
+        }
         Some(Import::Running(_)) => {
             let fraction = store
                 .tasks
@@ -109,7 +114,7 @@ fn row(index: usize, instance: &ImportableInstance, store: &Store, cx: &App) -> 
                 .and_then(|task| task.fraction());
             let text = match fraction {
                 Some(fraction) if fraction < 1. => texts.share(fraction),
-                _ => texts.import_copying.into(),
+                _ => texts.new_instance.import_copying.into(),
             };
             let running = widgets::row(cx)
                 .gap(px(8.))
@@ -130,12 +135,7 @@ fn row(index: usize, instance: &ImportableInstance, store: &Store, cx: &App) -> 
             div()
                 .flex_1()
                 .min_w_0()
-                .child(
-                    div()
-                        .truncate()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(full_text(instance.name.clone())),
-                )
+                .child(widgets::name(instance.name.clone()))
                 .child(widgets::note(version, cx))
                 .children(problem.map(|problem| {
                     let color = if failed {

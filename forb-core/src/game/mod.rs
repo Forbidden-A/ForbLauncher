@@ -1,3 +1,5 @@
+//! Games: starting them, what's running right now, and what the window can ask about them.
+
 use std::{
     collections::VecDeque,
     fs::{self, File},
@@ -13,7 +15,7 @@ use std::{
 use async_process::{Command, Stdio};
 use futures::{
     channel::oneshot,
-    future::{Either, pending, select, try_join},
+    future::{Either, select, try_join},
     pin_mut,
 };
 use tracing::{info, warn};
@@ -43,7 +45,7 @@ pub(crate) use folder::{
 pub use left::LeftGame;
 pub use link::GameLink;
 pub use log::{GameLogEntry, GameLogLevel, GameLogSource};
-pub(crate) use old::NamedAssets;
+pub(crate) use old::{NamedAssets, NativesJar};
 pub(crate) use redactor::Redactor;
 pub use session::{Sample, Session, Spike, SpikeCause};
 
@@ -134,6 +136,7 @@ impl GamesSnapshot {
         self.games.iter().any(|it| it.started_at.is_some())
     }
 
+    /// What the instance's own game is doing.
     pub fn state_of(&self, id: &InstanceId, tasks: &TasksSnapshot) -> PlayState {
         Self::state(self.get(id), tasks)
     }
@@ -149,6 +152,7 @@ impl GamesSnapshot {
         Self::state(games.find(|it| it.beside.as_ref() == Some(account)), tasks)
     }
 
+    /// What a game is doing, with the progress of its version while that's being prepared.
     fn state(game: Option<&Game>, tasks: &TasksSnapshot) -> PlayState {
         match game {
             None => PlayState::Ready,
@@ -187,9 +191,9 @@ impl PlayOptions {
         let (java, memory) = (GameSwitch::Warnings, GameSwitch::MemoryWarning);
         let (warnings, memory_warning) = (warns(java), warns(memory));
         GameSettings {
-            start_in: self.start_in.clone().or(settings.start_in).filter(|it| {
+            start_in: self.start_in.clone().or(settings.start_in).filter(|place| {
                 // Worlds stay with the instance's own game.
-                self.beside.is_none() || !matches!(it, StartIn::World(_))
+                self.beside.is_none() || !matches!(place, StartIn::World(_))
             }),
             debug_port: self.debug_port,
             warnings,
@@ -216,6 +220,7 @@ pub struct GameEnd {
 }
 
 impl GameEnd {
+    /// Whether the game failed, and wasn't stopped by the player.
     pub fn has_crashed(&self) -> bool {
         !self.was_stopped && self.exit_code != Some(0)
     }
@@ -232,7 +237,7 @@ pub(crate) struct Games {
 #[derive(Debug)]
 struct RunningGame {
     game: Game,
-    quit: Option<oneshot::Sender<()>>,
+    quit_sender: Option<oneshot::Sender<()>>,
     log: VecDeque<GameLogEntry>,
     next_entry: u64,
     watched: Watched,
@@ -249,6 +254,7 @@ impl Forb {
         end
     }
 
+    /// Does what `play` says, without a line in the log for errors.
     async fn play_game(&self, id: &InstanceId, options: PlayOptions) -> ForbResult<GameEnd> {
         let instance = self.find_instance(id).await?;
         // Then only the mods may change, and the game has copies of shared files.
@@ -268,27 +274,11 @@ impl Forb {
             None => main.clone(),
         };
         let global = self.settings().await?.game;
-        // Before the config, to keep others from changing the folder in between.
-        let (lock, config) = blocking::unblock({
-            let (main, folder) = (main.clone(), folder.clone());
-            move || {
-                if is_beside {
-                    fs::create_dir_all(folder.root())?;
-                }
-                let lock = folder.lock()?;
-                ForbResult::Ok((lock, InstanceConfig::load(&main.config())?))
-            }
-        })
-        .await?;
+        let (lock, config) = lock_folder(&main, &folder, is_beside).await?;
         let (version_id, loader) = (config.version_id, config.loader);
         let settings = options.change(config.settings.or(global));
         // Before the player waits for downloads.
-        if settings.memory_warning == Some(true) && is_memory_low(settings.memory_mb) {
-            let forb = self.clone();
-            let load = blocking::unblock(move || forb.inner.computer.measure()).await;
-            let free = load.map_or(0, |it| it.total_memory.saturating_sub(it.used_memory));
-            return Err(ForbError::LowMemory { free });
-        }
+        self.ensure_enough_memory(&settings).await?;
         let (mut handle, quit_asked) = self.add_game(id, &version_id, options.beside.clone());
 
         // Without a player, nothing has to be downloaded.
@@ -321,13 +311,13 @@ impl Forb {
             Some(account) => id.beside(account),
             None => id.clone(),
         };
+        let java = &ready.java.path;
         let sandbox = self
-            .sandbox(&sandbox_id, &folder, &settings, &ready.java.path, shared)
+            .sandbox(&sandbox_id, &folder, &settings, java, shared)
             .await?;
-        if sandbox.is_some() {
-            handle.sandboxed_in = Some(folder.minecraft());
-        } else {
-            info!("'{}' runs without a sandbox", instance.folder);
+        match &sandbox {
+            Some(_) => handle.sandboxed_in = Some(folder.minecraft()),
+            None => info!("'{}' runs without a sandbox", instance.folder),
         }
         let note = blocking::unblock({
             let minecraft = folder.minecraft();
@@ -355,41 +345,17 @@ impl Forb {
         let start = Instant::now();
         let reports = sandbox.as_ref().and_then(Sandbox::reports);
         let run = handle.run_and_watch(command, quit_asked, &redactor, id, reports);
-        let shown = async {
-            if is_beside {
-                pending().await
-            } else {
-                self.show_on_discord(&instance, &settings).await
-            }
-        };
-        let status = {
-            pin_mut!(run, shown);
-            match select(run, shown).await {
-                Either::Left((status, _)) => status?,
-                Either::Right((never, _)) => match never {},
-            }
+        let status = if is_beside {
+            run.await?
+        } else {
+            self.show_while(run, &instance, &settings).await?
         };
         let session = self.session(id).filter(|_| !is_beside);
         // Otherwise, an hour with two accounts would be two.
         if !is_beside {
             self.note_played(id, start.elapsed()).await?;
         }
-        blocking::unblock({
-            let note = folder.running();
-            move || GameNote::forget(&note)
-        })
-        .await?;
-        if let Some(session) = session
-            && let Err(error) = self.save_session(&folder.session(), &session).await
-        {
-            warn!("can't save how '{}' ran: {error}", instance.folder);
-        }
-        blocking::unblock({
-            let folder = folder.clone();
-            move || battery::restore(&folder)
-        })
-        .await
-        .unwrap_or_else(|error| warn!("can't restore the options: {error}"));
+        self.leave_folder(&instance, &folder, session).await?;
         // These can fail, but how the game ended matters more.
         let mut after = Ok(());
         if !is_searching && !is_beside {
@@ -408,13 +374,66 @@ impl Forb {
             None => info!("'{}' was ended by a signal", instance.folder),
         }
         match after {
-            Err(error) if end.exit_code == Some(0) => Err(error),
-            Err(error) => {
+            // That it crashed or was stopped says more than what failed after it.
+            Err(error) if end.exit_code != Some(0) => {
                 warn!("something failed after '{}': {error}", instance.folder);
                 Ok(end)
             }
-            Ok(()) => Ok(end),
+            after => after.map(|()| end),
         }
+    }
+
+    /// Waits for `run`, showing the game on Discord until then.
+    async fn show_while<T>(
+        &self,
+        run: impl Future<Output = T>,
+        instance: &Instance,
+        settings: &GameSettings,
+    ) -> T {
+        let shown = self.show_on_discord(instance, settings);
+        pin_mut!(run, shown);
+        match select(run, shown).await {
+            Either::Left((ended, _)) => ended,
+            Either::Right((never, _)) => match never {},
+        }
+    }
+
+    /// Fails if the player wants a warning, and hardly any memory is free for the game.
+    async fn ensure_enough_memory(&self, settings: &GameSettings) -> ForbResult<()> {
+        if settings.memory_warning != Some(true) || !is_memory_low(settings.memory_mb) {
+            return Ok(());
+        }
+        let forb = self.clone();
+        let load = blocking::unblock(move || forb.inner.computer.measure()).await;
+        let free = load.map_or(0, |it| it.total_memory.saturating_sub(it.used_memory));
+        Err(ForbError::LowMemory { free })
+    }
+
+    /// Tidies up after a game: forgets that it runs, saves its `session`, and restores the
+    /// graphics that were changed for the battery.
+    async fn leave_folder(
+        &self,
+        instance: &Instance,
+        folder: &GameFolder,
+        session: Option<Session>,
+    ) -> ForbResult<()> {
+        blocking::unblock({
+            let note = folder.running();
+            move || GameNote::forget(&note)
+        })
+        .await?;
+        if let Some(session) = session
+            && let Err(error) = self.save_session(&folder.session(), &session).await
+        {
+            warn!("can't save how '{}' ran: {error}", instance.folder);
+        }
+        blocking::unblock({
+            let folder = folder.clone();
+            move || battery::restore(&folder)
+        })
+        .await
+        .unwrap_or_else(|error| warn!("can't restore the options: {error}"));
+        Ok(())
     }
 
     /// Puts what the version needs into the folder of the game.
@@ -603,7 +622,9 @@ impl Forb {
         self.update_games(|games| {
             let running = games.iter_mut().find(|running| running.game.id == id);
             if let Some(running) = running
-                && let Some(quit) = running.quit.take_if(|_| running.game.started_at.is_some())
+                && let Some(quit) = running
+                    .quit_sender
+                    .take_if(|_| running.game.started_at.is_some())
             {
                 running.game.quitting = quit.send(()).is_ok();
             }
@@ -619,7 +640,7 @@ impl Forb {
         beside: Option<AccountId>,
     ) -> (GameHandle, oneshot::Receiver<()>) {
         let id = self.inner.games.next_id.fetch_add(1, Ordering::Relaxed);
-        let (quit, quit_asked) = oneshot::channel();
+        let (quit_sender, quit_receiver) = oneshot::channel();
         self.update_games(|games| {
             games.push(RunningGame {
                 game: Game {
@@ -631,7 +652,7 @@ impl Forb {
                     ready_at: None,
                     quitting: false,
                 },
-                quit: Some(quit),
+                quit_sender: Some(quit_sender),
                 log: VecDeque::new(),
                 next_entry: 0,
                 watched: Watched::new(),
@@ -644,9 +665,10 @@ impl Forb {
             sandboxed_in: None,
             noted_in: None,
         };
-        (handle, quit_asked)
+        (handle, quit_receiver)
     }
 
+    /// Changes the snapshot of the games.
     fn update_games<T>(&self, change: impl FnOnce(&mut Vec<RunningGame>) -> T) -> T {
         self.inner.change(&self.inner.games.running, change)
     }
@@ -658,4 +680,22 @@ pub(crate) fn ensure_playable(version: &VersionJson) -> ForbResult<()> {
         return Err(ForbError::UnsupportedVersion(version.version_id.clone()));
     }
     Ok(())
+}
+
+/// Locks `folder` for a game, and reads the instance's config from `main` once nobody can
+/// change it anymore.
+async fn lock_folder(
+    main: &GameFolder,
+    folder: &GameFolder,
+    is_beside: bool,
+) -> ForbResult<(File, InstanceConfig)> {
+    let (main, folder) = (main.clone(), folder.clone());
+    blocking::unblock(move || {
+        if is_beside {
+            fs::create_dir_all(folder.root())?;
+        }
+        let lock = folder.lock()?;
+        Ok((lock, InstanceConfig::load(&main.config())?))
+    })
+    .await
 }

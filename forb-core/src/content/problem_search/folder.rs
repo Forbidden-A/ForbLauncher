@@ -26,6 +26,16 @@ const PROTECTED: [&str; 6] = [
     "servers.dat",
 ];
 
+/// Where something is that a search protects.
+struct Places {
+    /// The copy that the game gets.
+    copy: PathBuf,
+    /// Where the game looks for it.
+    here: PathBuf,
+    /// The player's own one during the search.
+    kept: PathBuf,
+}
+
 /// The folder of a search in an instance.
 pub(super) struct SearchFolder {
     folder: PathBuf,
@@ -33,6 +43,7 @@ pub(super) struct SearchFolder {
 }
 
 impl SearchFolder {
+    /// The folder of a search in `game`, which doesn't have to exist.
     pub(super) fn of(game: &GameFolder) -> Self {
         Self {
             folder: game.problem_search(),
@@ -40,6 +51,7 @@ impl SearchFolder {
         }
     }
 
+    /// Where the state of the search is saved.
     pub(super) fn file(&self) -> PathBuf {
         self.folder.join("search.json")
     }
@@ -54,6 +66,7 @@ impl SearchFolder {
         self.folder.join("kept")
     }
 
+    /// Reads the saved search, or returns `None` if there's none, blocking.
     pub(super) fn load(&self) -> ForbResult<Option<Search>> {
         let Some(bytes) = fs::read(self.file()).if_there()? else {
             return Ok(None);
@@ -65,24 +78,25 @@ impl SearchFolder {
         Ok(Some(search))
     }
 
+    /// Saves the state of the search, blocking.
     pub(super) fn save(&self, search: &Search) -> ForbResult<()> {
         Ok(replace(&self.file(), &serde_json::to_vec_pretty(search)?)?)
     }
 
-    /// Creates the folder in one step, with copies of everything that's protected.
+    /// Creates the folder in one step, with copies of everything that's protected, blocking.
     pub(super) fn create(&self, search: &Search) -> ForbResult<()> {
         let parent = self.folder.parent().unwrap_or(&self.folder);
         let staged = tempfile::Builder::new()
             .prefix(".problem-search.")
             .tempdir_in(parent)?;
-        let new = Self {
+        let new_folder = Self {
             folder: staged.path().to_path_buf(),
             minecraft: self.minecraft.clone(),
         };
-        fs::create_dir(new.copies())?;
-        fs::create_dir(new.kept())?;
+        fs::create_dir(new_folder.copies())?;
+        fs::create_dir(new_folder.kept())?;
         for name in PROTECTED {
-            let (from, to) = (self.minecraft.join(name), new.copies().join(name));
+            let (from, to) = (self.minecraft.join(name), new_folder.copies().join(name));
             // Links lead to what other instances use too.
             if from.is_dir() {
                 copy_with_links(&from, &to)?;
@@ -90,20 +104,25 @@ impl SearchFolder {
                 fs::copy(&from, &to)?;
             }
         }
-        new.save(search)?;
+        new_folder.save(search)?;
         fs::rename(staged.keep(), &self.folder)?;
         Ok(())
     }
 
+    /// Where the protected file or folder `name` can be.
+    fn places(&self, name: &str) -> Places {
+        Places {
+            copy: self.copies().join(name),
+            here: self.minecraft.join(name),
+            kept: self.kept().join(name),
+        }
+    }
+
     /// Puts the copies in the place of the player's files, or carries on where that
-    /// stopped.
+    /// stopped, blocking.
     pub(super) fn protect(&self) -> ForbResult<()> {
         for name in PROTECTED {
-            let (copy, here, kept) = (
-                self.copies().join(name),
-                self.minecraft.join(name),
-                self.kept().join(name),
-            );
+            let Places { copy, here, kept } = self.places(name);
             if !copy.exists() {
                 continue;
             }
@@ -116,14 +135,10 @@ impl SearchFolder {
     }
 
     /// Puts the player's files back, leaving what the game did with the copies in the
-    /// folder.
+    /// folder, blocking.
     pub(super) fn put_back(&self) -> ForbResult<()> {
         for name in PROTECTED {
-            let (copy, here, kept) = (
-                self.copies().join(name),
-                self.minecraft.join(name),
-                self.kept().join(name),
-            );
+            let Places { copy, here, kept } = self.places(name);
             if fs::symlink_metadata(&kept).is_err() {
                 continue;
             }
@@ -135,7 +150,8 @@ impl SearchFolder {
         Ok(())
     }
 
-    /// Switches exactly the mods at the places `on` on, skipping the ones that are gone.
+    /// Switches exactly the mods at the places `on` on, skipping the ones that are gone,
+    /// blocking.
     pub(super) fn switch(&self, search: &Search, on: &HashSet<usize>) -> ForbResult<()> {
         for (place, it) in search.mods.iter().enumerate() {
             switch(&self.minecraft, &it.known_as.path(), on.contains(&place))?;
@@ -143,7 +159,8 @@ impl SearchFolder {
         Ok(())
     }
 
-    /// Ends the search and moves the copies to the Trash.
+    /// Ends the search and moves the copies to the Trash, or deletes them if the system has
+    /// none, blocking.
     pub(super) fn remove(&self) -> ForbResult<()> {
         fs::remove_file(self.file())?;
         match move_to_trash(&self.folder) {

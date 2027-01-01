@@ -21,8 +21,7 @@ use crate::{
     download::{RemoteFile, sha1_of},
     java,
     loader::{
-        Loader, LoaderKind, LoaderVersion, broken,
-        maven::MavenId,
+        Loader, LoaderKind, LoaderVersion, broken, library_id,
         profile::{LoaderLibrary, LoaderProfile, MadeFile},
     },
     metadata::MetadataItem,
@@ -31,7 +30,9 @@ use crate::{
     write::sync_folder,
 };
 
+/// NeoForge's Maven repository.
 const MAVEN: &str = "https://maven.neoforged.net";
+/// How long the saved list is used without asking again.
 const MAX_AGE: Duration = Duration::from_mins(30);
 /// The side of the game that Forb installs.
 const SIDE: &str = "client";
@@ -41,7 +42,7 @@ const MADE: &str = "libraries";
 /// How much of a failed processor's output to show.
 const SHOWN_OUTPUT: usize = 2_000;
 
-/// Every version of NeoForge.
+/// The list of all versions of NeoForge.
 pub(super) struct NeoForgeVersionsItem;
 
 #[derive(Debug, Deserialize)]
@@ -50,15 +51,17 @@ pub(super) struct NeoForgeVersions {
     versions: Vec<String>,
 }
 
-/// `install_profile.json`.
+/// The installer's `install_profile.json`, about how to install it.
 #[derive(Debug, Deserialize)]
 struct InstallProfile {
+    /// The version of Minecraft that it's for.
     minecraft: String,
+    /// By the names that the processors' arguments use.
     #[serde(default)]
     data: HashMap<String, Data>,
     #[serde(default)]
     processors: Vec<Processor>,
-    /// What only the processors need.
+    /// What the processors need.
     #[serde(default)]
     libraries: Vec<InstallerLibrary>,
 }
@@ -72,9 +75,11 @@ struct Data {
 /// A program that makes one of the loader's files.
 #[derive(Debug, Deserialize)]
 struct Processor {
-    /// Missing means both.
+    /// The client, the server or both, where missing means both.
     sides: Option<Vec<String>>,
+    /// The Maven coordinate of the program.
     jar: String,
+    /// The Maven coordinates of its libraries.
     #[serde(default)]
     classpath: Vec<String>,
     #[serde(default)]
@@ -87,7 +92,7 @@ struct Processor {
 struct NeoForgeJson {
     id: String,
     main_class: String,
-    /// Forge for 1.12.2.
+    /// Only Forge for 1.12.2 has these.
     minecraft_arguments: Option<String>,
     #[serde(default)]
     arguments: NeoForgeArguments,
@@ -123,7 +128,16 @@ struct InstallerArtifact {
     size: Option<u64>,
 }
 
+impl InstallProfile {
+    /// The libraries to download, without those that the installer has or makes.
+    fn downloads(&self) -> impl Iterator<Item = &InstallerLibrary> {
+        let libraries = self.libraries.iter();
+        libraries.filter(|it| !it.downloads.artifact.url.is_empty())
+    }
+}
+
 impl From<InstallerLibrary> for LoaderLibrary {
+    /// Takes the parts that Forb needs from the installer's own format.
     fn from(InstallerLibrary { name, downloads }: InstallerLibrary) -> Self {
         let artifact = downloads.artifact;
         Self {
@@ -139,31 +153,33 @@ impl From<InstallerLibrary> for LoaderLibrary {
 impl MetadataItem for NeoForgeVersionsItem {
     type Output = NeoForgeVersions;
 
+    /// What's being loaded, for messages about it.
     fn kind(&self) -> MetadataKind {
         MetadataKind::LoaderVersions(LoaderKind::NeoForge)
     }
 
+    /// The list of all versions.
     fn remote_file(&self, dir: &Dir) -> RemoteFile {
         let name = "neoforge-versions.json";
         let origin = format!("{MAVEN}/api/maven/versions/releases/net/neoforged/neoforge");
         RemoteFile::new(name, origin, dir.loader_cache().join(name))
     }
 
+    /// How long the saved list is used without asking again.
     fn max_age(&self) -> Duration {
         MAX_AGE
     }
 }
 
 impl NeoForgeVersions {
-    /// The ones for the version `version_id` of Minecraft, newest first.
+    /// The ones for Minecraft `version_id`, newest first, without those for its snapshots.
     pub(super) fn listed(&self, version_id: &str) -> Vec<LoaderVersion> {
         let Some(prefix) = version_prefix(version_id) else {
             return Vec::new();
         };
         let fitting = self.versions.iter().rev().filter(|version| {
-            let rest = version.strip_prefix(&prefix);
             // "+" is for a snapshot of Minecraft.
-            rest.is_some_and(|rest| !rest.contains('+'))
+            version.starts_with(&prefix) && !version.contains('+')
         });
         let versions = fitting.map(|version| LoaderVersion {
             version: version.clone(),
@@ -173,7 +189,8 @@ impl NeoForgeVersions {
     }
 }
 
-/// What NeoForge's versions for `version_id` start with, e.g., "21.1." for 1.21.1.
+/// What NeoForge's versions for `version_id` start with, e.g., "21.1." for 1.21.1, or `None` if
+/// it has none for it.
 fn version_prefix(version_id: &str) -> Option<String> {
     let numbers: Vec<u32> = version_id
         .split('.')
@@ -189,10 +206,11 @@ fn version_prefix(version_id: &str) -> Option<String> {
     }
 }
 
-/// NeoForge's installer, ready to run once the files it needs are there.
+/// An installer of NeoForge or Forge, ready to run once the files it needs are there.
 pub(crate) struct Installer {
     loader: Loader,
     version_id: String,
+    /// The installer itself.
     jar: PathBuf,
     install: InstallProfile,
     /// The paths of `library_files`, which are there before the processors run.
@@ -202,7 +220,7 @@ pub(crate) struct Installer {
 }
 
 impl Forb {
-    /// Downloads the installer, and reads what it needs.
+    /// Downloads the installer of one version of NeoForge, and reads what it needs.
     pub(super) async fn neoforge_installer(
         &self,
         loader: &Loader,
@@ -212,6 +230,7 @@ impl Forb {
         Installer::read(loader.clone(), version_id, jar).await
     }
 
+    /// Downloads the installer of one version of NeoForge.
     pub(super) async fn neoforge_installer_jar(&self, loader: &Loader) -> ForbResult<PathBuf> {
         let version = &loader.version;
         let name = format!("neoforge-{version}-installer.jar");
@@ -221,12 +240,13 @@ impl Forb {
 }
 
 impl Installer {
+    /// Reads the installer `jar`, failing if it's for another version of Minecraft.
     pub(super) async fn read(loader: Loader, version_id: &str, jar: PathBuf) -> ForbResult<Self> {
         let version_id = version_id.to_owned();
         blocking::unblock(move || {
-            let mut archive = open(&jar, &loader)?;
-            let install: InstallProfile = json(&mut archive, "install_profile.json", &loader)?;
-            let version: NeoForgeJson = json(&mut archive, "version.json", &loader)?;
+            let mut archive = open_jar(&jar, &loader)?;
+            let install: InstallProfile = jar_json(&mut archive, "install_profile.json", &loader)?;
+            let version: NeoForgeJson = jar_json(&mut archive, "version.json", &loader)?;
             if install.minecraft != version_id {
                 let reason = format!("it's for Minecraft {}", install.minecraft);
                 return Err(broken(&loader, reason));
@@ -237,13 +257,11 @@ impl Installer {
             profile.java_arguments = version.arguments.jvm;
             profile.libraries = version.libraries.into_iter().map(Into::into).collect();
             profile.old_arguments = version.minecraft_arguments;
-            let downloaded = install
-                .libraries
-                .iter()
-                .filter(|it| !it.downloads.artifact.url.is_empty())
-                .map(|it| it.downloads.artifact.path.clone());
+            let downloaded = install.downloads();
             Ok(Self {
-                downloaded: downloaded.collect(),
+                downloaded: downloaded
+                    .map(|it| it.downloads.artifact.path.clone())
+                    .collect(),
                 loader,
                 version_id,
                 jar,
@@ -254,21 +272,15 @@ impl Installer {
         .await
     }
 
-    /// What the processors need, partly to play too.
+    /// The files to download for the processors, some of which the game needs too.
     pub(crate) fn library_files(&self, dir: &Dir) -> ForbResult<Vec<RemoteFile>> {
-        let libraries = self
-            .install
-            .libraries
-            .iter()
-            .filter(|it| !it.downloads.artifact.url.is_empty());
-        let artifacts = libraries
-            .cloned()
-            .map(|it| LoaderLibrary::from(it).to_artifact());
+        let libraries = self.install.downloads().cloned();
+        let artifacts = libraries.map(|it| LoaderLibrary::from(it).to_artifact());
         artifacts.map(|it| it.remote_file(dir)).collect()
     }
 
-    /// Runs every processor, then saves the profile, where cancelling stops the running
-    /// one.
+    /// Runs every processor for the client, moves what they made into `libraries/` and saves the
+    /// profile, where cancelling stops the running processor.
     pub(crate) async fn run(
         mut self,
         forb: &Forb,
@@ -307,7 +319,7 @@ impl Installer {
         Ok(())
     }
 
-    /// The path of a library that the game needs, but nobody has.
+    /// The path of a library that the game needs, but that can't be downloaded and wasn't made.
     fn missing_library(&self) -> Option<&str> {
         let is_made = |path: &str| self.profile.made.iter().any(|it| it.path == path);
         let mut libraries = self.profile.libraries.iter();
@@ -315,25 +327,25 @@ impl Installer {
         missing.map(|it| it.path.as_str())
     }
 
-    /// Unpacks the libraries that are in the installer itself.
+    /// Unpacks the libraries that are in the installer itself into `folder`.
     async fn unpack_libraries(&self, folder: &Path) -> ForbResult<()> {
-        let needed = self
+        let for_processors = self
             .install
             .libraries
             .iter()
             .map(|it| &it.downloads.artifact)
             .filter(|it| it.url.is_empty())
             .map(|it| &it.path);
-        let played = self
+        let for_game = self
             .profile
             .libraries
             .iter()
             .filter(|it| it.url.is_empty())
             .map(|it| &it.path);
-        let paths: HashSet<_> = needed.chain(played).cloned().collect();
+        let paths: HashSet<_> = for_processors.chain(for_game).cloned().collect();
         let (jar, loader, made) = (self.jar.clone(), self.loader.clone(), folder.join(MADE));
         blocking::unblock(move || {
-            let mut archive = open(&jar, &loader)?;
+            let mut archive = open_jar(&jar, &loader)?;
             for path in paths {
                 // The others are made by a processor.
                 let Ok(mut file) = archive.by_name(&format!("maven/{path}")) else {
@@ -349,7 +361,8 @@ impl Installer {
         .await
     }
 
-    /// What the `{NAMES}` in the processors' arguments stand for.
+    /// What the `{NAMES}` in the processors' arguments stand for, unpacking the files among them
+    /// into `folder`.
     async fn values(&self, dir: &Dir, folder: &Path) -> ForbResult<HashMap<String, String>> {
         let mut values = HashMap::from([
             ("SIDE".into(), SIDE.into()),
@@ -379,9 +392,9 @@ impl Installer {
 
         let (jar, loader) = (self.jar.clone(), self.loader.clone());
         blocking::unblock(move || {
-            let mut archive = open(&jar, &loader)?;
+            let mut archive = open_jar(&jar, &loader)?;
             for (name, dest) in to_unpack {
-                let mut file = entry(&mut archive, &name, &loader)?;
+                let mut file = jar_entry(&mut archive, &name, &loader)?;
                 io::copy(&mut file, &mut File::create_new(dest)?)?;
             }
             ForbResult::Ok(())
@@ -390,6 +403,7 @@ impl Installer {
         Ok(values)
     }
 
+    /// Runs one of the installer's programs, failing with the end of its output.
     async fn run_processor(
         &self,
         processor: &Processor,
@@ -438,12 +452,10 @@ impl Installer {
         Err(broken(&self.loader, reason))
     }
 
-    /// Where the library `id` is, or where a processor should make it inside `folder`.
+    /// Where the library `id` was downloaded to, or its place inside `folder` if a processor
+    /// makes it or the installer has it, creating the folders for that, blocking.
     fn library(&self, dir: &Dir, folder: &Path, id: &str) -> ForbResult<PathBuf> {
-        let Some(parsed) = MavenId::parse(id) else {
-            return Err(broken(&self.loader, format!("bad library '{id}'")));
-        };
-        let path = parsed.path();
+        let path = library_id(&self.loader, id)?.path();
         if self.downloaded.contains(&path) {
             return dir.library(&path);
         }
@@ -456,7 +468,8 @@ impl Installer {
     }
 }
 
-/// Moves every file in `made` to the same place in `libraries`, blocking.
+/// Moves every file in `made` to the same place in `libraries` unless it's there already,
+/// returning all of them, blocking.
 fn move_made_files(made: &Path, libraries: &Path) -> ForbResult<Vec<MadeFile>> {
     // Not every installer makes something.
     if !made.is_dir() {
@@ -484,55 +497,58 @@ fn between(text: &str, start: char, end: char) -> Option<&str> {
     text.strip_prefix(start)?.strip_suffix(end)
 }
 
-/// Replaces every `{NAME}` that has a value.
+/// Replaces every `{NAME}` in `argument` that has a value.
 fn filled(argument: &str, values: &HashMap<String, String>) -> String {
     let mut filled = String::new();
     let mut rest = argument;
     while let Some((before, after)) = rest.split_once('{') {
-        let value = after.split_once('}').and_then(|(name, after)| {
-            let value = values.get(name)?;
-            Some((value, after))
-        });
         filled.push_str(before);
-        match value {
-            Some((value, after)) => {
-                filled.push_str(value);
-                rest = after;
-            }
-            None => {
-                filled.push('{');
-                rest = after;
-            }
+        let known = after
+            .split_once('}')
+            .and_then(|(name, after_name)| Some((values.get(name)?, after_name)));
+        if let Some((value, after_name)) = known {
+            filled.push_str(value);
+            rest = after_name;
+        } else {
+            filled.push('{');
+            rest = after;
         }
     }
 
     filled + rest
 }
 
-pub(super) fn open(jar: &Path, loader: &Loader) -> ForbResult<ZipFile> {
+/// Opens an installer or one of its programs, blocking.
+pub(super) fn open_jar(jar: &Path, loader: &Loader) -> ForbResult<ZipFile> {
     let file = fs::File::open(jar)?;
     read_zip(file).map_err(|error| broken(loader, error.to_string()))
 }
 
-fn entry<'a>(archive: &'a mut ZipFile, name: &str, loader: &Loader) -> ForbResult<impl Read + 'a> {
-    let entry = archive.by_name(name);
-    entry.map_err(|error| broken(loader, format!("'{name}': {error}")))
+/// The file `name` in a jar of `loader`, failing if it isn't there, blocking.
+fn jar_entry<'a>(
+    archive: &'a mut ZipFile,
+    name: &str,
+    loader: &Loader,
+) -> ForbResult<impl Read + 'a> {
+    let file = archive.by_name(name);
+    file.map_err(|error| broken(loader, format!("'{name}': {error}")))
 }
 
-pub(super) fn json<T: DeserializeOwned>(
+/// Reads the JSON file `name` in a jar of `loader`, blocking.
+pub(super) fn jar_json<T: DeserializeOwned>(
     archive: &mut ZipFile,
     name: &str,
     loader: &Loader,
 ) -> ForbResult<T> {
     let mut text = String::new();
-    entry(archive, name, loader)?.read_to_string(&mut text)?;
+    jar_entry(archive, name, loader)?.read_to_string(&mut text)?;
     Ok(serde_json::from_str(&text)?)
 }
 
-/// The class that `java -jar` would start.
+/// The class that `java -jar` would start, blocking.
 fn main_class(jar: &Path, loader: &Loader) -> ForbResult<String> {
-    let mut archive = open(jar, loader)?;
-    let manifest = entry(&mut archive, "META-INF/MANIFEST.MF", loader)?;
+    let mut archive = open_jar(jar, loader)?;
+    let manifest = jar_entry(&mut archive, "META-INF/MANIFEST.MF", loader)?;
     for line in BufReader::new(manifest).lines() {
         if let Some(class) = line?.strip_prefix("Main-Class:") {
             return Ok(class.trim().to_owned());

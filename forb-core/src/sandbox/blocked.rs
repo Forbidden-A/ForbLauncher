@@ -1,3 +1,5 @@
+//! What the sandbox blocked, and what the player decided about it.
+
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -49,13 +51,14 @@ impl BlockedList {
                 Self::default()
             });
         if let Ok(home) = home_folder() {
-            for it in &mut list.blocked {
-                it.off_limits = is_off_limits(&it.path, &home, root);
+            for blocked in &mut list.blocked {
+                blocked.off_limits = is_off_limits(&blocked.path, &home, root);
             }
         }
         list.blocked
     }
 
+    /// A list for the newest format.
     pub(crate) fn new(blocked: Vec<Blocked>) -> Self {
         Self {
             version: BLOCKED_VERSION,
@@ -63,6 +66,7 @@ impl BlockedList {
         }
     }
 
+    /// The text of `blocked.json`.
     pub(crate) fn to_json(&self) -> serde_json::Result<Vec<u8>> {
         serde_json::to_vec_pretty(self)
     }
@@ -90,7 +94,8 @@ impl BlockedList {
     }
 }
 
-/// What to ask the player about, for a game that wanted `path`.
+/// What to ask the player about if a game wanted `path`, which is the folder that it's in,
+/// blocking.
 fn worth_asking(path: &Path, home: &Path) -> PathBuf {
     let folder = path.parent().filter(|_| !path.is_dir());
     // Their home folder has everything in it.
@@ -150,8 +155,8 @@ impl Forb {
         info!("'{}' stays blocked in '{id}'", path.display());
         self.change_blocked(id, |list| {
             let mut found = list.blocked.iter_mut().filter(|it| it.path == path);
-            found.next().is_some_and(|it| {
-                it.dismissed = true;
+            found.next().is_some_and(|blocked| {
+                blocked.dismissed = true;
                 true
             })
         })

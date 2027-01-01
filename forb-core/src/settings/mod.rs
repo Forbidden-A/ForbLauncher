@@ -1,3 +1,5 @@
+//! `settings.kdl`: reading, changing and saving what the player set.
+
 use std::{fs, path::Path};
 
 use kdl::KdlDocument;
@@ -70,6 +72,7 @@ impl Forb {
         Ok(())
     }
 
+    /// The text of `settings.kdl`, or of an empty one if it isn't there.
     async fn settings_text(&self) -> ForbResult<String> {
         let text = async_fs::read_to_string(self.inner.dir.settings()).await;
         Ok(text.if_there()?.unwrap_or_else(|| "version 1\n".into()))
@@ -82,6 +85,7 @@ pub(crate) fn load(dir: &Dir) -> ForbResult<Settings> {
     parse(&fs::read_to_string(&path)?, &path)
 }
 
+/// Changes `text` to `settings`, leaving everything else as the player wrote it.
 fn changed(text: &str, settings: &Settings) -> ForbResult<String> {
     let mut document = writer::open(text, SETTINGS_VERSION)?;
     settings.game.write(&mut document);
@@ -91,10 +95,12 @@ fn changed(text: &str, settings: &Settings) -> ForbResult<String> {
     Ok(document.to_string())
 }
 
+/// Reads the text of a `settings.kdl`, where `path` is only for errors.
 fn parse(text: &str, path: &Path) -> ForbResult<Settings> {
     reader::parse(text, path, SETTINGS_VERSION, read)
 }
 
+/// Reads every section of the settings.
 fn read(document: &KdlDocument) -> Found<Settings> {
     let mut settings = Settings::default();
     for node in once_each(document)? {

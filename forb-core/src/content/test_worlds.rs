@@ -1,3 +1,5 @@
+//! Tests for worlds and their backups.
+
 use std::{
     collections::HashMap,
     fs,

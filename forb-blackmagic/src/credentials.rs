@@ -25,6 +25,7 @@ pub const MOST_BYTES: usize = CRED_MAX_CREDENTIAL_BLOB_SIZE as usize;
 struct Entry(*mut CREDENTIALW);
 
 impl Drop for Entry {
+    /// Frees the entry.
     fn drop(&mut self) {
         // SAFETY: The system made it, and nothing uses it afterwards.
         unsafe { CredFree(self.0.cast_const().cast()) };
@@ -87,6 +88,7 @@ pub fn delete(name: &str) -> io::Result<bool> {
     }
 }
 
+/// Whether there's no such entry.
 fn is_missing(error: &Error) -> bool {
     error.code() == ERROR_NOT_FOUND.to_hresult()
 }

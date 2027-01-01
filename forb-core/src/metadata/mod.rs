@@ -1,25 +1,64 @@
+//! Lists from servers, saved so that they work offline and aren't loaded each time.
+
+mod sidecar;
+
 use std::{
-    fs,
+    fmt, fs,
     path::{Path, PathBuf},
+    time::Duration,
 };
 
 use serde::de::DeserializeOwned;
 use tracing::{trace, warn};
 
-mod item;
-mod kind;
-mod sidecar;
-
-pub(crate) use item::MetadataItem;
-pub use kind::MetadataKind;
-
 use crate::{
-    Forb, ForbResult,
+    Dir, Forb, ForbResult, JavaVendor, LoaderKind,
     download::{Ensured, RemoteFile},
-    metadata::sidecar::Sidecar,
 };
+use sidecar::Sidecar;
 
-fn parse_json<T: DeserializeOwned>(path: &Path) -> ForbResult<T> {
+/// Which list something is about, for messages.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MetadataKind {
+    /// Every version of Minecraft.
+    VersionManifest,
+    /// Mojang's own Javas.
+    JavaRuntimes,
+    /// Javas that someone else than Mojang made.
+    Javas(JavaVendor),
+    LoaderVersions(LoaderKind),
+}
+
+impl fmt::Display for MetadataKind {
+    /// Writes the kind for messages, e.g., "version manifest".
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            MetadataKind::VersionManifest => f.write_str("version manifest"),
+            MetadataKind::JavaRuntimes => f.write_str("Java runtime list"),
+            MetadataKind::Javas(vendor) => write!(f, "list of Javas from {}", vendor.id()),
+            MetadataKind::LoaderVersions(loader) => write!(f, "list of {loader} versions"),
+        }
+    }
+}
+
+/// A list from a server that `load_metadata` saves in the cache.
+pub(crate) trait MetadataItem: Sync {
+    /// What the JSON parses into.
+    type Output: DeserializeOwned + Send + 'static;
+
+    /// What it is, for messages about it.
+    fn kind(&self) -> MetadataKind;
+
+    /// Where it comes from and where it's cached, though `load_metadata` replaces `etag` and
+    /// `validate`.
+    fn remote_file(&self, dir: &Dir) -> RemoteFile;
+
+    /// How long the cached copy is used without asking the server.
+    fn max_age(&self) -> Duration;
+}
+
+/// Reads and parses a JSON file, blocking.
+pub(crate) fn parse_json<T: DeserializeOwned>(path: &Path) -> ForbResult<T> {
     Ok(serde_json::from_slice(&fs::read(path)?)?)
 }
 
@@ -48,17 +87,17 @@ impl Forb {
             return Ok(value);
         }
 
-        let etag = sidecar.and_then(|it| it.etag);
+        let saved_etag = sidecar.and_then(|it| it.etag);
         let file = RemoteFile {
-            etag: etag.clone(),
+            etag: saved_etag.clone(),
             validate: Some(|path| parse_json::<I::Output>(path).is_ok()),
             ..file
         };
 
-        let fetched = match self.ensure(&file).await {
+        let new_sidecar = match self.ensure(&file).await {
             Ok(Ensured::Downloaded { etag }) => Some(Sidecar::now(etag)),
-            Ok(Ensured::NotModified) => Some(Sidecar::now(etag)),
-            Ok(Ensured::AlreadyValid) => None, // Its hash matched, no fetch happened.
+            Ok(Ensured::NotModified) => Some(Sidecar::now(saved_etag)),
+            Ok(Ensured::AlreadyValid) => None, // Its hash matched, so nobody was asked.
             Err(error) => {
                 let Ok(value) = read_json(cache_file).await else {
                     return Err(error);
@@ -68,8 +107,8 @@ impl Forb {
             }
         };
 
-        // After the file, a crash in between only costs another fetch.
-        if let Some(sidecar) = fetched
+        // After the file, so that a crash in between only costs another fetch.
+        if let Some(sidecar) = new_sidecar
             && let Err(error) = sidecar.write(dir, &cache_file).await
         {
             warn!("can't save when the {kind} was fetched: {error}");
@@ -79,9 +118,9 @@ impl Forb {
     }
 }
 
-/// Marks `cache_file` as fetched just now.
+/// Marks `cache_file` as fetched just now, so that a test doesn't need the internet.
 #[cfg(all(test, unix))]
-pub(crate) fn mark_fresh(dir: &crate::Dir, cache_file: &Path) {
+pub(crate) fn mark_fresh(dir: &Dir, cache_file: &Path) {
     futures::executor::block_on(Sidecar::now(None).write(dir, cache_file)).unwrap();
 }
 

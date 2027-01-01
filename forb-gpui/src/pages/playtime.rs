@@ -1,9 +1,11 @@
+//! The page with the time that everything was played.
+
 use std::time::Duration;
 
 use forb_core::{Day, Instance};
 use gpui_kit::{
     base::LogicalStyledExt,
-    component::{IconName, button::Button, tooltip::Tooltip},
+    component::{IconName, button::Button},
     *,
 };
 
@@ -17,7 +19,9 @@ use crate::{
 
 /// How many days the chart shows.
 pub(super) const DAYS: usize = 30;
+/// How high the chart is.
 const CHART_HEIGHT: f32 = 130.;
+/// The least time that a bar of full height stands for.
 const LEAST_SCALE: Duration = Duration::from_mins(10);
 
 /// How long every instance was played.
@@ -32,7 +36,7 @@ pub(crate) fn playtime(store: &Store, window: &Window, cx: &App) -> impl IntoEle
         .map(|(index, it)| row(index, it, longest.unwrap_or_default(), cx));
     let empty = instances
         .is_empty()
-        .then(|| widgets::quiet(texts.playtime_empty, cx));
+        .then(|| widgets::quiet(texts.news.playtime_empty, cx));
     let days = store.forb.playtime_by_day(DAYS);
     let has_days = days.iter().any(|it| !it.1.is_zero());
 
@@ -41,17 +45,18 @@ pub(crate) fn playtime(store: &Store, window: &Window, cx: &App) -> impl IntoEle
     let rows = div().flex().flex_col().gap(px(4.)).children(rows);
     let body = widgets::columns(widgets::is_wide(window), left, vec![rows], cx);
     let total = widgets::worth_time(total)
-        .map(|it| widgets::heading(15., (texts.time_played)(it)).text_color(look(cx).title));
+        .map(|it| widgets::heading(15., (texts.common.time_played)(it)).text_color(look(cx).title));
     let support = Button::new("support")
         .icon(IconName::Heart)
-        .label(texts.support_creators)
+        .label(texts.common.support_creators)
         .on_click(ui::open(Page::Support));
-    let header = widgets::header(texts.playtime, cx)
+    let header = widgets::header(texts.common.playtime, cx)
         .children(total)
         .child(widgets::header_button(support, cx));
     widgets::page("playtime", header, body, cx)
 }
 
+/// A bar for each day, and the sum of them.
 pub(super) fn chart(days: &[(Day, Duration)], height: f32, cx: &App) -> Div {
     let texts = texts(cx);
     // A few minutes shouldn't look like a long day.
@@ -71,8 +76,12 @@ pub(super) fn chart(days: &[(Day, Duration)], height: f32, cx: &App) -> Div {
         } else {
             look(cx).green
         };
-        let label: SharedString =
-            format!("{} · {}", (texts.day)(*day), (texts.duration)(*time)).into();
+        let label: SharedString = format!(
+            "{} · {}",
+            (texts.common.day)(*day),
+            (texts.common.duration)(*time)
+        )
+        .into();
         div()
             .id(("day", index))
             .flex_1()
@@ -80,11 +89,11 @@ pub(super) fn chart(days: &[(Day, Duration)], height: f32, cx: &App) -> Div {
             .flex()
             .flex_col()
             .justify_end()
-            .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+            .tooltip(widgets::tooltip(label))
             .child(div().h(px(bar)).rounded(px(3.)).bg(color))
     });
     let edge = |day: Option<&(Day, Duration)>| {
-        let day = day.map(|it| (texts.day)(it.0)).unwrap_or_default();
+        let day = day.map(|it| (texts.common.day)(it.0)).unwrap_or_default();
         widgets::note(day, cx)
     };
     div()
@@ -94,8 +103,8 @@ pub(super) fn chart(days: &[(Day, Duration)], height: f32, cx: &App) -> Div {
         .child(
             widgets::row(cx)
                 .justify_between()
-                .child(widgets::subtitle((texts.last_days)(DAYS)))
-                .child(widgets::note((texts.duration)(sum), cx)),
+                .child(widgets::subtitle((texts.news.last_days)(DAYS)))
+                .child(widgets::note((texts.common.duration)(sum), cx)),
         )
         .child(
             div()
@@ -113,6 +122,7 @@ pub(super) fn chart(days: &[(Day, Duration)], height: f32, cx: &App) -> Div {
         )
 }
 
+/// One instance with its time, compared to the longest.
 fn row(index: usize, instance: &Instance, longest: Duration, cx: &App) -> impl IntoElement {
     let texts = texts(cx);
     let part = instance.time_played.as_secs_f32() / longest.as_secs_f32().max(1.);
@@ -145,7 +155,7 @@ fn row(index: usize, instance: &Instance, longest: Duration, cx: &App) -> impl I
                 ),
         )
         .child(
-            widgets::note((texts.duration)(instance.time_played), cx)
+            widgets::note((texts.common.duration)(instance.time_played), cx)
                 .w(px(90.))
                 .text_end(cx),
         )

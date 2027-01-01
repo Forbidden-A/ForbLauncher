@@ -13,10 +13,10 @@ use crate::{
     http::{ApiBody, ApiRequest, ApiResponse, Network},
 };
 
-/// The second one is what makes Microsoft send a refresh token.
+/// What Forb asks for, where the second one makes Microsoft send a refresh token.
 const SCOPE: &str = "XboxLive.signin offline_access";
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
-/// Used if the server doesn't say.
+/// How long to wait before asking again if Microsoft doesn't say.
 const DEFAULT_INTERVAL: Duration = Duration::from_secs(5);
 /// How much slower to ask each time the server wants it.
 const SLOW_DOWN: Duration = Duration::from_secs(5);
@@ -43,6 +43,7 @@ pub(super) struct MicrosoftTokens {
     pub(super) refresh_token: Secret,
 }
 
+/// Microsoft's answer if it doesn't give what Forb asked for.
 #[derive(Deserialize)]
 struct Refusal {
     error: String,
@@ -56,6 +57,7 @@ fn app(network: &Network) -> String {
     own.unwrap_or_else(|| NetworkSettings::MICROSOFT_APP.into())
 }
 
+/// Asks Microsoft for a code that the player can sign in with.
 pub(super) async fn request_code(
     network: &Network,
     endpoints: &Endpoints,
@@ -150,10 +152,12 @@ pub(super) async fn refresh(
     }
 }
 
+/// A request for tokens with `fields`.
 fn token_request(endpoints: &Endpoints, fields: Vec<(&'static str, String)>) -> ApiRequest {
     form(format!("{}/token", endpoints.microsoft), fields)
 }
 
+/// A request that sends `fields` like a form on a website.
 fn form(origin: String, fields: Vec<(&'static str, String)>) -> ApiRequest {
     ApiRequest {
         origin,
@@ -162,11 +166,13 @@ fn form(origin: String, fields: Vec<(&'static str, String)>) -> ApiRequest {
     }
 }
 
+/// Why Microsoft refused, if the answer says so.
 fn refusal(answer: &ApiResponse) -> Option<Refusal> {
     serde_json::from_str(&answer.body).ok()
 }
 
-/// Microsoft's error texts name the problem with the app, and hold no secrets.
+/// The error for an answer without tokens, with Microsoft's text, which names the problem with
+/// the app and holds no secrets.
 fn app_refused(answer: &ApiResponse) -> ForbError {
     match refusal(answer) {
         Some(refusal) if !is_busy(answer.status) => {

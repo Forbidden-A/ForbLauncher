@@ -12,6 +12,7 @@ use crate::{
     platform::{ContentFile, InstalledProject, Platform, modrinth::Hashes},
 };
 
+/// The version of the format that Forb knows.
 const FORMAT: u32 = 1;
 /// The only places that packs on Modrinth can download from.
 const HOSTS: [&str; 4] = [
@@ -21,6 +22,7 @@ const HOSTS: [&str; 4] = [
     "gitlab.com",
 ];
 
+/// `modrinth.index.json`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Index {
@@ -53,6 +55,7 @@ enum Side {
     Unsupported,
 }
 
+/// Reads the text of a `modrinth.index.json`.
 pub(super) fn read(text: &str) -> ForbResult<PackContents> {
     let index: Index = serde_json::from_str(text)?;
     if index.format_version != FORMAT {
@@ -80,14 +83,14 @@ pub(super) fn read(text: &str) -> ForbResult<PackContents> {
         version_id: version_id.ok_or_else(|| broken("it has no version of Minecraft"))?,
         loader,
         memory_mb: None,
-        numbers: Vec::new(),
+        listed_files: Vec::new(),
         files: files.collect::<ForbResult<_>>()?,
         overrides: vec!["overrides".into(), "client-overrides".into()],
     })
 }
 
 impl File {
-    /// `None` if only servers need it.
+    /// The file for an instance, or `None` if only servers need it.
     fn into_content(self) -> Option<ForbResult<ContentFile>> {
         let side = self.env.map(|it| it.client);
         if side == Some(Side::Unsupported) {
@@ -114,7 +117,7 @@ impl File {
     }
 }
 
-/// Modrinth's addresses say whose file it is.
+/// The version of a project that a file from Modrinth belongs to, which its address says.
 fn origin(url: &str) -> Option<InstalledProject> {
     let path = url.strip_prefix("https://cdn.modrinth.com/data/")?;
     let mut parts = path.split('/');

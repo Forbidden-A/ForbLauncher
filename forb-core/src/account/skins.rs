@@ -10,25 +10,30 @@ use serde::Deserialize;
 use serde_json::json;
 use tracing::{info, warn};
 
-use super::{AccountId, Drawing, SignInError, figure::head_of, secret::Secret};
+use super::{
+    AccountId, Drawing, SignInError, figure::head_of, minecraft::as_player, secret::Secret,
+};
 use crate::{
     Forb, ForbError, ForbResult, NetworkError,
-    http::{ApiBody, ApiRequest, ApiResponse},
+    http::{ApiBody, ApiResponse},
     if_there::IfThere,
     trash::move_to_trash,
+    write::is_same_file,
     write::write_safe,
 };
 
+/// Where Mojang tells the ID of the player with a name.
 const PROFILES: &str = "https://api.mojang.com/users/profiles/minecraft";
 /// How the file of a saved skin with thin arms ends.
 const SLIM: &str = ".slim.png";
+/// How every PNG starts.
 const PNG: [u8; 4] = [0x89, b'P', b'N', b'G'];
 
-/// Whether it's a PNG with a size that Minecraft takes.
+/// Whether `png` is a PNG with a size that Minecraft takes.
 pub(super) fn is_skin(png: &[u8]) -> bool {
     // The size is the first thing after the name of the first part.
-    let size = |at: usize| Some(u32::from_be_bytes(png.get(at..at + 4)?.try_into().ok()?));
-    let size = (size(16), size(20));
+    let number_at = |at: usize| Some(u32::from_be_bytes(png.get(at..at + 4)?.try_into().ok()?));
+    let size = (number_at(16), number_at(20));
     png.starts_with(&PNG) && [(Some(64), Some(64)), (Some(64), Some(32))].contains(&size)
 }
 
@@ -141,6 +146,7 @@ struct Refusal {
     message: Option<String>,
 }
 
+/// Fails if Minecraft's services refused a change.
 fn checked(answer: &ApiResponse) -> ForbResult<()> {
     let status = answer.status;
     match status {
@@ -177,12 +183,14 @@ fn file_of(name: &str, slim: bool) -> String {
 }
 
 impl Forb {
+    /// The token of `account`, failing if they have to sign in.
     async fn token_of(&self, account: &AccountId) -> ForbResult<Secret> {
         let found = self.account_to_play(Some(account)).await?;
         let token = found.and_then(|it| it.token);
         token.ok_or(ForbError::NotSignedIn)
     }
 
+    /// Calls `path` of the profile's API as `account`, failing if Minecraft refuses.
     async fn call_minecraft(
         &self,
         account: &AccountId,
@@ -191,11 +199,7 @@ impl Forb {
     ) -> ForbResult<ApiResponse> {
         let token = self.token_of(account).await?;
         let api = &self.inner.accounts.endpoints.minecraft;
-        let request = ApiRequest {
-            origin: format!("{api}/minecraft/profile{path}"),
-            headers: vec![("Authorization", format!("Bearer {}", token.expose()))],
-            body,
-        };
+        let request = as_player(format!("{api}/minecraft/profile{path}"), &token, body);
         let answer = self.inner.network.call(request).await?;
         checked(&answer)?;
         Ok(answer)
@@ -213,11 +217,11 @@ impl Forb {
             }),
             None => None,
         };
-        let capes = found.capes.into_iter().map(|it| Cape {
-            url: with_https(&it.url),
-            active: it.state == "ACTIVE",
-            name: it.alias,
-            id: it.id,
+        let capes = found.capes.into_iter().map(|cape| Cape {
+            url: with_https(&cape.url),
+            active: cape.state == "ACTIVE",
+            name: cape.alias,
+            id: cape.id,
         });
         Ok(Looks {
             skin,
@@ -228,9 +232,9 @@ impl Forb {
     /// Gives an account a skin that everyone sees.
     pub async fn wear_skin(&self, account: &AccountId, skin: &Skin) -> ForbResult<()> {
         let variant = if skin.slim { "slim" } else { "classic" };
-        let body = ApiBody::Files {
+        let body = ApiBody::FormWithPng {
             fields: vec![("variant", variant.into())],
-            file: ("file", "skin.png".into(), skin.png.clone()),
+            png: ("file", "skin.png".into(), skin.png.clone()),
         };
         self.call_minecraft(account, "/skins", body).await?;
         self.keep_skin(account, &skin.png).await;
@@ -270,7 +274,7 @@ impl Forb {
         self.skin_by_id(&player.id).await
     }
 
-    /// The skin that everyone sees on the player with this UUID, or `None` for a usual
+    /// The skin that everyone sees on the player with this UUID, or `None` for a default
     /// one.
     async fn skin_by_id(&self, id: &str) -> ForbResult<Option<Skin>> {
         let origin = format!("{}/{id}", self.inner.accounts.endpoints.sessions);
@@ -282,8 +286,8 @@ impl Forb {
         else {
             return Ok(None);
         };
-        let textures = BASE64_STANDARD.decode(textures.value).unwrap_or_default();
-        let textures: Textures = serde_json::from_slice(&textures)?;
+        let textures_json = BASE64_STANDARD.decode(textures.value).unwrap_or_default();
+        let textures: Textures = serde_json::from_slice(&textures_json)?;
         let Some(skin) = textures.textures.skin else {
             return Ok(None);
         };
@@ -318,7 +322,7 @@ impl Forb {
         }
     }
 
-    /// The player's own collection.
+    /// Every skin in the player's collection, by name.
     pub async fn saved_skins(&self) -> ForbResult<Vec<SavedSkin>> {
         let folder = self.inner.dir.skins();
         blocking::unblock(move || {
@@ -382,9 +386,7 @@ impl Forb {
         let from = skin.path.clone();
         let to = from.with_file_name(file_of(name, skin.slim));
         blocking::unblock(move || {
-            // "A.png" is the same file as "a.png" on most Macs.
-            let is_same = fs::canonicalize(&to).ok() == fs::canonicalize(&from).ok();
-            if to.exists() && !is_same {
+            if to.exists() && !is_same_file(&to, &from) {
                 let name = to.file_name().unwrap_or_default().to_string_lossy();
                 return Err(ForbError::NameTaken(name.into_owned()));
             }
@@ -395,6 +397,7 @@ impl Forb {
         .await
     }
 
+    /// Moves a saved skin to the Trash.
     pub async fn delete_skin(&self, skin: &SavedSkin) -> ForbResult<()> {
         let path = skin.path.clone();
         blocking::unblock(move || move_to_trash(&path).map(drop)).await?;

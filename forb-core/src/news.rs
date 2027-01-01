@@ -7,6 +7,7 @@ use serde::{Deserialize, de::DeserializeOwned};
 
 use crate::{Forb, ForbResult, PageText, http::ApiBody};
 
+/// Where Mojang's launcher gets its news.
 const ROOT: &str = "https://launchercontent.mojang.com";
 
 /// An article about Minecraft.
@@ -75,6 +76,7 @@ struct Notes {
 }
 
 impl Forb {
+    /// Gets a JSON file with news.
     async fn ask_mojang<T: DeserializeOwned>(&self, path: &str) -> ForbResult<T> {
         let origin = format!("{ROOT}/v2/{path}");
         self.inner.network.ask_json(origin, ApiBody::None).await
@@ -87,12 +89,14 @@ impl Forb {
             .entries
             .into_iter()
             .filter(|it| it.category.contains("Java"));
-        let news = ours.map(|it| News {
-            title: it.title,
-            text: it.text,
-            date: it.date,
-            picture: it.news_page_image.map(|it| format!("{ROOT}{}", it.url)),
-            link: it.read_more_link,
+        let news = ours.map(|article| News {
+            title: article.title,
+            text: article.text,
+            date: article.date,
+            picture: article
+                .news_page_image
+                .map(|it| format!("{ROOT}{}", it.url)),
+            link: article.read_more_link,
         });
         Ok(news.collect())
     }
@@ -100,18 +104,19 @@ impl Forb {
     /// What's new in each version of Minecraft, the newest first.
     pub async fn release_notes(&self) -> ForbResult<Vec<ReleaseNotes>> {
         let found: Entries<NotesEntry> = self.ask_mojang("javaPatchNotes.json").await?;
-        let notes = found.entries.into_iter().map(|it| ReleaseNotes {
-            version_id: it.version,
-            title: it.title,
-            is_release: it.kind == "release",
-            date: it.date.map(Into::into),
-            picture: it.image.map(|it| format!("{ROOT}{}", it.url)),
-            summary: it.short_text,
-            path: it.content_path,
+        let notes = found.entries.into_iter().map(|entry| ReleaseNotes {
+            version_id: entry.version,
+            title: entry.title,
+            is_release: entry.kind == "release",
+            date: entry.date.map(Into::into),
+            picture: entry.image.map(|it| format!("{ROOT}{}", it.url)),
+            summary: entry.short_text,
+            path: entry.content_path,
         });
         Ok(notes.collect())
     }
 
+    /// Loads the text of some release notes.
     pub async fn read_release_notes(&self, notes: &ReleaseNotes) -> ForbResult<PageText> {
         let found: Notes = self.ask_mojang(&notes.path).await?;
         Ok(PageText::Html(found.body))

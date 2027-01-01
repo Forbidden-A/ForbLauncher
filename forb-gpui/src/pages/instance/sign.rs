@@ -27,26 +27,29 @@ use crate::{
 
 /// How high the part of the window is that shows.
 const SHOWN: Pixels = px(340.);
-/// With the flower box, which hangs over the lower edge.
+/// How high it is with the flower box, which hangs over the lower edge.
 const HEIGHT: Pixels = px(350.);
 /// The frame around the picture.
 const FRAME: Pixels = px(10.);
+/// How high the picture is, whose lower part is hidden.
 const PICTURE_HEIGHT: Pixels = px(362.);
+/// How high the flower box is.
 const FLOWERS_HEIGHT: f32 = 86.;
 /// How wide the window is that has all of its flowers.
 const FULL_WIDTH: f32 = 1244.;
-/// Wide enough for the buttons in German.
+/// How wide the sign is, enough for the buttons in German.
 const SIGN: Pixels = px(524.);
+/// How high the sign is.
 const SIGN_HEIGHT: Pixels = px(204.);
-/// How much of that are texts.
+/// How much of the sign's height are texts.
 const SIGN_TEXTS: Pixels = px(80.);
-/// Where the sign is.
+/// How far the sign is from the edges of the window.
 const SIGN_FROM: Pixels = px(30.);
-/// Longer names get smaller letters.
+/// How many letters a name can have before they get smaller.
 const LONG_NAME: usize = 16;
 
 impl InstancePage {
-    /// `over` is shown on the free part of the glass.
+    /// The wide window, with `over` on the free part of its glass.
     pub(super) fn window(
         &mut self,
         instance: &Instance,
@@ -64,8 +67,8 @@ impl InstancePage {
         let state = store.play_state(&self.id);
         let frame = FrameLook::of(instance, state, cx);
         // While the player resizes the window, the old picture fills it without its edges.
-        let picture = store.window(&self.id, Place::Wide).map(|it| {
-            img(it)
+        let picture = store.window(&self.id, Place::Wide).map(|picture| {
+            img(picture)
                 .absolute()
                 .left(FRAME)
                 .top(FRAME)
@@ -125,6 +128,7 @@ impl InstancePage {
             .children(over)
     }
 
+    /// The sign with the name, the version and the buttons.
     fn sign(
         &self,
         instance: &Instance,
@@ -147,16 +151,16 @@ impl InstancePage {
             .border_0()
             .font_weight(FontWeight::SEMIBOLD)
             .icon(Icon::new(IconName::SlidersHorizontal).with_size(px(16.)))
-            .label(texts.instance_options)
+            .label(texts.instance.instance_options)
             .on_click(cx.listener(|this, _, window, cx| {
                 this.open_large(Some(Large::Settings), window, cx);
             }));
-        let folder = button("folder", IconName::Folder, texts.open_folder).on_click(cx.listener(
-            |this, _, _, cx| {
+        let folder = button("folder", IconName::Folder, texts.common.open_folder).on_click(
+            cx.listener(|this, _, _, cx| {
                 this.store
                     .update(cx, |store, cx| store.show_folder(&this.id, cx));
-            },
-        ));
+            }),
+        );
         let buttons = widgets::row(cx)
             .gap(px(8.))
             .child(play(instance, state, store, cx))
@@ -208,14 +212,14 @@ fn facts(instance: &Instance, state: PlayState, store: &Store, cx: &App) -> Vec<
     let since = store.games.get(&instance.id).and_then(|it| it.started_at);
     let last = match (state, since, instance.last_played) {
         (PlayState::Running, Some(since), _) => {
-            (texts.playing_for)(&(texts.duration)(widgets::since(since)))
+            (texts.instance.playing_for)(&(texts.common.duration)(widgets::since(since)))
         }
-        (_, _, Some(time)) => (texts.played_on)(Day::of(time)),
-        (_, _, None) => texts.not_played.into(),
+        (_, _, Some(time)) => (texts.common.played_on)(Day::of(time)),
+        (_, _, None) => texts.common.not_played.into(),
     };
     let total = widgets::worth_time(instance.time_played);
     let total = total.filter(|_| store.settings.appearance.shows_playtime());
-    let total = total.map(texts.time_played);
+    let total = total.map(texts.common.time_played);
     version.into_iter().chain([last]).chain(total).collect()
 }
 
@@ -226,7 +230,9 @@ fn play(
     store: &Store,
     cx: &App,
 ) -> impl IntoElement + use<> {
+    /// How high the button is with the edge below it.
     const HIGH: Pixels = px(58.);
+    /// How high that edge is.
     const EDGE: Pixels = px(7.);
     let (icon, name) = widgets::play_action(state, cx);
     let chunk = Chunk::accent(cx);
@@ -245,7 +251,7 @@ fn play(
         .when(is_ready || is_running, |it| it.rounded_e(px(0.), cx))
         .disabled(state == PlayState::Quitting)
         .accessibility_label(name)
-        .when(cancels, |it| it.tooltip(texts(cx).cancel))
+        .when(cancels, |it| it.tooltip(texts(cx).common.cancel))
         .child(
             widgets::row(cx)
                 .gap(px(11.))
@@ -258,10 +264,10 @@ fn play(
     } else {
         is_running.then(|| running_menu(&instance.id, chunk, HIGH - EDGE, cx).into_any_element())
     };
-    let other = other.map(|it| {
+    let other = other.map(|menu| {
         widgets::row(cx)
             .child(div().w(px(1.)).h(HIGH - EDGE).bg(black().opacity(0.18)))
-            .child(it)
+            .child(menu)
     });
     widgets::row(cx)
         .items_start()
@@ -273,39 +279,31 @@ fn play(
         .children(other)
 }
 
-/// What else can be done next to Stop.
+/// The button next to Stop with what else can be done.
 fn running_menu(
     id: &InstanceId,
     chunk: Chunk,
     height: Pixels,
     cx: &App,
 ) -> impl IntoElement + use<> {
-    let (id, name) = (id.clone(), texts(cx).more_ways_to_play);
-    Button::new("running-menu")
-        .custom(chunk.variant(cx))
-        .bg(chunk.face)
-        .w(px(44.))
-        .h(height)
-        .p_0()
-        .rounded(RADIUS)
-        .rounded_s(px(0.), cx)
-        .icon(Icon::new(IconName::ChevronDown).with_size(px(16.)))
-        .tooltip(name)
-        .accessibility_label(name)
-        .dropdown_menu(move |menu, window, cx| {
-            let restart = ui::asking_item(texts(cx).restart, &id, ask_to_restart);
+    let id = id.clone();
+    let name = texts(cx).instance.more_ways_to_play;
+    widgets::menu_beside("running-menu", name, chunk, height, cx).dropdown_menu(
+        move |menu, window, cx| {
+            let restart = ui::asking_item(texts(cx).common.restart, &id, ask_to_restart);
             beside_menu(menu.item(restart), &id, window, cx)
-        })
+        },
+    )
 }
 
 /// Asks first, since the player loses their place in the game.
 fn ask_to_restart(id: &InstanceId, window: &mut Window, cx: &mut App) {
     let (texts, id) = (texts(cx), id.clone());
     ui::confirm(
-        texts.restart_question,
-        texts.restart_details,
-        texts.restart,
-        false,
+        texts.instance.restart_question,
+        texts.instance.restart_details,
+        texts.common.restart,
+        ui::Risk::Harmless,
         move |_, cx| Store::global(cx).update(cx, |store, cx| store.restart(&id, cx)),
         window,
         cx,

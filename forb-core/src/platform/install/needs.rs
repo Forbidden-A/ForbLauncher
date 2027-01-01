@@ -22,6 +22,7 @@ pub(crate) struct Needed<'a> {
 }
 
 impl<'a> Needed<'a> {
+    /// Starts with nothing needed.
     pub(in crate::platform) fn new(instance: &'a Instance, record: &'a ContentRecord) -> Self {
         Self {
             instance,
@@ -32,7 +33,8 @@ impl<'a> Needed<'a> {
         }
     }
 
-    /// Whether nothing is left to do for something that's needed.
+    /// Whether nothing is left to do for a project that's needed, noting it as used if the instance
+    /// has it.
     fn has(&mut self, project: &ProjectKey) -> bool {
         if self.seen.contains(project) {
             return true;

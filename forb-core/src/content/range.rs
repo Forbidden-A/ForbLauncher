@@ -1,8 +1,9 @@
-//! Which versions of Minecraft a mod says it works with.
+//! Whether a version of Minecraft or of a mod is in a range, in the formats of mod loaders.
 
 use std::cmp::Ordering;
 
-/// Compares "1.21" with "1.21.0", or `None` if one isn't made of numbers, e.g., a snapshot.
+/// Compares two versions, where "1.21" is "1.21.0", or returns `None` if one isn't made of
+/// numbers, e.g., a snapshot.
 fn compare(a: &str, b: &str) -> Option<Ordering> {
     let numbers = |text: &str| -> Option<Vec<u32>> {
         // What's after it only tells builds apart.
@@ -16,8 +17,8 @@ fn compare(a: &str, b: &str) -> Option<Ordering> {
     Some(a.cmp(&b))
 }
 
-/// The version after every one that starts like the first `count` numbers of `version`.
-fn next(version: &str, count: usize) -> Option<String> {
+/// The first version after all that start with the first `count` numbers of `version`.
+fn end_of(version: &str, count: usize) -> Option<String> {
     let version = version.split(['-', '+']).next()?;
     let mut numbers: Vec<u32> = version
         .split('.')
@@ -47,21 +48,40 @@ pub(super) fn in_fabric_range(version: &str, range: &str) -> Option<bool> {
         fits &= match (operator, wildcard) {
             (_, Some(0)) => true,
             (_, Some(count)) => {
-                let start: Vec<_> = wanted.split('.').take(count).collect();
-                let start = start.join(".");
-                is_from_to(&start, &next(&start, count)?)?
+                let parts: Vec<_> = wanted.split('.').take(count).collect();
+                let start = parts.join(".");
+                is_from_to(&start, &end_of(&start, count)?)?
             }
             (">=", _) => compare(version, wanted)?.is_ge(),
             (">", _) => compare(version, wanted)?.is_gt(),
             ("<=", _) => compare(version, wanted)?.is_le(),
             ("<", _) => compare(version, wanted)?.is_lt(),
-            ("~", _) => is_from_to(wanted, &next(wanted, 2)?)?,
-            ("^", _) => is_from_to(wanted, &next(wanted, 1)?)?,
+            ("~", _) => is_from_to(wanted, &end_of(wanted, 2)?)?,
+            ("^", _) => is_from_to(wanted, &end_of(wanted, 1)?)?,
             ("" | "=", _) => compare(version, wanted)?.is_eq(),
             _ => return None,
         };
     }
     Some(fits)
+}
+
+/// Whether `version` comes after `start`, or is the same if that's `included`, where an empty
+/// `start` has no limit, or `None` if Forb can't tell.
+fn is_after(version: &str, start: &str, included: bool) -> Option<bool> {
+    if start.is_empty() {
+        return Some(true);
+    }
+    let order = compare(version, start)?;
+    Some(order.is_gt() || (included && order.is_eq()))
+}
+
+/// Like `is_after`, for the end of a range.
+fn is_before(version: &str, end: &str, included: bool) -> Option<bool> {
+    if end.is_empty() {
+        return Some(true);
+    }
+    let order = compare(version, end)?;
+    Some(order.is_lt() || (included && order.is_eq()))
 }
 
 /// Whether `version` is in a range like Maven's, e.g., "[1.21,1.22)", or `None` if Forb
@@ -78,21 +98,8 @@ pub(super) fn in_maven_range(version: &str, range: &str) -> Option<bool> {
         let (from_included, to_included) = (&rest[start..=start] == "[", &rest[end..=end] == "]");
         let fits = match inside.split_once(',') {
             Some((from, to)) => {
-                let (from, to) = (from.trim(), to.trim());
-                let after = match from {
-                    "" => true,
-                    from => {
-                        let order = compare(version, from)?;
-                        order.is_gt() || (from_included && order.is_eq())
-                    }
-                };
-                let before = match to {
-                    "" => true,
-                    to => {
-                        let order = compare(version, to)?;
-                        order.is_lt() || (to_included && order.is_eq())
-                    }
-                };
+                let after = is_after(version, from.trim(), from_included)?;
+                let before = is_before(version, to.trim(), to_included)?;
                 after && before
             }
             None => compare(version, inside)?.is_eq(),

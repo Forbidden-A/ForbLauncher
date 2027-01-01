@@ -3,7 +3,7 @@
 use forb_core::PageText;
 use gpui_kit::{component::text::TextView, *};
 
-use crate::viewer::{self, Shown, Source};
+use crate::dialogs::viewer::{self, Shown, Source};
 
 /// A text of a website, where a click on a picture enlarges it.
 pub(crate) fn website_text(id: String, text: &PageText) -> TextView {
@@ -24,8 +24,8 @@ pub(crate) fn website_text(id: String, text: &PageText) -> TextView {
                 cx.open_url(link);
                 return;
             };
-            let shown = pictures.iter().map(|it| Shown {
-                source: Source::Website(it.clone()),
+            let shown = pictures.iter().map(|address| Shown {
+                source: Source::Website(address.clone()),
                 title: None,
             });
             viewer::show(shown.collect(), index, window, cx);
@@ -67,6 +67,7 @@ fn link_pictures(text: &str, is_markdown: bool) -> (String, Vec<String>) {
     (linked, pictures)
 }
 
+/// Whether `text` starts with `start`, in small or capital letters.
 fn starts_with(text: &str, start: &str) -> bool {
     let begin = text.get(..start.len());
     begin.is_some_and(|it| it.eq_ignore_ascii_case(start))
@@ -100,6 +101,7 @@ fn html_picture(text: &str) -> Option<(&str, &str)> {
     is_address(url).then_some((tag, url))
 }
 
+/// Whether `text` is only an address without anything odd in it.
 fn is_address(text: &str) -> bool {
     text.starts_with("https://") && !text.contains(['"', '<', '>', '('])
 }

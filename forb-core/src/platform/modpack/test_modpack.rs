@@ -1,3 +1,5 @@
+//! Tests for installing modpacks and changing their versions.
+
 use std::{fs, path::Path};
 
 use futures::executor::block_on;

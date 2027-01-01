@@ -97,6 +97,7 @@ pub(crate) struct Archive {
 }
 
 impl Archive {
+    /// A new zip that ends up at `to`.
     pub(crate) fn new(to: &Path) -> ForbResult<Self> {
         let folder = to.parent().unwrap_or(to);
         let file = NamedTempFile::new_in(folder)?;
@@ -106,6 +107,7 @@ impl Archive {
         })
     }
 
+    /// Starts a file in the zip, compressed unless its kind already is.
     fn start(&mut self, name: &str, size: u64) -> ForbResult<()> {
         let method = if PACKED.iter().any(|it| name.ends_with(it)) {
             CompressionMethod::Stored
@@ -118,19 +120,23 @@ impl Archive {
         self.writer.start_file(name, options).map_err(failed)
     }
 
+    /// Adds a file with `text`.
     pub(crate) fn text(&mut self, name: &str, text: &str) -> ForbResult<()> {
         self.bytes(name, text.as_bytes())
     }
 
+    /// Adds a file with `bytes`.
     pub(crate) fn bytes(&mut self, name: &str, bytes: &[u8]) -> ForbResult<()> {
         self.start(name, bytes.len() as u64)?;
         Ok(self.writer.write_all(bytes)?)
     }
 
+    /// Adds a file with `value` as JSON.
     pub(crate) fn json(&mut self, name: &str, value: &Value) -> ForbResult<()> {
         self.text(name, &serde_json::to_string_pretty(value)?)
     }
 
+    /// Adds a copy of the file at `path`.
     pub(crate) fn file(&mut self, name: &str, path: &Path) -> ForbResult<()> {
         let mut file = File::open(path)?;
         self.start(name, file.metadata()?.len())?;
@@ -138,6 +144,7 @@ impl Archive {
         Ok(())
     }
 
+    /// Finishes the zip and moves it into its place.
     pub(crate) fn finish(self) -> ForbResult<()> {
         let mut file = self.writer.finish().map_err(failed)?;
         file.rewind()?;
@@ -147,6 +154,7 @@ impl Archive {
     }
 }
 
+/// The error for a zip that can't be written.
 fn failed(error: ZipError) -> ForbError {
     io::Error::other(error).into()
 }

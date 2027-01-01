@@ -82,12 +82,14 @@ fn config_of(folder: &Path) -> Option<Config> {
     Some(ini::parse(&config))
 }
 
+/// Whether a setting is on.
 fn is_on(config: &Config, name: &str) -> bool {
     config.get(name).is_some_and(|it| it == "true")
 }
 
 impl Prism {
-    /// `None` if it isn't installed, blocking.
+    /// Looks for Prism Launcher or MultiMC in the usual places, returning `None` if it isn't
+    /// installed, blocking.
     pub(super) fn find(launcher: OtherLauncher) -> Option<Self> {
         let dirs = BaseDirs::new()?;
         let (home, data) = (dirs.home_dir(), dirs.data_dir());
@@ -108,10 +110,10 @@ impl Prism {
         Some(Self::at(root, config))
     }
 
-    /// Blocks.
+    /// The launcher whose files are in `root`, blocking.
     pub(super) fn at(root: PathBuf, config: &str) -> Self {
-        let config = fs::read_to_string(root.join(config)).unwrap_or_default();
-        let config = ini::parse(&config);
+        let config_text = fs::read_to_string(root.join(config)).unwrap_or_default();
+        let config = ini::parse(&config_text);
         Self { root, config }
     }
 
@@ -142,6 +144,7 @@ impl Prism {
         Ok(candidates)
     }
 
+    /// The folder with the instances, which the player can move.
     fn instances(&self) -> PathBuf {
         let folder = self.config.get("InstanceDir").filter(|it| !it.is_empty());
         // `join` keeps an absolute path as it is.
@@ -257,7 +260,7 @@ pub(super) fn exported_icon(folder: &Path) -> Option<PathBuf> {
     names.into_iter().find(|it| it.is_file())
 }
 
-/// Blocks.
+/// Reads an instance's name, versions and problems, blocking.
 fn read(path: &Path, folder: &str, config: &Config, launcher: OtherLauncher) -> ImportableInstance {
     let mut instance = ImportableInstance {
         launcher,
@@ -276,6 +279,7 @@ fn read(path: &Path, folder: &str, config: &Config, launcher: OtherLauncher) -> 
     instance
 }
 
+/// Takes over the versions of Minecraft and the mod loader, failing if Forb can't play them.
 fn read_pack(pack: Pack, instance: &mut ImportableInstance) -> Result<(), ImportProblem> {
     let parts = pack.components.into_iter().filter(|part| !part.disabled);
     for Component { uid, version, .. } in parts {

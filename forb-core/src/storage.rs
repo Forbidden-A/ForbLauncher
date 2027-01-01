@@ -9,9 +9,12 @@ use std::{
 use tracing::{error, info, warn};
 
 use crate::{
-    Forb, ForbError, ForbResult, InstanceId, dir::MOVED, game::copy_with_links, if_there::IfThere,
-    walk::size_of, write::replace,
+    Dir, Forb, ForbError, ForbResult, InstanceId, dir::MOVED, game::copy_with_links,
+    if_there::IfThere, walk::size_of, write::replace,
 };
+
+/// What stays where it was when everything else moves.
+const LEFT_BEHIND: [&str; 3] = ["forb.lock", "staging", MOVED];
 
 /// Files that Forb can download again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,6 +39,7 @@ pub struct Storage {
     pub parts: Vec<(StoragePart, u64)>,
 }
 
+/// Deletes a file or folder, blocking.
 fn delete(path: &Path) -> io::Result<()> {
     if path.is_dir() {
         fs::remove_dir_all(path)
@@ -43,9 +47,6 @@ fn delete(path: &Path) -> io::Result<()> {
         fs::remove_file(path)
     }
 }
-
-/// What stays where it was when everything else moves.
-const LEFT_BEHIND: [&str; 3] = ["forb.lock", "staging", MOVED];
 
 /// What moved from one folder to another, as pairs of the old and the new place.
 #[derive(Default)]
@@ -101,14 +102,14 @@ impl Moved {
     }
 }
 
-/// Moves everything from `from` to `to` and writes down in the folder `usual` where it is
+/// Moves everything from `from` to `to` and writes down in the folder `default_root` where it is
 /// now, or changes nothing if that fails, blocking.
-fn move_to(from: &Path, to: &Path, usual: &Path) -> io::Result<()> {
+fn move_to(from: &Path, to: &Path, default_root: &Path) -> io::Result<()> {
     let mut moved = Moved::default();
     let result = moved.move_all(from, to).and_then(|()| {
-        fs::create_dir_all(usual)?;
-        let pointer = usual.join(MOVED);
-        if to == usual {
+        fs::create_dir_all(default_root)?;
+        let pointer = default_root.join(MOVED);
+        if to == default_root {
             fs::remove_file(pointer).if_there().map(drop)
         } else {
             replace(&pointer, to.display().to_string().as_bytes())
@@ -121,12 +122,12 @@ fn move_to(from: &Path, to: &Path, usual: &Path) -> io::Result<()> {
     result
 }
 
-/// Fails if somebody else has files in `to`, where `usual` can have what Forb left behind when
+/// Fails if somebody else has files in `to`, where `default_root` can have what Forb left behind when
 /// it moved away, blocking.
-fn ensure_empty(to: &Path, usual: &Path) -> ForbResult<()> {
+fn ensure_empty(to: &Path, default_root: &Path) -> ForbResult<()> {
     for entry in fs::read_dir(to)? {
         let name = entry?.file_name();
-        let is_own = to == usual && LEFT_BEHIND.iter().any(|it| name == *it);
+        let is_own = to == default_root && LEFT_BEHIND.iter().any(|it| name == *it);
         if name != ".DS_Store" && !is_own {
             return Err(ForbError::NameTaken(to.display().to_string()));
         }
@@ -150,6 +151,7 @@ impl Forb {
         self.inner.dir.settings()
     }
 
+    /// The folders that a part is in.
     fn folders_of(&self, part: StoragePart) -> Vec<PathBuf> {
         let dir = &self.inner.dir;
         match part {
@@ -217,14 +219,14 @@ impl Forb {
     pub async fn move_data_folder(&self, to: &Path) -> ForbResult<()> {
         self.ensure_idle()?;
         let (from, to) = (self.inner.dir.root().to_path_buf(), to.to_path_buf());
-        let usual = crate::Dir::usual()?;
+        let default_root = Dir::default_root()?;
         blocking::unblock(move || {
             if to.starts_with(&from) || from.starts_with(&to) {
                 return Err(ForbError::OwnFolder);
             }
             fs::create_dir_all(&to)?;
-            ensure_empty(&to, &usual)?;
-            move_to(&from, &to, &usual)?;
+            ensure_empty(&to, &default_root)?;
+            move_to(&from, &to, &default_root)?;
             info!("moved everything to '{}'", to.display());
             Ok(())
         })
@@ -241,23 +243,23 @@ mod test_storage {
     #[test]
     fn moves_everything_or_nothing() {
         let root = tempfile::tempdir().unwrap();
-        let [usual, other] = ["usual", "other"].map(|it| root.path().join(it));
-        fs::create_dir_all(usual.join("minecraft/instances")).unwrap();
+        let [default_root, other] = ["usual", "other"].map(|it| root.path().join(it));
+        fs::create_dir_all(default_root.join("minecraft/instances")).unwrap();
         fs::create_dir(&other).unwrap();
-        fs::write(usual.join("settings.kdl"), "mine").unwrap();
-        fs::write(usual.join("forb.lock"), "").unwrap();
+        fs::write(default_root.join("settings.kdl"), "mine").unwrap();
+        fs::write(default_root.join("forb.lock"), "").unwrap();
 
-        move_to(&usual, &other, &usual).unwrap();
+        move_to(&default_root, &other, &default_root).unwrap();
         assert!(other.join("minecraft/instances").is_dir());
         assert!(other.join("settings.kdl").is_file());
-        assert!(!usual.join("settings.kdl").exists());
-        assert!(usual.join("forb.lock").exists());
-        let pointer = usual.join(MOVED);
+        assert!(!default_root.join("settings.kdl").exists());
+        assert!(default_root.join("forb.lock").exists());
+        let pointer = default_root.join(MOVED);
         let place = fs::read_to_string(&pointer).unwrap();
         assert_eq!(place, other.to_str().unwrap());
 
         // There's no folder to move them to.
-        assert!(move_to(&other, &root.path().join("missing"), &usual).is_err());
+        assert!(move_to(&other, &root.path().join("missing"), &default_root).is_err());
         assert!(other.join("minecraft/instances").is_dir());
         assert_eq!(
             fs::read_to_string(other.join("settings.kdl")).unwrap(),
@@ -267,16 +269,16 @@ mod test_storage {
         // Nobody could find them there.
         let third = root.path().join("third");
         fs::create_dir(&third).unwrap();
-        assert!(move_to(&other, &third, &usual.join("forb.lock")).is_err());
+        assert!(move_to(&other, &third, &default_root.join("forb.lock")).is_err());
         assert!(other.join("settings.kdl").is_file());
         assert_eq!(fs::read_dir(&third).unwrap().count(), 0);
 
         // Only what Forb left there is fine.
-        assert!(ensure_empty(&usual, &usual).is_ok());
-        assert!(ensure_empty(&usual, &other).is_err());
-        assert!(ensure_empty(&other, &usual).is_err());
-        move_to(&other, &usual, &usual).unwrap();
-        assert!(usual.join("settings.kdl").is_file());
+        assert!(ensure_empty(&default_root, &default_root).is_ok());
+        assert!(ensure_empty(&default_root, &other).is_err());
+        assert!(ensure_empty(&other, &default_root).is_err());
+        move_to(&other, &default_root, &default_root).unwrap();
+        assert!(default_root.join("settings.kdl").is_file());
         assert!(!pointer.exists());
     }
 }

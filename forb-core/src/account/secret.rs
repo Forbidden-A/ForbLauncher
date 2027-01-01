@@ -1,3 +1,5 @@
+//! Text that must never be printed.
+
 use serde::{Deserialize, Serialize};
 
 /// A token or a password that can't be printed by accident.
@@ -6,6 +8,7 @@ use serde::{Deserialize, Serialize};
 pub(crate) struct Secret(String);
 
 impl Secret {
+    /// Hides `text` from logs and errors.
     #[cfg(test)]
     pub(crate) fn new(text: impl Into<String>) -> Self {
         Self(text.into())

@@ -29,6 +29,7 @@ use crate::{
     windows_text::wide,
 };
 
+// What somebody can do with a file or folder, as bits.
 pub const READ: u32 = rights::FILE_GENERIC_READ.0;
 pub const WRITE: u32 = rights::FILE_GENERIC_WRITE.0;
 pub const EXECUTE: u32 = rights::FILE_GENERIC_EXECUTE.0;
@@ -51,13 +52,14 @@ impl Sid {
         Ok(Self(sid))
     }
 
-    /// Is valid as long as this one.
+    /// The raw ID, which is valid as long as `self`.
     pub(crate) fn raw(&self) -> PSID {
         self.0
     }
 }
 
 impl Drop for Sid {
+    /// Frees the ID.
     fn drop(&mut self) {
         // SAFETY: `ConvertStringSidToSidW` wants it freed like this, and nothing uses it
         // afterwards.
@@ -74,6 +76,7 @@ pub enum Reach {
 }
 
 impl Reach {
+    /// What Windows calls this reach.
     fn flags(self) -> ACE_FLAGS {
         match self {
             Self::Itself => NO_INHERITANCE,
@@ -83,7 +86,7 @@ impl Reach {
     }
 }
 
-/// Lets `who` do everything in `may`.
+/// An entry that lets `who` do everything in `may`.
 #[derive(Clone, Copy)]
 pub struct Entry<'a> {
     pub who: &'a Sid,
@@ -92,7 +95,7 @@ pub struct Entry<'a> {
 }
 
 impl Entry<'_> {
-    /// Is valid as long as `who`.
+    /// The raw entry, which is valid as long as `who`.
     fn raw(&self) -> EXPLICIT_ACCESS_W {
         EXPLICIT_ACCESS_W {
             grfAccessPermissions: self.may,
@@ -112,6 +115,7 @@ impl Entry<'_> {
 struct List(*mut ACL);
 
 impl Drop for List {
+    /// Frees the list.
     fn drop(&mut self) {
         // SAFETY: `SetEntriesInAclW` wants it freed like this, and nothing uses it afterwards.
         unsafe { LocalFree(Some(HLOCAL(self.0.cast()))) };
@@ -126,6 +130,7 @@ pub struct Permissions {
 }
 
 impl Drop for Permissions {
+    /// Frees the permissions.
     fn drop(&mut self) {
         // SAFETY: `GetNamedSecurityInfoW` wants it freed like this, and nothing uses it
         // afterwards.
@@ -172,7 +177,7 @@ impl Permissions {
         Ok(false)
     }
 
-    /// The same for the entry `index` of a list that isn't null.
+    /// Like `allow`, for the entry `index` of a list that isn't null.
     fn allows(&self, index: u32, who: &Sid, wanted: u32, inside: bool) -> io::Result<bool> {
         let mut entry: *mut c_void = ptr::null_mut();
         // SAFETY: The list is valid, and the system checks the number and only writes where
@@ -248,8 +253,8 @@ impl Permissions {
         }
         .map_err(failed)?;
 
-        let mut new = SECURITY_DESCRIPTOR::default();
-        let new = PSECURITY_DESCRIPTOR((&raw mut new).cast());
+        let mut descriptor = SECURITY_DESCRIPTOR::default();
+        let new = PSECURITY_DESCRIPTOR((&raw mut descriptor).cast());
         // SAFETY: There's space for a descriptor.
         unsafe { InitializeSecurityDescriptor(new, SECURITY_DESCRIPTOR_REVISION) }
             .map_err(failed)?;
@@ -264,7 +269,7 @@ impl Permissions {
         // SAFETY: The descriptor is valid.
         unsafe { SetSecurityDescriptorControl(new, all, SECURITY_DESCRIPTOR_CONTROL(keep)) }
             .map_err(failed)?;
-        // The usual function would go through everything inside, even a whole drive.
+        // `SetNamedSecurityInfoW` would go through everything inside, even a whole drive.
         // SAFETY: The path ends with a zero, and the system copies the descriptor and its list.
         if unsafe { SetFileSecurityW(&folder, DACL_SECURITY_INFORMATION, new) }.as_bool() {
             Ok(())

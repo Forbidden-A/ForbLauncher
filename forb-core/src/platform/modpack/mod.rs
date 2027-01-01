@@ -43,6 +43,7 @@ pub(super) struct ReadyPack {
 }
 
 impl ReadyPack {
+    /// A pack whose files are in the store.
     fn new(contents: PackContents, zip: PathBuf) -> Self {
         Self {
             version_id: contents.version_id,
@@ -109,6 +110,7 @@ impl Forb {
         Ok(instance)
     }
 
+    /// Makes an instance from a pack that was read.
     async fn make_from_pack(
         &self,
         task: &TaskHandle,
@@ -149,6 +151,7 @@ impl Forb {
         Ok(ReadyPack::new(contents, zip))
     }
 
+    /// The ID of the pack's best version.
     async fn newest_version(&self, project: &Project) -> ForbResult<String> {
         let versions = self.project_versions(project, None, None).await?;
         let nothing = || ForbError::NothingFits(project.name.clone());
@@ -189,26 +192,26 @@ impl Forb {
         &self,
         mut contents: PackContents,
     ) -> ForbResult<PackContents> {
-        let numbers = mem::take(&mut contents.numbers);
-        if numbers.is_empty() {
+        let listed_files = mem::take(&mut contents.listed_files);
+        if listed_files.is_empty() {
             return Ok(contents);
         }
-        let on: HashMap<_, _> = numbers
+        let is_on: HashMap<_, _> = listed_files
             .iter()
-            .map(|(id, on)| (id.to_string(), on))
+            .map(|it| (it.id.to_string(), it.on))
             .collect();
-        let ids: Vec<_> = numbers.iter().map(|(id, _)| *id).collect();
+        let ids: Vec<_> = listed_files.iter().map(|it| it.id).collect();
         let found = self.curseforge_files(&ids).await?;
-        if found.len() < on.len() {
-            let missing = counted(on.len() - found.len(), "file");
+        if found.len() < is_on.len() {
+            let missing = counted(is_on.len() - found.len(), "file");
             let reason = format!("{missing} missing on CurseForge");
             return Err(ForbError::BrokenPack(reason));
         }
         contents
             .files
-            .extend(found.into_iter().map(|it| ContentFile {
-                off: on.get(&it.version.id) == Some(&&false),
-                ..it.file
+            .extend(found.into_iter().map(|release| ContentFile {
+                off: is_on.get(&release.version.id) == Some(&false),
+                ..release.file
             }));
         Ok(contents)
     }

@@ -12,7 +12,10 @@ use super::{
     InstalledProject, Platform, Project, ProjectKey, known_content,
     update::{Known, present_mods},
 };
-use crate::{Forb, ForbResult, InstanceId, LoaderKind, content::ModInfo};
+use crate::{
+    Forb, ForbResult, InstanceId, LoaderKind,
+    content::{Mod, ModInfo},
+};
 
 /// Whether a mod has a version for another version of Minecraft.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,11 +76,11 @@ impl Forb {
         let record = self.content_record(&folder).await?;
         let mods = blocking::unblock(move || {
             let mods = present_mods(&folder, &record)?.into_iter();
-            let mods = mods.filter_map(|it| {
-                let file = it.path.strip_prefix("mods/").filter(|_| it.on)?;
-                let name = ModInfo::read(&folder.minecraft().join(&it.path)).name;
+            let mods = mods.filter_map(|found| {
+                let file = found.path.strip_prefix("mods/").filter(|_| found.on)?;
+                let name = ModInfo::read(&folder.minecraft().join(&found.path)).name;
                 let name = name.unwrap_or_else(|| file.trim_end_matches(".jar").to_owned());
-                Some((name, it))
+                Some((name, found))
             });
             ForbResult::Ok(mods.collect::<Vec<_>>())
         })
@@ -115,40 +118,10 @@ impl Forb {
         };
         let content = self.instance_content(id).await?;
         let files = self.installed_files(id).await?;
-        let there = self.installed_projects(id).await?;
-        let there: HashSet<_> = there.iter().map(InstalledProject::key).collect();
-        let mut names = HashMap::new();
-        let (mut versions, mut numbers) = (Vec::new(), Vec::new());
-        for it in content.mods.iter().filter(|it| it.on) {
-            if let Some(origin) = files.get(&it.path()) {
-                names.insert(origin.key(), it.name.as_str());
-                let versions = match origin.platform {
-                    Platform::Modrinth => &mut versions,
-                    Platform::CurseForge => &mut numbers,
-                };
-                versions.push(origin.version.clone());
-            }
-        }
-
-        let (modrinth, curseforge) = join!(
-            self.modrinth_optional(&versions),
-            self.curseforge_optional(&numbers),
-        );
-        let optional = [
-            (Platform::Modrinth, modrinth?),
-            (Platform::CurseForge, curseforge),
-        ];
-        let mut by: BTreeMap<ProjectKey, Vec<String>> = BTreeMap::new();
-        for (platform, optional) in optional {
-            for (project, optional) in optional {
-                let optional = (platform, optional);
-                if !there.contains(&optional)
-                    && let Some(name) = names.get(&(platform, project))
-                {
-                    by.entry(optional).or_default().push((*name).to_owned());
-                }
-            }
-        }
+        let installed = self.installed_projects(id).await?;
+        let there: HashSet<_> = installed.iter().map(InstalledProject::key).collect();
+        let mut by = self.optional_projects(&content.mods, &files).await?;
+        by.retain(|project, _| !there.contains(project));
         let ids = |platform: Platform| {
             let ids = by.keys().filter(|(it, _)| *it == platform);
             ids.map(|(_, id)| id.clone()).collect::<Vec<_>>()
@@ -181,6 +154,46 @@ impl Forb {
         }
         found.sort_by_key(|it| (Reverse(it.by.len()), it.project.name.to_lowercase()));
         Ok(found)
+    }
+
+    /// The projects that the `mods` that are switched on work better with, by the names of those
+    /// mods, where `files` say where the mods are from.
+    async fn optional_projects(
+        &self,
+        mods: &[Mod],
+        files: &HashMap<String, InstalledProject>,
+    ) -> ForbResult<BTreeMap<ProjectKey, Vec<String>>> {
+        let mut names = HashMap::new();
+        let (mut versions, mut numbers) = (Vec::new(), Vec::new());
+        for it in mods.iter().filter(|it| it.on) {
+            if let Some(origin) = files.get(&it.path()) {
+                names.insert(origin.key(), it.name.as_str());
+                let versions = match origin.platform {
+                    Platform::Modrinth => &mut versions,
+                    Platform::CurseForge => &mut numbers,
+                };
+                versions.push(origin.version.clone());
+            }
+        }
+
+        let (modrinth, curseforge) = join!(
+            self.modrinth_optional(&versions),
+            self.curseforge_optional(&numbers),
+        );
+        let optional = [
+            (Platform::Modrinth, modrinth?),
+            (Platform::CurseForge, curseforge),
+        ];
+        let mut by: BTreeMap<ProjectKey, Vec<String>> = BTreeMap::new();
+        for (platform, optional) in optional {
+            for (project, optional) in optional {
+                if let Some(name) = names.get(&(platform, project)) {
+                    let suggesting = by.entry((platform, optional)).or_default();
+                    suggesting.push((*name).to_owned());
+                }
+            }
+        }
+        Ok(by)
     }
 
     /// Where to support the makers of what's from Modrinth in every instance, the most

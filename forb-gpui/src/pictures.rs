@@ -1,3 +1,5 @@
+//! Turning pictures into what GPUI can draw.
+
 use std::{io::Cursor, path::Path, sync::Arc};
 
 use base64::{Engine, prelude::BASE64_STANDARD};
@@ -29,6 +31,7 @@ pub(crate) fn drawn(picture: Drawing) -> Option<Arc<RenderImage>> {
     Some(Arc::new(RenderImage::new(vec![Frame::new(picture)])))
 }
 
+/// A copy of `picture` that's at most this big.
 fn small(picture: &DynamicImage, (width, height): (u32, u32)) -> Arc<RenderImage> {
     let mut small = picture.thumbnail(width, height).into_rgba8();
     // GPUI wants blue first.

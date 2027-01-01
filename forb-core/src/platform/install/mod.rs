@@ -1,3 +1,5 @@
+//! Installing projects with everything that they need.
+
 mod needs;
 mod origins;
 mod place;
@@ -35,6 +37,7 @@ impl ContentFile {
         file_name(&self.path)
     }
 
+    /// Where the file comes from, and its place in the store.
     fn remote_file(&self, url: &str, dir: &Dir) -> ForbResult<RemoteFile> {
         Ok(RemoteFile {
             expected_hash: Some(self.hash.clone()),
@@ -83,9 +86,7 @@ impl Forb {
         version: Option<&str>,
         world: Option<&str>,
     ) -> ForbResult<()> {
-        let instance = self.find_instance(id).await?;
-        let folder = instance.game_folder();
-        self.ensure_no_search(&folder).await?;
+        let (instance, folder) = self.instance_to_change(id).await?;
         let task = self.start_task(TaskKind::InstallProject {
             name: project.name.clone(),
         });
@@ -128,9 +129,7 @@ impl Forb {
         /// How many projects to ask about at once.
         const AT_ONCE: usize = 8;
 
-        let instance = self.find_instance(id).await?;
-        let folder = instance.game_folder();
-        self.ensure_no_search(&folder).await?;
+        let (instance, folder) = self.instance_to_change(id).await?;
         let task = self.start_task(TaskKind::InstallProject { name: name.into() });
         let record = self.content_record(&folder).await?;
 
@@ -206,10 +205,10 @@ impl Forb {
         } = needed;
         self.download(task, needed.iter().chain(&files)).await?;
 
-        let place = |forb: &Self, folder: &GameFolder, record: &mut ContentRecord| {
+        let put_in = |forb: &Self, folder: &GameFolder, record: &mut ContentRecord| {
             place(forb, folder, record, files, needed, used)
         };
-        self.change_record(folder, place).await
+        self.change_record(folder, put_in).await
     }
 
     /// The releases of a project that work in `instance`, newest first.

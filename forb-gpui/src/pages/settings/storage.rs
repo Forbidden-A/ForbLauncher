@@ -16,6 +16,7 @@ use gpui_kit::{
 };
 
 impl SettingsPage {
+    /// Measures how much space everything takes.
     pub(super) fn look_at_storage(&self, cx: &mut Context<Self>) {
         let forb = self.store.read(cx).forb.clone();
         ui::run(
@@ -32,6 +33,7 @@ impl SettingsPage {
         .detach();
     }
 
+    /// Deletes the files of `part`, which Forb downloads again when it needs them.
     fn free(&mut self, part: StoragePart, cx: &mut Context<Self>) {
         self.freeing = Some(part);
         let forb = self.store.read(cx).forb.clone();
@@ -62,10 +64,10 @@ impl SettingsPage {
         let texts = texts(cx);
         let page = cx.weak_entity();
         ui::confirm(
-            (texts.free_storage_question)(name, &texts.file_size(size)),
+            (texts.settings.free_storage_question)(name, &texts.file_size(size)),
             hint,
-            texts.free_storage,
-            true,
+            texts.settings.free_storage,
+            ui::Risk::Dangerous,
             move |_, cx| {
                 let _ = page.update(cx, |page, cx| page.free(part, cx));
             },
@@ -74,11 +76,9 @@ impl SettingsPage {
         );
     }
 
+    /// Lets the player choose where Forb's files go, and moves them there.
     fn choose_data_folder(&self, cx: &mut Context<Self>) {
-        ui::choose(Wanted::Folder, cx, |this, mut paths, cx| {
-            let Some(folder) = paths.pop() else {
-                return;
-            };
+        ui::choose_one(Wanted::Folder, cx, |this, folder, cx| {
             this.is_moving = true;
             cx.notify();
             let forb = this.store.read(cx).forb.clone();
@@ -94,6 +94,7 @@ impl SettingsPage {
         });
     }
 
+    /// What takes how much space, and where it is.
     pub(super) fn storage_part(&self, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let store = self.store.read(cx);
@@ -101,17 +102,17 @@ impl SettingsPage {
         let shown = forb_texts::short_path(&folder);
         let open = Button::new("open-data")
             .small()
-            .label(texts.open_folder)
+            .label(texts.common.open_folder)
             .on_click(move |_, _, cx| cx.open_with_system(&folder));
         let move_it = Button::new("move-data")
             .small()
-            .label(texts.move_data)
+            .label(texts.settings.move_data)
             .loading(self.is_moving)
             .on_click(cx.listener(|this, _, _, cx| this.choose_data_folder(cx)));
         let buttons = widgets::row(cx).gap(px(4.)).child(open).child(move_it);
-        let place = widgets::setting(texts.data_folder, Some(shown), buttons, cx);
+        let place = widgets::setting(texts.settings.data_folder, Some(shown), buttons, cx);
         let folders = [place, folders(&store.settings.launcher, cx)];
-        let folders = self.sections.section(texts.folders_part, folders);
+        let folders = self.sections.section(texts.settings.folders_part, folders);
         let Some(storage) = &self.storage else {
             return in_order([div().child(Spinner::new()), folders]);
         };
@@ -123,16 +124,22 @@ impl SettingsPage {
             .map(|(index, (part, size))| {
                 let (part, size) = (*part, *size);
                 let (name, hint) = match part {
-                    StoragePart::Minecraft => (texts.storage_minecraft, texts.storage_again),
-                    StoragePart::Java => (texts.java, texts.storage_again),
-                    StoragePart::Downloads => {
-                        (texts.storage_downloads, texts.storage_downloads_hint)
+                    StoragePart::Minecraft => (
+                        texts.settings.storage_minecraft,
+                        texts.settings.storage_again,
+                    ),
+                    StoragePart::Java => (texts.common.java, texts.settings.storage_again),
+                    StoragePart::Downloads => (
+                        texts.settings.storage_downloads,
+                        texts.settings.storage_downloads_hint,
+                    ),
+                    StoragePart::Lists => {
+                        (texts.settings.storage_lists, texts.settings.storage_again)
                     }
-                    StoragePart::Lists => (texts.storage_lists, texts.storage_again),
                 };
                 let free = Button::new(("free-storage", index))
                     .small()
-                    .label(texts.free_storage)
+                    .label(texts.settings.free_storage)
                     .loading(self.freeing == Some(part))
                     .disabled(size == 0)
                     .on_click(cx.listener(move |_, _, window, cx| {
@@ -166,8 +173,10 @@ impl SettingsPage {
                 .child(widgets::note(texts.file_size(*size), cx));
             Some(div().child(line))
         });
-        let files = self.sections.section(texts.downloaded_files, parts);
-        let instances = self.sections.section(texts.instances, instances);
+        let files = self
+            .sections
+            .section(texts.settings.downloaded_files, parts);
+        let instances = self.sections.section(texts.settings.instances, instances);
         in_order([files, folders, instances])
     }
 }

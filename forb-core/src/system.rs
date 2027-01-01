@@ -1,3 +1,5 @@
+//! What the computer has: memory, disk space, load and battery.
+
 use std::sync::Mutex;
 
 #[cfg(windows)]
@@ -11,7 +13,7 @@ use crate::{Forb, ForbResult, Sample, lock::lock};
 const MB: u64 = 1024 * 1024;
 /// What a game uses if nobody says how much it may.
 #[cfg(not(target_os = "macos"))]
-const USUAL_MEMORY_MB: u32 = 4096;
+const DEFAULT_MEMORY_MB: u32 = 4096;
 
 impl Forb {
     /// How many bytes are free where Forb keeps its files, or `None` if the OS doesn't say.
@@ -36,7 +38,7 @@ pub struct ComputerLoad {
 pub(crate) struct ComputerMeter(Mutex<Option<System>>);
 
 impl ComputerMeter {
-    /// `None` if the OS doesn't say, blocking.
+    /// How busy the computer was since the last look, or `None` if the OS doesn't say, blocking.
     pub(crate) fn measure(&self) -> Option<ComputerLoad> {
         let mut system = lock(&self.0);
         if system.is_none() {
@@ -70,6 +72,7 @@ pub(crate) struct ProcessMeter {
 }
 
 impl ProcessMeter {
+    /// Starts measuring a process.
     pub(crate) fn new(process: u32) -> Self {
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
         Self {
@@ -93,12 +96,14 @@ impl ProcessMeter {
     }
 }
 
+/// How many bytes are free on the disk with `folder`, blocking.
 #[cfg(unix)]
 pub(crate) fn free_space(folder: &std::path::Path) -> ForbResult<Option<u64>> {
     let found = rustix::fs::statvfs(folder).map_err(std::io::Error::from)?;
     Ok(Some(found.f_bavail * found.f_frsize))
 }
 
+/// How many bytes are free on the disk with `folder`, blocking.
 #[cfg(windows)]
 pub(crate) fn free_space(folder: &std::path::Path) -> ForbResult<Option<u64>> {
     Ok(Some(forb_blackmagic::disk::free_space(folder)?))
@@ -124,6 +129,7 @@ pub fn total_memory_mb() -> Option<u64> {
     memory().map(|it| it.total_memory() / MB)
 }
 
+/// The computer's memory, if the OS says something about it.
 #[cfg(windows)]
 fn memory() -> Option<System> {
     let mut system = System::new().ok()?;
@@ -146,7 +152,7 @@ pub(crate) fn is_memory_low(_wanted_mb: Option<u32>) -> bool {
 pub(crate) fn is_memory_low(wanted_mb: Option<u32>) -> bool {
     let free_kb = free_memory_kb();
     // Java rarely uses all that it may.
-    let wanted_kb = u64::from(wanted_mb.unwrap_or(USUAL_MEMORY_MB)) * 1024 * 7 / 10;
+    let wanted_kb = u64::from(wanted_mb.unwrap_or(DEFAULT_MEMORY_MB)) * 1024 * 7 / 10;
     free_kb.is_some_and(|free| free < wanted_kb)
 }
 
@@ -159,6 +165,7 @@ pub(crate) fn is_on_battery() -> bool {
     output.is_ok_and(|it| String::from_utf8_lossy(&it.stdout).contains("'Battery Power'"))
 }
 
+/// How much memory is free, in KB.
 #[cfg(target_os = "linux")]
 fn free_memory_kb() -> Option<u64> {
     let info = std::fs::read_to_string("/proc/meminfo").ok()?;
@@ -168,6 +175,7 @@ fn free_memory_kb() -> Option<u64> {
     free.trim_end_matches("kB").trim().parse().ok()
 }
 
+/// How much memory is free, in KB.
 #[cfg(windows)]
 fn free_memory_kb() -> Option<u64> {
     memory().map(|it| it.available_memory() / 1024)

@@ -8,6 +8,7 @@ use std::{
 use libc::{ENOSYS, EPERM, c_long};
 use rustix::fs::{MemfdFlags, memfd_create};
 
+/// What a step can do, as the codes of the kernel's filters.
 const LOAD: u16 = 0x20;
 const IS_EQUAL: u16 = 0x15;
 const IS_AT_LEAST: u16 = 0x35;
@@ -20,6 +21,7 @@ const NUMBER: u32 = 0;
 const PROCESSOR: u32 = 4;
 const FIRST_ARGUMENT: u32 = 16;
 
+/// How a call can end, where the last one gets the number of an error.
 const ALLOW: u32 = 0x7fff_0000;
 const FAIL_WITH: u32 = 0x0005_0000;
 /// What the kernel calls 64-bit programs of this processor.
@@ -30,6 +32,7 @@ const OWN_PROCESSOR: u32 = 0xc000_00b7;
 /// Calls of 32-bit programs on 64-bit processors start here.
 const FOREIGN: u32 = 0x4000_0000;
 
+/// The calls that fail as something that isn't allowed.
 const REFUSED: [c_long; 19] = [
     // Forb would follow a link that points out of the game's folder.
     libc::SYS_symlinkat,
@@ -73,10 +76,12 @@ struct Step {
     value: u32,
 }
 
+/// A step that doesn't compare anything.
 fn step(code: u16, value: u32) -> Step {
     compare(code, value, 0, 0)
 }
 
+/// A step that skips `yes` or `no` steps, depending on the answer.
 fn compare(code: u16, value: u32, yes: u8, no: u8) -> Step {
     Step {
         code,
@@ -86,6 +91,7 @@ fn compare(code: u16, value: u32, yes: u8, no: u8) -> Step {
     }
 }
 
+/// Every step, which refuses some calls and pretends not to know others.
 fn program() -> Vec<Step> {
     let refuse = || step(RETURN, FAIL_WITH | EPERM as u32);
     let pretend = || step(RETURN, FAIL_WITH | ENOSYS as u32);

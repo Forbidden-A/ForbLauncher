@@ -10,7 +10,7 @@ use crate::{
 
 /// How many entries at the end of the log can say why the game crashed.
 const LAST_ENTRIES: usize = 3000;
-/// An error before the last ones didn't end the game.
+/// How many of the last entries can have the error that ended the game.
 const LAST_ERRORS: usize = 30;
 const NO_MEMORY: [&str; 2] = [
     "java.lang.OutOfMemoryError: Java heap space",
@@ -60,7 +60,7 @@ impl CrashReason {
         }
     }
 
-    /// Whether the game or its mod loader said so, unlike a good guess.
+    /// Whether the game or its mod loader telling_line so, unlike a good guess.
     pub fn is_certain(&self) -> bool {
         !matches!(self, Self::Mod(_) | Self::Library(_))
     }
@@ -111,8 +111,8 @@ pub(super) fn reason(log: &[GameLogEntry], mods: &Path) -> ForbResult<Option<Cra
     {
         return Ok(Some(CrashReason::OtherMinecraft(found)));
     }
-    let found = loading(&lines, &suspects)
-        .or_else(|| mixin(&lines, &suspects))
+    let found = failed_to_start(&lines, &suspects)
+        .or_else(|| failed_mixin(&lines, &suspects))
         .or_else(|| {
             // What caused the others is at the end.
             let mut causes = error.as_deref()?.rsplit("\nCaused by: ");
@@ -123,7 +123,7 @@ pub(super) fn reason(log: &[GameLogEntry], mods: &Path) -> ForbResult<Option<Cra
             let source = it.source.as_ref();
             source.is_some_and(|it| it.level == GameLogLevel::Fatal)
         };
-        let line = said(&log.iter().rfind(is_fatal)?.text)?;
+        let line = telling_line(&log.iter().rfind(is_fatal)?.text)?;
         let line: String = line.chars().take(LONGEST_MESSAGE).collect();
         (!line.is_empty()).then_some(CrashReason::Said(line))
     };
@@ -132,7 +132,7 @@ pub(super) fn reason(log: &[GameLogEntry], mods: &Path) -> ForbResult<Option<Cra
 
 /// The most telling line of a fatal message: the error at the bottom of its stack trace,
 /// without the package that it's from, or its first line.
-fn said(text: &str) -> Option<&str> {
+fn telling_line(text: &str) -> Option<&str> {
     let mut causes = text.lines().filter_map(|it| it.strip_prefix("Caused by: "));
     let error = causes.next_back().or_else(|| {
         let lines = text.lines().zip(text.lines().skip(1));
@@ -152,8 +152,8 @@ fn said(text: &str) -> Option<&str> {
 /// The library in "# C  [libopenal.dylib+0x4c2f0]  alcOpenDevice+0x10", which Java writes
 /// when something outside of it fails.
 fn library(lines: &[&str]) -> Option<String> {
-    let frame = lines.iter().position(|it| *it == "# Problematic frame:")?;
-    let frame = lines.get(frame + 1)?.strip_prefix("# C")?;
+    let title_index = lines.iter().position(|it| *it == "# Problematic frame:")?;
+    let frame = lines.get(title_index + 1)?.strip_prefix("# C")?;
     let (name, _) = frame.trim_start().strip_prefix('[')?.split_once('+')?;
     Some(name.to_owned())
 }
@@ -239,7 +239,7 @@ fn old_java(lines: &[&str], suspects: &Suspects) -> Option<NamedMod> {
 }
 
 /// The mod whose start failed, in the words of its mod loader.
-fn loading(lines: &[&str], suspects: &Suspects) -> Option<NamedMod> {
+fn failed_to_start(lines: &[&str], suspects: &Suspects) -> Option<NamedMod> {
     // Fabric writes "Could not execute entrypoint stage 'main' due to errors, provided by
     // 'a'", where the last one caused the others.
     let failed = lines.iter().filter(|it| it.contains("entrypoint"));
@@ -263,13 +263,13 @@ fn loading(lines: &[&str], suspects: &Suspects) -> Option<NamedMod> {
 
 /// The mod whose change to another class failed: "Caused by: ...MixinApplyError: Mixin
 /// [a.mixins.json:B from mod a] from phase [DEFAULT]".
-fn mixin(lines: &[&str], suspects: &Suspects) -> Option<NamedMod> {
+fn failed_mixin(lines: &[&str], suspects: &Suspects) -> Option<NamedMod> {
     let mut causes = lines
         .iter()
         .rev()
         .filter(|it| it.starts_with("Caused by: "))
-        .filter_map(|it| {
-            let (before, after) = it.split_once(".json:")?;
+        .filter_map(|line| {
+            let (before, after) = line.split_once(".json:")?;
             let config = before.rsplit([' ', '[']).next()?;
             Some((format!("{config}.json"), after))
         });
@@ -353,12 +353,12 @@ fn last_error(log: &[GameLogEntry]) -> Option<String> {
     }
 
     let mut last = log.iter().rev().take(LAST_ERRORS);
-    let error = last.find(|it| {
-        let is_error = it
+    let error = last.find(|entry| {
+        let is_error = entry
             .source
             .as_ref()
             .is_some_and(|it| matches!(it.level, GameLogLevel::Error | GameLogLevel::Fatal));
-        is_error && it.text.contains("\n\tat ")
+        is_error && entry.text.contains("\n\tat ")
     });
     error.map(|it| it.text.clone())
 }
@@ -370,7 +370,7 @@ mod test_crash {
     use tempfile::TempDir;
     use zip::{ZipWriter, write::SimpleFileOptions};
 
-    use super::{CrashReason, reason, said};
+    use super::{CrashReason, reason, telling_line};
     use crate::{GameLogEntry, GameLogLevel, GameLogSource, NamedMod};
 
     fn mods() -> TempDir {
@@ -414,11 +414,17 @@ mod test_crash {
     #[test]
     fn says_the_error_instead_of_the_words_around_it() {
         let trace = "Unreported exception thrown!\njava.lang.IllegalStateException: No screen\n\tat a.B.c(B.java:1)";
-        assert_eq!(said(trace), Some("IllegalStateException: No screen"));
+        assert_eq!(
+            telling_line(trace),
+            Some("IllegalStateException: No screen")
+        );
         let caused =
             format!("{trace}\nCaused by: java.io.IOException: Disk: gone\n\tat a.B.d(B.java:2)");
-        assert_eq!(said(&caused), Some("IOException: Disk: gone"));
-        assert_eq!(said("Can't open the window"), Some("Can't open the window"));
+        assert_eq!(telling_line(&caused), Some("IOException: Disk: gone"));
+        assert_eq!(
+            telling_line("Can't open the window"),
+            Some("Can't open the window")
+        );
     }
 
     #[test]

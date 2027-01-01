@@ -12,10 +12,9 @@ use gpui_kit::{
     *,
 };
 
-use super::{InstancePage, Large, session::SessionView};
+use super::{InstancePage, Large, log::LogView, session::SessionView};
 use crate::{
-    from_website,
-    log_view::LogView,
+    dialogs,
     pages::{FilesPage, PlacesPage, ScreenshotsPage, files::WantsToBrowse, worlds::Shows},
     texts::{Texts, texts},
     theme::{RADIUS, look, text_size},
@@ -46,6 +45,7 @@ pub(super) enum PanelView {
 }
 
 impl PanelView {
+    /// Tells the panel how much space it has.
     fn set_space(&self, space: Space, window: &mut Window, cx: &mut App) {
         match self {
             Self::Files(it) => it.update(cx, |it, cx| it.set_space(space, window, cx)),
@@ -62,12 +62,13 @@ impl PanelView {
             Self::Files(it) => it.read(cx).count(),
             Self::Places(it) => it.read(cx).count(),
             Self::Screenshots(it) => it.read(cx).count(),
-            Self::Log(_) => return is_running.then(|| texts(cx).live.to_owned()),
+            Self::Log(_) => return is_running.then(|| texts(cx).instance.live.to_owned()),
             Self::Session(it) => return it.read(cx).about(cx),
         };
         count.map(|it| it.to_string())
     }
 
+    /// The panel as something to draw.
     fn element(&self) -> AnyElement {
         match self {
             Self::Files(it) => it.clone().into_any_element(),
@@ -79,20 +80,22 @@ impl PanelView {
     }
 }
 
+/// The title of a panel.
 pub(super) fn panel_name(panel: Panel, is_running: bool, texts: &Texts) -> &'static str {
     match panel {
-        Panel::Mods => texts.mods,
-        Panel::ResourcePacks => texts.resource_packs,
-        Panel::Shaders => texts.shaders,
-        Panel::Worlds => texts.worlds,
-        Panel::Servers => texts.servers,
-        Panel::Screenshots => texts.screenshots,
-        Panel::Log => texts.log,
-        Panel::Session if is_running => texts.while_you_play,
-        Panel::Session => texts.last_session,
+        Panel::Mods => texts.common.mods,
+        Panel::ResourcePacks => texts.common.resource_packs,
+        Panel::Shaders => texts.common.shaders,
+        Panel::Worlds => texts.common.worlds,
+        Panel::Servers => texts.common.servers,
+        Panel::Screenshots => texts.common.screenshots,
+        Panel::Log => texts.instance.log,
+        Panel::Session if is_running => texts.instance.while_you_play,
+        Panel::Session => texts.instance.last_session,
     }
 }
 
+/// The icon of a panel.
 fn panel_icon(panel: Panel) -> IconName {
     match panel {
         Panel::Mods => IconName::Puzzle,
@@ -114,6 +117,7 @@ struct MovedPanel(usize);
 struct MovedTitle(SharedString);
 
 impl Render for MovedTitle {
+    /// Draws a small card with the panel's name.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         widgets::card(cx)
             .w(px(220.))
@@ -187,7 +191,7 @@ impl InstancePage {
             .cursor_grab()
             .text_color(cx.theme().muted_foreground)
             .role(Role::Button)
-            .aria_label(texts(cx).move_panel)
+            .aria_label(texts(cx).instance.move_panel)
             .child(Icon::new(IconName::GripVertical).with_size(px(16.)))
             .on_drag(MovedPanel(place), move |_, _, _, cx| {
                 cx.new(|_| MovedTitle(name.into()))
@@ -195,7 +199,7 @@ impl InstancePage {
         let large = widgets::icon_button(
             ("open-large", place),
             IconName::Maximize2,
-            texts(cx).open_large,
+            texts(cx).instance.open_large,
             BUTTON,
         )
         .on_click(cx.listener(move |this, _, window, cx| {
@@ -259,11 +263,10 @@ impl InstancePage {
         } else {
             IconName::ArrowLeft
         };
-        let back = widgets::icon_button("go-back", icon, texts(cx).make_small, BUTTON).on_click(
-            cx.listener(|this, _, window, cx| {
+        let back = widgets::icon_button("go-back", icon, texts(cx).common.make_small, BUTTON)
+            .on_click(cx.listener(|this, _, window, cx| {
                 this.go_back(window, cx);
-            }),
-        );
+            }));
         widgets::card(cx)
             .size_full()
             .flex()
@@ -317,6 +320,7 @@ impl InstancePage {
             .children(self.add_button(panel, space, cx))
     }
 
+    /// The title, which is also a menu with the other panels.
     fn panel_title(
         &self,
         place: Option<usize>,
@@ -334,7 +338,7 @@ impl InstancePage {
             .pe(px(8.), cx)
             .flex_none()
             .border_0()
-            .accessibility_label((texts.show_something_else)(name))
+            .accessibility_label((texts.instance.show_something_else)(name))
             .child(widgets::heading(14.5, name))
             .child(Icon::new(IconName::ChevronDown).with_size(px(14.)))
             .dropdown_menu(move |menu, _, cx| {
@@ -357,19 +361,19 @@ impl InstancePage {
             })
     }
 
-    /// The enlarged session hides the instance's own button.
+    /// The button that stops the game, for the enlarged session that hides the one on the sign.
     fn stop_button(&self, panel: Panel, space: Space, cx: &App) -> Option<Button> {
         let store = self.store.read(cx);
         let can_stop = store.play_state(&self.id) == PlayState::Running;
         let id = self.id.clone();
         (panel == Panel::Session && space == Space::Large && can_stop).then(|| {
             Button::new("stop-session")
-                .label(texts(cx).stop)
+                .label(texts(cx).common.stop)
                 .on_click(on_store(move |store, cx| store.stop(&id, cx)))
         })
     }
 
-    /// Opens the browser, or takes files.
+    /// The button that adds something to the panel, if the player can do that.
     fn add_button(&self, panel: Panel, space: Space, cx: &mut Context<Self>) -> Option<AnyElement> {
         let texts = texts(cx);
         let kind = match panel {
@@ -381,9 +385,9 @@ impl InstancePage {
                     return None;
                 };
                 let name = if panel == Panel::Worlds {
-                    texts.add_world
+                    texts.instance.add_world
                 } else {
-                    texts.add_server
+                    texts.common.add_server
                 };
                 let button = add(panel, name, space, texts).on_click(move |_, window, cx| {
                     PlacesPage::add(&places, window, cx);
@@ -394,27 +398,31 @@ impl InstancePage {
         };
         let (view, id) = (cx.weak_entity(), self.id.clone());
         let project = crate::pages::files::project_kind(kind);
-        let button = add(panel, texts.add, space, texts).dropdown_menu(move |menu, _, _| {
+        let button = add(panel, texts.common.add, space, texts).dropdown_menu(move |menu, _, _| {
             let (view, added, website) = (view.clone(), id.clone(), id.clone());
-            menu.item(ui::item(texts.browse_online, move |window, cx| {
+            menu.item(ui::item(texts.common.browse_online, move |window, cx| {
                 let _ = view.update(cx, |this, cx| {
                     this.open_large(Some(Large::Browse(project, panel)), window, cx);
                 });
             }))
-            .item(ui::store_item(texts.add_files, move |store, cx| {
-                store.choose_files_to_add(&added, cx);
-            }))
-            .item(ui::item(texts.from_website, move |window, cx| {
-                from_website::show(website.clone(), window, cx);
+            .item(ui::store_item(
+                texts.instance.add_files,
+                move |store, cx| {
+                    store.choose_files_to_add(&added, cx);
+                },
+            ))
+            .item(ui::item(texts.common.from_website, move |window, cx| {
+                dialogs::from_website::show(website.clone(), window, cx);
             }))
         });
         Some(button.into_any_element())
     }
 
+    /// Shows another panel in this place.
     fn show_panel(&self, place: usize, panel: Panel, cx: &mut Context<Self>) {
         let (id, panels) = (self.id.clone(), self.panels(cx).with(place, panel));
         self.store.update(cx, |store, cx| {
-            store.act(
+            store.run_command(
                 cx,
                 move |forb| async move { forb.set_panels(&id, panels).await },
             );
@@ -431,6 +439,7 @@ impl InstancePage {
         }
     }
 
+    /// Whether the instance's own game runs.
     pub(super) fn is_running(&self, cx: &App) -> bool {
         self.store.read(cx).play_state(&self.id) == PlayState::Running
     }
@@ -449,11 +458,11 @@ fn add(panel: Panel, name: &'static str, space: Space, texts: &Texts) -> Button 
         .rounded(RADIUS)
         .font_weight(FontWeight::SEMIBOLD)
         .icon(Icon::new(IconName::Plus))
-        .label(texts.add)
+        .label(texts.common.add)
         .accessibility_label(name)
 }
 
-/// A panel in the menu, which says if it's shown now or only changes places.
+/// A panel in the menu, with a check if it's shown now and a note if it only swaps places.
 fn menu_line(
     panel: Panel,
     is_running: bool,
@@ -481,7 +490,7 @@ fn menu_line(
                     .text_size(text_size(12.))
                     .text_color(cx.theme().muted_foreground)
                     .child(Icon::new(IconName::ArrowLeftRight).with_size(px(13.)))
-                    .child(texts.swaps)
+                    .child(texts.instance.swaps)
             }))
     })
     .icon(Icon::new(icon))

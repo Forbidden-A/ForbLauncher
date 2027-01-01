@@ -1,3 +1,5 @@
+//! Forb without its window: instances, accounts, downloads, games and everything else.
+
 // One test for Windows has to run before the others, see `appcontainer.rs`.
 #![cfg_attr(all(windows, test), deny(unsafe_code))]
 #![cfg_attr(not(all(windows, test)), forbid(unsafe_code))]
@@ -58,9 +60,10 @@ pub use account::{
     SignInError, SignInStep, Skin, draw_cape, draw_player,
 };
 pub use content::{
-    BadMod, FileKind, GameMode, InstanceContent, LastPlace, LogFile, LogKind, Mod, ModLine,
-    ModProblem, ModSort, ModView, NamedMod, Pack, ProblemSearch, Screenshot, ScreenshotSort,
-    Server, ServerStatus, ShownMods, WhereTo, World, WorldBackup, arrange_screenshots,
+    AddedFiles, BadMod, FileKind, GameMode, InstanceContent, LastPlace, LogFile, LogKind, Mod,
+    ModLine, ModProblem, ModSort, ModView, NamedMod, Pack, ProblemSearch, Screenshot,
+    ScreenshotSort, Server, ServerStatus, ShownMods, WhereTo, World, WorldBackup,
+    arrange_screenshots,
 };
 pub use day::Day;
 pub use dir::{Dir, app, runs_as_copy};
@@ -109,7 +112,7 @@ pub use settings::{
     Settings, SettingsProblem, StartIn, Theme, TypedNetwork, WhilePlaying, WindowSettings,
     WrongNetwork,
 };
-pub use sharing::{Preset, ShareConflict, SharedPart};
+pub use sharing::{ConflictingInstance, Preset, ShareConflict, SharedPart};
 pub use storage::{Storage, StoragePart};
 pub use system::{ComputerLoad, total_memory_mb};
 pub use task::{Task, TaskKind, TaskPart, TaskPartKind, TaskPhase, TasksSnapshot};

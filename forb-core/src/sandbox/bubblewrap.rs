@@ -11,11 +11,11 @@ use std::{
 
 use command_fds::CommandFdExt;
 use rustix::process::{Pid, Signal, getuid, kill_process};
-use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
 use tracing::{debug, warn};
 
 use super::{
     DISCORD_SOCKETS, OwnFolders,
+    process::started_by,
     profile::{Profile, Rule},
     seccomp,
 };
@@ -23,7 +23,7 @@ use crate::{ForbError, ForbResult, InstanceId, game::GameFolder};
 
 const PROGRAM: &str = "bwrap";
 /// Where it is for someone without a usual `PATH`.
-const USUAL_PLACES: [&str; 3] = ["/usr/bin", "/usr/local/bin", "/run/current-system/sw/bin"];
+const DEFAULT_PLACES: [&str; 3] = ["/usr/bin", "/usr/local/bin", "/run/current-system/sw/bin"];
 
 /// What every game gets of the system, as far as it's there.
 const SYSTEM: [&str; 13] = [
@@ -107,6 +107,7 @@ const PASSED_VARIABLES: [&str; 14] = [
     "XDG_SESSION_DESKTOP",
     "XDG_SESSION_TYPE",
 ];
+/// How the names of more of them start.
 const PASSED_STARTS: [&str; 7] = [
     "MESA_",
     "SDL_",
@@ -117,10 +118,12 @@ const PASSED_STARTS: [&str; 7] = [
     "__VK_LAYER_NV_",
 ];
 
+/// Whether a game gets the variable `name` from Forb.
 pub(super) fn is_passed(name: &str) -> bool {
     PASSED_VARIABLES.contains(&name) || PASSED_STARTS.iter().any(|it| name.starts_with(it))
 }
 
+/// The folder that the game gets for temporary files.
 pub(super) fn own_folders(_id: &InstanceId, folder: &GameFolder) -> ForbResult<OwnFolders> {
     Ok(OwnFolders {
         temp: folder.temp(),
@@ -136,7 +139,7 @@ pub(super) struct Confinement {
 }
 
 impl Confinement {
-    /// Fails if bubblewrap doesn't work here, blocking.
+    /// Works out what the game sees, failing if bubblewrap doesn't work here, blocking.
     pub(super) fn new(profile: &Profile, _tag: &str, _id: &InstanceId) -> ForbResult<Self> {
         let bubblewrap = find().ok_or(ForbError::NoBubblewrap)?;
         try_out(&bubblewrap)?;
@@ -179,15 +182,16 @@ impl Confinement {
         Ok(command)
     }
 
+    /// More variables for the game.
     pub(super) fn variables(&self) -> &[(&'static str, OsString)] {
         &self.variables
     }
 }
 
-/// The program, blocking.
+/// Where bubblewrap is, blocking.
 fn find() -> Option<PathBuf> {
     let path = env::var_os("PATH").unwrap_or_default();
-    let folders = env::split_paths(&path).chain(USUAL_PLACES.map(PathBuf::from));
+    let folders = env::split_paths(&path).chain(DEFAULT_PLACES.map(PathBuf::from));
     let mut places = folders.map(|it| it.join(PROGRAM));
     places.find(|it| it.is_absolute() && it.is_file())
 }
@@ -203,7 +207,7 @@ const APART: [&str; 7] = [
     "ALL",
 ];
 
-/// Some systems don't let programs make a sandbox, blocking.
+/// Fails if the system doesn't let bubblewrap make a sandbox, blocking.
 fn try_out(bubblewrap: &Path) -> ForbResult<()> {
     let output = Command::new(bubblewrap)
         .args(APART)
@@ -225,6 +229,7 @@ struct View {
 }
 
 impl View {
+    /// A view with nothing in it, apart from other processes.
     fn new() -> Self {
         let mut view = Self {
             arguments: Vec::new(),
@@ -233,6 +238,7 @@ impl View {
         view
     }
 
+    /// Adds arguments for bubblewrap.
     fn push<T: AsRef<OsStr>>(&mut self, arguments: impl IntoIterator<Item = T>) {
         let arguments = arguments.into_iter().map(|it| it.as_ref().to_owned());
         self.arguments.extend(arguments);
@@ -246,11 +252,13 @@ impl View {
         }
     }
 
+    /// Shows `path` as `inside`, for reading only.
     fn show_at(&mut self, path: &Path, inside: &Path) {
         self.push(["--ro-bind".as_ref(), path, inside]);
     }
 
-    /// Keeps a link into the system, where some programs look at its target.
+    /// Shows `path` like `show`, or as a link if it leads into the system, as some programs look at
+    /// its target.
     fn show_or_link(&mut self, path: &Path) {
         let real = fs::canonicalize(path).unwrap_or_default();
         let is_system = SYSTEM.iter().any(|it| real.starts_with(it));
@@ -260,6 +268,7 @@ impl View {
         }
     }
 
+    /// Shows the parts of the system that every program needs.
     fn system(&mut self) {
         for path in SYSTEM {
             self.show(path);
@@ -276,10 +285,14 @@ impl View {
         self.show(RESOLVER);
         self.push(["--proc", "/proc", "--tmpfs", "/tmp"]);
         self.push(["--dir", "/var", "--symlink", "/tmp", "/var/tmp"]);
+        self.hide_openers();
+    }
 
+    /// Puts nothing in the place of `OPENERS`.
+    fn hide_openers(&mut self) {
         let path = env::var_os("PATH").unwrap_or_default();
         let folders: Vec<_> = env::split_paths(&path)
-            .chain(USUAL_PLACES.map(PathBuf::from))
+            .chain(DEFAULT_PLACES.map(PathBuf::from))
             .filter_map(|it| fs::canonicalize(it).ok())
             .filter(|it| it.starts_with("/usr"))
             .collect();
@@ -297,6 +310,7 @@ impl View {
         }
     }
 
+    /// Shows the devices for graphics, sound and controllers.
     fn devices(&mut self) {
         self.push(["--dev", "/dev"]);
         for name in names_in("/dev") {
@@ -346,6 +360,7 @@ impl View {
         }
     }
 
+    /// Shows the socket that plays sound.
     fn sound(&mut self, runtime: &Path) {
         let pulse = runtime.join("pulse/native");
         if pulse.exists() {
@@ -395,12 +410,14 @@ impl View {
         }
     }
 
+    /// Shows what `rule` allows as `inside`.
     fn bind(&mut self, rule: &Rule, inside: &Path) {
         let bind = if rule.write { "--bind" } else { "--ro-bind" };
         self.push([bind.as_ref(), rule.path.as_path(), inside]);
     }
 }
 
+/// The sorted names in a folder, or none if it can't be read, blocking.
 fn names_in(folder: &str) -> Vec<String> {
     let entries = fs::read_dir(folder).into_iter().flatten().flatten();
     let mut names: Vec<_> = entries
@@ -419,18 +436,7 @@ fn display_number(display: &str) -> Option<u32> {
 /// The game in the bubblewrap with the number `process`, or `None` if it's still being
 /// set up, blocking.
 pub(super) fn game_in(process: u32) -> Option<u32> {
-    let mut system = System::new().ok()?;
-    system.refresh_processes_specifics(
-        ProcessesToUpdate::All,
-        false,
-        ProcessRefreshKind::nothing().without_tasks(),
-    );
-    let mut id = sysinfo::Pid::from_u32(process);
-    while system.process(id)?.name() == PROGRAM {
-        let mut processes = system.processes().values();
-        id = processes.find(|it| it.parent() == Some(id))?.pid();
-    }
-    Some(id.as_u32())
+    started_by(process, OsStr::new(PROGRAM))
 }
 
 /// Ends the game in the bubblewrap with the number `process` right away, blocking.

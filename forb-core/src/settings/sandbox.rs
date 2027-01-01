@@ -21,10 +21,12 @@ pub struct SandboxSettings {
 }
 
 impl SandboxSettings {
+    /// Whether games run in the sandbox.
     pub fn is_on(&self) -> bool {
         self.on.unwrap_or(true)
     }
 
+    /// Whether the player opened `path` to games, for changing it too if `write` is set.
     pub fn allows(&self, path: &Path, write: bool) -> bool {
         let read = self.read.iter().chain(&self.read_anyway);
         let read = read.filter(|_| !write);
@@ -50,12 +52,14 @@ impl SandboxSettings {
         self.read_anyway.push(path.to_path_buf());
     }
 
+    /// Closes `path` again.
     pub fn forget(&mut self, path: &Path) {
         for paths in [&mut self.read, &mut self.write, &mut self.read_anyway] {
             paths.retain(|it| it != path);
         }
     }
 
+    /// Reads the section `sandbox`.
     pub(super) fn read(&mut self, node: &KdlNode) -> Found<()> {
         for node in section(node)? {
             let paths = || Ok(texts(node)?.into_iter().map(PathBuf::from).collect());
@@ -71,9 +75,9 @@ impl SandboxSettings {
         Ok(())
     }
 
+    /// Writes the section `sandbox`, leaving out what isn't set.
     pub(super) fn write(&self, document: &mut KdlDocument) {
-        let is_unset = *self == Self::default();
-        let Some(mut section) = Section::open(document, "sandbox", is_unset) else {
+        let Some(mut section) = Section::of(document, "sandbox", self) else {
             return;
         };
         section.boolean("on", self.on);
@@ -82,7 +86,7 @@ impl SandboxSettings {
         section.paths("read-anyway", &self.read_anyway);
     }
 
-    /// The folders of both count.
+    /// These settings with `global`, where the folders of both count.
     pub(super) fn or(self, global: Self) -> Self {
         let mut both = global;
         both.on = self.on.or(both.on);

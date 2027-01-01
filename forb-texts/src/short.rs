@@ -51,7 +51,7 @@ pub fn host_of(address: &str) -> String {
 impl Texts {
     /// "Minecraft 1.21.1".
     pub fn game_version(&self, version_id: &str) -> String {
-        format!("{} {version_id}", self.minecraft)
+        format!("{} {version_id}", self.new_instance.minecraft)
     }
 
     /// "NeoForge 21.1.268 · Minecraft 1.21.1".
@@ -66,7 +66,7 @@ impl Texts {
     /// "1.2" for one place.
     pub fn number(&self, number: f64, places: usize) -> String {
         let text = format!("{number:.places$}");
-        text.replace('.', &self.decimal.to_string())
+        text.replace('.', &self.common.decimal.to_string())
     }
 
     /// "950", "1.2K" or "269M".
@@ -117,7 +117,7 @@ impl Texts {
 
     /// "38%" for 0.38.
     pub fn share(&self, share: f64) -> String {
-        (self.percent)((share * 100.).round() as u32)
+        (self.common.percent)((share * 100.).round() as u32)
     }
 }
 

@@ -20,7 +20,7 @@ use gpui_kit::{
 
 use super::{Browser, ICON_SIDE, ICON_SIZE};
 use crate::{
-    from_website,
+    dialogs,
     full_text::full_text,
     pages::files::add_loader_button,
     pictures,
@@ -35,21 +35,18 @@ use crate::{
 pub(super) const SEARCH_DELAY: Duration = Duration::from_millis(350);
 
 impl Browser {
+    /// Loads the categories for the current platform and kind of project.
     pub(super) fn load_categories(&mut self, cx: &mut Context<Self>) {
         self.categories.clear();
         self.chosen_categories.clear();
         let forb = self.store.read(cx).forb.clone();
         let (platform, kind) = (self.platform, self.kind);
-        let found = cx.background_spawn(async move { forb.categories(platform, kind).await });
-        cx.spawn(async move |this, cx| {
-            // Without them, there's only no filter.
-            let found = found.await.unwrap_or_default();
-            let _ = this.update(cx, |this, cx| {
-                if (this.platform, this.kind) == (platform, kind) {
-                    this.categories = found;
-                    cx.notify();
-                }
-            });
+        let load = async move { forb.categories(platform, kind).await };
+        ui::run(cx, load, move |this, categories, _| {
+            if (this.platform, this.kind) == (platform, kind) {
+                // Without them, there's only no filter.
+                this.categories = categories.unwrap_or_default();
+            }
         })
         .detach();
     }
@@ -85,6 +82,7 @@ impl Browser {
         }));
     }
 
+    /// Loads the icon of a project.
     pub(super) fn load_icon(&mut self, origin: String, cx: &mut Context<Self>) {
         let forb = self.store.read(cx).forb.clone();
         let icon = {
@@ -105,27 +103,22 @@ impl Browser {
         }));
     }
 
+    /// The search field, with everything that narrows the search.
     pub(super) fn controls(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let instances = &self.store.read(cx).instances;
         let instance = self.instance.as_ref().and_then(|id| instances.get(id));
         let kinds = ProjectKind::all_for(instance);
-        let page = cx.weak_entity();
-        let choose_kind = move |kind, _: &mut Window, cx: &mut App| {
-            let _ = page.update(cx, |this, cx| {
-                this.kind = kind;
-                this.load_categories(cx);
-                this.search(0, Duration::ZERO, cx);
-            });
-        };
-        let page = cx.weak_entity();
-        let choose_platform = move |platform, _: &mut Window, cx: &mut App| {
-            let _ = page.update(cx, |this, cx| {
-                this.platform = platform;
-                this.load_categories(cx);
-                this.search(0, Duration::ZERO, cx);
-            });
-        };
+        let choose_kind = ui::on_choice(cx, |this: &mut Self, kind, _, cx| {
+            this.kind = kind;
+            this.load_categories(cx);
+            this.search(0, Duration::ZERO, cx);
+        });
+        let choose_platform = ui::on_choice(cx, |this: &mut Self, platform, _, cx| {
+            this.platform = platform;
+            this.load_categories(cx);
+            this.search(0, Duration::ZERO, cx);
+        });
         let platforms = Platform::ALL.map(|it| (it, it.to_string().into()));
         let names = kinds
             .iter()
@@ -166,14 +159,18 @@ impl Browser {
 
     /// Chooses the version of Minecraft that modpacks should be for.
     fn version_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let any = texts(cx).any_version;
-        let versions = self.store.read(cx).versions.as_ref();
-        let ids = versions.map(|it| {
-            let releases = it.to_choose(IncludedVersions::default(), None);
+        let any = texts(cx).browser.any_version;
+        let versions = self.store.read(cx).making.versions.as_ref();
+        let ids = versions.map(|versions| {
+            let releases = versions.to_choose(IncludedVersions::default(), None);
             releases.iter().map(|it| it.id.clone()).collect::<Vec<_>>()
         });
         let ids = ids.unwrap_or_default();
-        let (chosen, page) = (self.wanted.0.clone(), cx.weak_entity());
+        let chosen = self.wanted.0.clone();
+        let choose = ui::on_choice(cx, |this: &mut Self, id, _, cx| {
+            this.wanted.0 = id;
+            this.search(0, Duration::ZERO, cx);
+        });
         Button::new("wanted-version")
             .ghost()
             .small()
@@ -181,56 +178,44 @@ impl Browser {
             .dropdown_caret(true)
             .disabled(ids.is_empty())
             .dropdown_menu(move |menu, _, _| {
-                let choices = iter::once(None).chain(ids.iter().cloned().map(Some));
-                choices.fold(menu.scrollable(true).max_h(px(360.)), |menu, id| {
-                    let page = page.clone();
-                    let is_chosen = id == chosen;
-                    let name = id.clone().unwrap_or_else(|| any.into());
-                    let item = ui::item(name, move |_, cx| {
-                        let _ = page.update(cx, |this, cx| {
-                            this.wanted.0.clone_from(&id);
-                            this.search(0, Duration::ZERO, cx);
-                        });
-                    });
-                    menu.item(item.checked(is_chosen))
-                })
+                let releases = ids.iter().map(|it| (Some(it.clone()), it.clone()));
+                let choices = iter::once((None, any.to_owned())).chain(releases);
+                let menu = menu.scrollable(true).max_h(px(360.));
+                ui::choice_items(menu, choices, &chosen, choose.clone())
             })
     }
 
     /// Chooses the mod loader that modpacks should be for.
     fn loader_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let any = texts(cx).any_loader;
+        let any = texts(cx).browser.any_loader;
         let name = move |it: Option<LoaderKind>| match it {
             Some(kind) => kind.to_string(),
             None => any.into(),
         };
-        let (chosen, page) = (self.wanted.1, cx.weak_entity());
+        let chosen = self.wanted.1;
+        let choose = ui::on_choice(cx, |this: &mut Self, kind, _, cx| {
+            this.wanted.1 = kind;
+            this.search(0, Duration::ZERO, cx);
+        });
         Button::new("wanted-loader")
             .ghost()
             .small()
             .label(name(chosen))
             .dropdown_caret(true)
             .dropdown_menu(move |menu, _, _| {
-                let choices = iter::once(None).chain(LoaderKind::ALL.map(Some));
-                choices.fold(menu, |menu, kind| {
-                    let page = page.clone();
-                    let item = ui::item(name(kind), move |_, cx| {
-                        let _ = page.update(cx, |this, cx| {
-                            this.wanted.1 = kind;
-                            this.search(0, Duration::ZERO, cx);
-                        });
-                    });
-                    menu.item(item.checked(kind == chosen))
-                })
+                let kinds = iter::once(None).chain(LoaderKind::ALL.map(Some));
+                let choices = kinds.map(|it| (it, name(it)));
+                ui::choice_items(menu, choices, &chosen, choose.clone())
             })
     }
 
+    /// The menu with the categories.
     fn category_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let (all, chosen) = (self.categories.clone(), self.chosen_categories.clone());
         let label = match chosen.len() {
-            0 => texts.categories.to_owned(),
-            count => format!("{} · {count}", texts.categories),
+            0 => texts.browser.categories.to_owned(),
+            count => format!("{} · {count}", texts.browser.categories),
         };
         let page = cx.weak_entity();
         Button::new("categories")
@@ -253,6 +238,7 @@ impl Browser {
             })
     }
 
+    /// Chooses a category or not anymore, then searches again.
     fn toggle_category(&mut self, id: &str, cx: &mut Context<Self>) {
         let before = self.chosen_categories.len();
         self.chosen_categories.retain(|it| it != id);
@@ -262,14 +248,19 @@ impl Browser {
         self.search(0, Duration::ZERO, cx);
     }
 
+    /// The menu with the orders.
     fn sort_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
-        let (chosen, page) = (self.sort, cx.weak_entity());
+        let chosen = self.sort;
+        let choose = ui::on_choice(cx, |this: &mut Self, sort, _, cx| {
+            this.sort = sort;
+            this.search(0, Duration::ZERO, cx);
+        });
         let name = move |sort| match sort {
-            ProjectSort::Best => texts.sort_best,
-            ProjectSort::Downloads => texts.sort_downloads,
-            ProjectSort::Updated => texts.sort_updated,
-            ProjectSort::Newest => texts.sort_newest,
+            ProjectSort::Best => texts.browser.sort_best,
+            ProjectSort::Downloads => texts.browser.sort_downloads,
+            ProjectSort::Updated => texts.browser.sort_updated,
+            ProjectSort::Newest => texts.common.sort_newest,
         };
         Button::new("sort-projects")
             .ghost()
@@ -277,17 +268,8 @@ impl Browser {
             .label(name(chosen))
             .dropdown_caret(true)
             .dropdown_menu(move |menu, _, _| {
-                let items = ProjectSort::ALL.map(|sort| {
-                    let page = page.clone();
-                    ui::item(name(sort), move |_, cx| {
-                        let _ = page.update(cx, |this, cx| {
-                            this.sort = sort;
-                            this.search(0, Duration::ZERO, cx);
-                        });
-                    })
-                    .checked(sort == chosen)
-                });
-                items.into_iter().fold(menu, |menu, item| menu.item(item))
+                let choices = ProjectSort::ALL.map(|it| (it, name(it)));
+                ui::choice_items(menu, choices, &chosen, choose.clone())
             })
     }
 
@@ -298,6 +280,7 @@ impl Browser {
         is_missing.then(|| instance.id.clone())
     }
 
+    /// The projects that were found, or why there are none.
     pub(super) fn results(&self, cx: &mut Context<Self>) -> AnyElement {
         let texts = texts(cx);
         let quiet = |text: String, cx: &App| {
@@ -308,7 +291,7 @@ impl Browser {
         if let Some(id) = self.without_loader(cx) {
             let button = add_loader_button(id, cx);
             return div()
-                .child(quiet(texts.error_no_loader.into(), cx))
+                .child(quiet(texts.errors.error_no_loader.into(), cx))
                 .child(button)
                 .into_any_element();
         }
@@ -324,13 +307,13 @@ impl Browser {
         let skip = self.next.filter(|_| !searching && self.problem.is_none());
         let more = skip.map(|skip| {
             let more = Button::new("more")
-                .label(texts.show_more)
+                .label(texts.browser.show_more)
                 .on_click(cx.listener(move |this, _, _, cx| this.search(skip, Duration::ZERO, cx)));
             widgets::row(cx).pt(px(16.)).child(more)
         });
         let problem = self.problem.as_ref().map(|problem| {
             let again = Button::new("again")
-                .label(texts.try_again)
+                .label(texts.common.try_again)
                 .on_click(cx.listener(|this, _, _, cx| {
                     let skip = this.next.unwrap_or(0);
                     this.search(skip, Duration::ZERO, cx);
@@ -341,16 +324,16 @@ impl Browser {
             );
             let settings = needs_key.then(|| {
                 Button::new("open-settings")
-                    .label(texts.settings)
+                    .label(texts.common.settings)
                     .on_click(on_store(|store, cx| store.open(Page::Settings, cx)))
             });
             let website = needs_key.then(|| {
                 Button::new("open-website")
-                    .label(texts.open_website)
+                    .label(texts.browser.open_website)
                     .on_click(cx.listener(|this, _, window, cx| {
                         let text = ui::text_of(&this.text, cx);
                         let id = this.instance.clone();
-                        from_website::open_curseforge(id, this.kind, &text, window, cx);
+                        dialogs::from_website::open_curseforge(id, this.kind, &text, window, cx);
                     }))
             });
             quiet(texts.error(problem), cx)
@@ -376,23 +359,24 @@ impl Browser {
                 it.child(widgets::row(cx).pt(px(16.)).child(Spinner::new()))
             })
             .when(empty && !searching, |it| {
-                it.child(quiet(texts.nothing_found.into(), cx))
+                it.child(quiet(texts.common.nothing_found.into(), cx))
             })
             .into_any_element()
     }
 
+    /// One project in the list.
     pub(super) fn project(&self, index: usize, project: &Project, cx: &mut Context<Self>) -> Div {
         let texts = texts(cx);
         let look = look(cx);
-        let icon = project.icon.as_ref().and_then(|it| self.icons.get(it));
-        let icon = icon.map(|icon| {
-            img(icon.clone())
+        let picture = project.icon.as_ref().and_then(|it| self.icons.get(it));
+        let icon = picture.map(|picture| {
+            img(picture.clone())
                 .size_full()
                 .rounded(RADIUS)
                 .object_fit(ObjectFit::Cover)
         });
         let is_open = self.is_open(project);
-        let downloads = (texts.downloads)(&texts.short_number(project.downloads));
+        let downloads = (texts.browser.downloads)(&texts.short_number(project.downloads));
         let facts = [project.author.clone(), downloads]
             .into_iter()
             .filter(|it| !it.is_empty());
@@ -419,13 +403,7 @@ impl Browser {
                     .child(
                         widgets::row(cx)
                             .gap(px(10.))
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .truncate()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(full_text(project.name.clone())),
-                            )
+                            .child(widgets::name(project.name.clone()).min_w_0())
                             .child(widgets::facts(facts, cx).flex_none()),
                     )
                     .child(

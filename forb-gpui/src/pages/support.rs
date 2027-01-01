@@ -1,3 +1,5 @@
+//! The page with the ways to support creators.
+
 use std::sync::Arc;
 
 use forb_core::{ForbResult, SupportLinks};
@@ -20,6 +22,7 @@ pub(crate) struct SupportPage {
 }
 
 impl SupportPage {
+    /// Creates the page and loads the links.
     pub(crate) fn new(store: &Entity<Store>, cx: &mut Context<Self>) -> Self {
         let mut page = Self {
             store: store.clone(),
@@ -30,6 +33,7 @@ impl SupportPage {
         page
     }
 
+    /// Loads the links again.
     fn load(&mut self, cx: &mut Context<Self>) {
         self.found = None;
         let forb = self.store.read(cx).forb.clone();
@@ -43,6 +47,7 @@ impl SupportPage {
 }
 
 impl Render for SupportPage {
+    /// Draws the creators and their links.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let quiet = |text: String| widgets::quiet(text, cx).into_any_element();
@@ -52,23 +57,24 @@ impl Render for SupportPage {
                 let again = cx.listener(|this, _: &ClickEvent, _, cx| this.load(cx));
                 widgets::failed(texts.error(error), again, cx).into_any_element()
             }
-            Some(Ok(found)) if found.is_empty() => quiet(texts.support_none.into()),
+            Some(Ok(found)) if found.is_empty() => quiet(texts.news.support_none.into()),
             Some(Ok(found)) => {
                 let rows = found
                     .iter()
                     .enumerate()
                     .map(|(index, it)| row(index, it, cx));
                 div()
-                    .child(quiet(texts.support_hint.into()))
+                    .child(quiet(texts.news.support_hint.into()))
                     .child(div().pt(px(16.)).children(rows))
                     .into_any_element()
             }
         };
-        let header = widgets::header(texts.support_creators, cx);
+        let header = widgets::header(texts.common.support_creators, cx);
         widgets::page("support", header, widgets::narrow(px(760.), body, cx), cx)
     }
 }
 
+/// One project, with its links and how long it was played.
 fn row(index: usize, found: &SupportLinks, cx: &App) -> Div {
     let page = found.project.page.clone();
     let name = Button::new(("support-page", index))
@@ -76,7 +82,7 @@ fn row(index: usize, found: &SupportLinks, cx: &App) -> Div {
         .label(found.project.name.clone())
         .on_click(move |_, _, cx| cx.open_url(&page));
     let played = (!found.played.is_zero())
-        .then(|| widgets::note((texts(cx).duration)(found.played), cx).flex_none());
+        .then(|| widgets::note((texts(cx).common.duration)(found.played), cx).flex_none());
     let links = found.links.iter().enumerate().map(|(number, address)| {
         let (host, address) = (forb_texts::host_of(address), address.clone());
         Button::new(SharedString::from(format!("support-{index}-{number}")))

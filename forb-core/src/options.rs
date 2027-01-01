@@ -4,7 +4,9 @@ use std::{fs, path::Path};
 
 use crate::{ForbResult, dir::file_name, if_there::IfThere, write::replace};
 
+/// Minecraft's settings.
 pub(crate) const OPTIONS: &str = "options.txt";
+/// The settings of Iris, a mod for shaders.
 pub(crate) const IRIS: &str = "config/iris.properties";
 
 /// `text` of the file `name` with other values, where `value_of` has one.
@@ -26,6 +28,7 @@ pub(crate) fn changed(
     lines.join("\n")
 }
 
+/// What's between a name and its value in the file `name`.
 pub(crate) fn separator(name: &str) -> char {
     if name == OPTIONS { ':' } else { '=' }
 }

@@ -18,6 +18,7 @@ pub(super) const ALPHA: u32 = 3;
 pub(super) const OPTIONAL: u32 = 2;
 const REQUIRED: u32 = 3;
 
+/// CurseForge's number for hashes with SHA-1.
 const SHA1: u32 = 1;
 
 /// What almost every answer is wrapped in.
@@ -165,6 +166,7 @@ pub(super) fn kind_of(class: Option<u32>) -> ProjectKind {
         .unwrap_or(ProjectKind::Mod)
 }
 
+/// CurseForge's number for a mod loader.
 pub(super) fn number_of(loader: LoaderKind) -> u32 {
     match loader {
         LoaderKind::Forge => 1,
@@ -204,15 +206,16 @@ impl Mod {
             let loaders = loaders.as_ref();
             number == ANY || loaders.is_none_or(|it| it.contains(&number))
         };
-        let fitting = self.latest_files_indexes.iter().filter(|it| {
-            it.game_version == version_id
+        let fitting = self.latest_files_indexes.iter().filter(|file| {
+            file.game_version == version_id
                 // Resource packs and shaders have none.
-                && it.mod_loader.is_none_or(runs)
-                && it.release_type <= release_type
+                && file.mod_loader.is_none_or(runs)
+                && file.release_type <= release_type
         });
         fitting.map(|it| it.file_id).max()
     }
 
+    /// The mod as a search result.
     pub(super) fn into_project(self, kind: ProjectKind) -> Project {
         let author = self.authors.into_iter().next();
         Project {
@@ -230,18 +233,19 @@ impl Mod {
         }
     }
 
+    /// The mod with its long description, links and pictures.
     pub(super) fn into_page(self, text: String) -> ProjectPage {
         let links = [
             (LinkKind::Issues, self.links.issues_url),
             (LinkKind::Source, self.links.source_url),
             (LinkKind::Wiki, self.links.wiki_url),
         ];
-        let pictures = self.screenshots.into_iter().filter_map(|it| {
-            let full_url = filled(it.url)?;
+        let pictures = self.screenshots.into_iter().filter_map(|screenshot| {
+            let full_url = filled(screenshot.url)?;
             Some(Picture {
-                url: filled(it.thumbnail_url).unwrap_or_else(|| full_url.clone()),
+                url: filled(screenshot.thumbnail_url).unwrap_or_else(|| full_url.clone()),
                 full_url,
-                title: filled(it.title),
+                title: filled(screenshot.title),
             })
         });
         ProjectPage {
@@ -263,6 +267,7 @@ impl File {
         self.is_server_pack != Some(true)
     }
 
+    /// The mod loaders that the file works with.
     fn loaders(&self) -> Vec<LoaderKind> {
         let names = self.game_versions.iter();
         names.filter_map(|it| LoaderKind::from_id(it)).collect()
@@ -274,11 +279,13 @@ impl File {
         own.is_empty() || own.iter().any(|it| wanted.contains(&number_of(*it)))
     }
 
+    /// The file's SHA-1, if CurseForge has one.
     pub(super) fn sha1(&self) -> Option<String> {
         let sha1 = self.hashes.iter().find(|it| it.algo == SHA1)?;
         Some(sha1.value.to_lowercase())
     }
 
+    /// Where the file is from, for the instance's record.
     pub(super) fn origin(&self) -> InstalledProject {
         InstalledProject {
             platform: Platform::CurseForge,
@@ -315,9 +322,9 @@ impl File {
                 off: false,
             },
             needs: needs
-                .map(|it| Need {
+                .map(|dependency| Need {
                     platform: Platform::CurseForge,
-                    project: Some(it.mod_id.to_string()),
+                    project: Some(dependency.mod_id.to_string()),
                     version: None,
                 })
                 .collect(),

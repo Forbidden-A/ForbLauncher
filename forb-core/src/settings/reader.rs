@@ -1,3 +1,5 @@
+//! Reading files that players can edit, with the line of every mistake.
+
 use std::{ops::RangeInclusive, path::Path};
 
 use kdl::{KdlDocument, KdlNode, KdlValue};
@@ -63,6 +65,7 @@ pub(crate) fn parse<T>(
         .map_err(failed)
 }
 
+/// Fails if the file is from a newer Forb than `newest`.
 fn check_version(document: &KdlDocument, newest: i128) -> Found<()> {
     let Some(node) = document.get("version") else {
         return Ok(());
@@ -87,11 +90,12 @@ pub(crate) fn known<T>(node: &KdlNode, value: Option<T>) -> Found<T> {
     value.map_or_else(|| wrong(node, SettingsProblem::WrongValue), Ok)
 }
 
+/// The name of `node`.
 pub(crate) fn name(node: &KdlNode) -> String {
     node.name().value().to_owned()
 }
 
-/// The nodes of `document`, fails if a name repeats.
+/// The nodes of `document`, failing if a name repeats.
 pub(crate) fn once_each(document: &KdlDocument) -> Found<&[KdlNode]> {
     let nodes = document.nodes();
     for (index, node) in nodes.iter().enumerate() {
@@ -103,7 +107,7 @@ pub(crate) fn once_each(document: &KdlDocument) -> Found<&[KdlNode]> {
     Ok(nodes)
 }
 
-/// What's between the braces of `node`.
+/// The nodes between the braces of `node`, failing if it has values too.
 pub(crate) fn section(node: &KdlNode) -> Found<&[KdlNode]> {
     if !node.entries().is_empty() {
         return wrong(node, SettingsProblem::WrongValue);

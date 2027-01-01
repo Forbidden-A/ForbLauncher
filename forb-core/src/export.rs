@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use serde_json::json;
+use serde_json::{Value, json};
 use tracing::info;
 
 use crate::{
@@ -78,7 +78,7 @@ pub struct ExportPart {
 }
 
 /// What modpacks usually have.
-const USUAL: [&str; 9] = [
+const USUAL_PARTS: [&str; 9] = [
     "config",
     "defaultconfigs",
     "kubejs",
@@ -119,6 +119,7 @@ impl Exported {
         (path, path == self.path)
     }
 
+    /// Whether it's in a folder whose files can come from a platform.
     fn can_be_on_platform(&self) -> bool {
         let folder = self.path.split_once('/').map(|(folder, _)| folder);
         folder.is_some_and(|it| PLATFORM_FOLDERS.contains(&it))
@@ -126,7 +127,7 @@ impl Exported {
 }
 
 /// The files of the `parts` of a `minecraft` folder, blocking.
-fn exported(minecraft: &Path, parts: &[String]) -> ForbResult<Vec<Exported>> {
+fn files_to_export(minecraft: &Path, parts: &[String]) -> ForbResult<Vec<Exported>> {
     let mut all = Vec::new();
     for part in parts {
         let path = inside(minecraft, part)?;
@@ -173,7 +174,7 @@ impl Forb {
                     parts.push(ExportPart {
                         is_folder: entry.path().is_dir(),
                         size: size_of(&fs::canonicalize(entry.path()).unwrap_or(entry.path())),
-                        is_usual: USUAL.contains(&name.as_str()),
+                        is_usual: USUAL_PARTS.contains(&name.as_str()),
                         name,
                     });
                 }
@@ -186,15 +187,13 @@ impl Forb {
 
     /// Writes an instance to the file `to`.
     pub async fn export(&self, id: &InstanceId, export: &Export, to: &Path) -> ForbResult<()> {
-        let instance = self.find_instance(id).await?;
-        let folder = instance.game_folder();
-        self.ensure_no_search(&folder).await?;
+        let (instance, folder) = self.instance_to_change(id).await?;
         let task = self.start_task(TaskKind::Export {
             name: instance.name.clone(),
         });
         let files = blocking::unblock({
             let (minecraft, parts) = (folder.minecraft(), export.parts.clone());
-            move || exported(&minecraft, &parts)
+            move || files_to_export(&minecraft, &parts)
         })
         .await?;
 
@@ -217,7 +216,7 @@ impl Forb {
         Ok(())
     }
 
-    /// The format from
+    /// Writes a modpack for Modrinth, in the format from
     /// <https://support.modrinth.com/en/articles/8802351-modrinth-modpack-format-mrpack>.
     async fn export_mrpack(
         &self,
@@ -238,62 +237,12 @@ impl Forb {
         let wanted: Vec<_> = hashes.iter().flatten().cloned().collect();
         let known = self.modrinth_pack_files(&wanted).await?;
 
-        let mut dependencies = BTreeMap::from([("minecraft", instance.version_id.clone())]);
-        if let Some(loader) = &instance.loader {
-            let name = match loader.kind {
-                LoaderKind::Fabric => "fabric-loader",
-                LoaderKind::Quilt => "quilt-loader",
-                LoaderKind::NeoForge => "neoforge",
-                LoaderKind::Forge => "forge",
-            };
-            dependencies.insert(name, loader.version.clone());
-        }
-        let mut listed = Vec::new();
-        let mut packed = Vec::new();
-        for (file, hash) in files.into_iter().zip(hashes) {
-            let Some(found) = hash.and_then(|it| known.get(&it)) else {
-                packed.push(file);
-                continue;
-            };
-            let PackFile {
-                url,
-                sha1,
-                sha512,
-                size,
-            } = found;
-            let (path, on) = file.on();
-            let side = if on { "required" } else { "optional" };
-            // Servers have no use for looks, and some mods for them even crash one.
-            let server = if file.is_for_players {
-                "unsupported"
-            } else {
-                side
-            };
-            listed.push(json!({
-                "path": path,
-                "hashes": { "sha1": sha1, "sha512": sha512 },
-                "env": { "client": side, "server": server },
-                "downloads": [url],
-                "fileSize": size,
-            }));
-        }
-        let index = json!({
-            "formatVersion": 1,
-            "game": "minecraft",
-            "versionId": export.version,
-            "name": export.name,
-            "summary": export.summary,
-            "files": listed,
-            "dependencies": dependencies,
-        });
-
+        let (index, packed) = mrpack_index(instance, export, files, &hashes, &known);
         let to = to.to_path_buf();
         blocking::unblock(move || {
             let mut archive = Archive::new(&to)?;
             archive.json("modrinth.index.json", &index)?;
-            for file in packed {
-                archive.file(&format!("overrides/{}", file.path), &file.file)?;
-            }
+            add_overrides(&mut archive, &packed)?;
             archive.finish()
         })
         .await
@@ -320,6 +269,74 @@ impl Forb {
     }
 }
 
+/// Adds what a pack can't list to its own files.
+fn add_overrides(archive: &mut Archive, files: &[Exported]) -> ForbResult<()> {
+    for file in files {
+        archive.file(&format!("overrides/{}", file.path), &file.file)?;
+    }
+    Ok(())
+}
+
+/// The `modrinth.index.json` of a modpack, which lists what's `known` on Modrinth by the `hashes` of
+/// the `files`, and the files that the pack has to bring itself.
+fn mrpack_index(
+    instance: &Instance,
+    export: &Export,
+    files: Vec<Exported>,
+    hashes: &[Option<String>],
+    known: &HashMap<String, PackFile>,
+) -> (Value, Vec<Exported>) {
+    let mut dependencies = BTreeMap::from([("minecraft", instance.version_id.clone())]);
+    if let Some(loader) = &instance.loader {
+        let name = match loader.kind {
+            LoaderKind::Fabric => "fabric-loader",
+            LoaderKind::Quilt => "quilt-loader",
+            LoaderKind::NeoForge => "neoforge",
+            LoaderKind::Forge => "forge",
+        };
+        dependencies.insert(name, loader.version.clone());
+    }
+    let mut listed = Vec::new();
+    let mut packed = Vec::new();
+    for (file, hash) in files.into_iter().zip(hashes) {
+        let Some(found) = hash.as_ref().and_then(|it| known.get(it)) else {
+            packed.push(file);
+            continue;
+        };
+        let PackFile {
+            url,
+            sha1,
+            sha512,
+            size,
+        } = found;
+        let (path, on) = file.on();
+        let side = if on { "required" } else { "optional" };
+        // Servers have no use for looks, and some mods for them even crash one.
+        let server = if file.is_for_players {
+            "unsupported"
+        } else {
+            side
+        };
+        listed.push(json!({
+            "path": path,
+            "hashes": { "sha1": sha1, "sha512": sha512 },
+            "env": { "client": side, "server": server },
+            "downloads": [url],
+            "fileSize": size,
+        }));
+    }
+    let index = json!({
+        "formatVersion": 1,
+        "game": "minecraft",
+        "versionId": export.version,
+        "name": export.name,
+        "summary": export.summary,
+        "files": listed,
+        "dependencies": dependencies,
+    });
+    (index, packed)
+}
+
 /// Writes a modpack for CurseForge, which only lists what's `known` to be from there,
 /// blocking.
 fn write_manifest(
@@ -330,16 +347,14 @@ fn write_manifest(
     to: &Path,
 ) -> ForbResult<()> {
     let loader = instance.loader.as_ref();
-    let loader = loader.map(|it| format!("{}-{}", it.kind.id(), it.version));
-    let loader = loader.map(|id| json!({ "id": id, "primary": true }));
+    let loader_id = loader.map(|it| format!("{}-{}", it.kind.id(), it.version));
+    let loader = loader_id.map(|id| json!({ "id": id, "primary": true }));
     let numbers = |it: &InstalledProject| {
-        let is_theirs = it.platform == Platform::CurseForge;
-        let numbers = (it.project.parse::<u64>().ok()?, it.version.parse::<u64>());
-        numbers
-            .1
-            .ok()
-            .filter(|_| is_theirs)
-            .map(|file| (numbers.0, file))
+        let (project, file) = (
+            it.project.parse::<u64>().ok()?,
+            it.version.parse::<u64>().ok()?,
+        );
+        (it.platform == Platform::CurseForge).then_some((project, file))
     };
     let (mut listed, mut packed) = (Vec::new(), Vec::new());
     for file in files {
@@ -369,9 +384,7 @@ fn write_manifest(
 
     let mut archive = Archive::new(to)?;
     archive.json("manifest.json", &manifest)?;
-    for file in packed {
-        archive.file(&format!("overrides/{}", file.path), &file.file)?;
-    }
+    add_overrides(&mut archive, &packed)?;
     archive.finish()
 }
 

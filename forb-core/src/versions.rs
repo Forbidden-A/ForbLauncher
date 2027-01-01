@@ -1,7 +1,15 @@
+//! The versions of Minecraft that the player can choose from.
+
 use crate::{Forb, ForbResult, mojang::VersionManifestItem};
 use std::cmp::Reverse;
 
 pub use crate::mojang::models::VersionKind;
+
+/// The index of the first stable one of `versions`, or of the first one if none is stable.
+pub(crate) fn best_place<T>(versions: &[T], is_stable: impl Fn(&T) -> bool) -> Option<usize> {
+    let stable = versions.iter().position(is_stable);
+    stable.or((!versions.is_empty()).then_some(0))
+}
 
 /// A version of Minecraft that players can pick.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,6 +35,7 @@ pub struct IncludedVersions {
 }
 
 impl IncludedVersions {
+    /// Whether versions of this kind are shown.
     fn has(self, kind: VersionKind) -> bool {
         match kind {
             VersionKind::Release => true,

@@ -25,9 +25,10 @@ const CAPE: u32 = 100;
 /// The colour of a player without a skin, and of an elytra without a cape.
 const PLAIN: Rgba<u8> = Rgba([150, 150, 150, 255]);
 
-/// Where the game doesn't draw a pixel anymore.
+/// How little of a pixel can be there until the game doesn't draw it anymore.
 const CLEAR: u8 = 25;
 
+/// A place in three dimensions, to the right, up and to the front.
 type Point = [f32; 3];
 
 /// A picture that Forb drew.
@@ -109,6 +110,7 @@ struct Glass {
     color: [u8; 4],
 }
 
+/// The picture while it's being drawn.
 struct Canvas {
     /// See `Drawing`.
     pixels: Vec<u8>,
@@ -135,6 +137,7 @@ fn inside(start: f32, step: f32, width: usize) -> (usize, usize) {
     }
 }
 
+/// The cross product, a vector that stands upright on `a` and `b`.
 fn cross(a: Point, b: Point) -> Point {
     [
         a[1] * b[2] - a[2] * b[1],
@@ -288,6 +291,7 @@ impl Canvas {
         }
     }
 
+    /// Draws every side of a box.
     fn part(&mut self, skin: &RgbaImage, part: &Part) {
         let grown = part.grown;
         let [x0, y0, z0] = part.from.map(|it| it - grown);
@@ -390,6 +394,7 @@ impl Canvas {
 }
 
 impl Canvas {
+    /// Draws a cape on the player's back.
     fn cape(&mut self, cape: &RgbaImage) {
         // Its outer side is where others have their front.
         let part = Part {
@@ -430,7 +435,7 @@ impl Canvas {
     }
 }
 
-/// Everything that a player with this skin has.
+/// The boxes of a player, where `is_old` skins have the same arms and legs on both sides.
 fn parts(is_old: bool, slim: bool) -> Vec<Part> {
     let arm = if slim { 3. } else { 4. };
     let part = |from: Point, size: Point, texture: (u32, u32), grown: f32| Part {
@@ -498,6 +503,23 @@ impl Skin {
     pub fn head(&self) -> Option<Drawing> {
         head_of(&self.png)
     }
+
+    /// Whether players look the same with both.
+    pub fn looks_like(&self, other: &Self) -> bool {
+        if self == other {
+            return true;
+        }
+        let (Some(one), Some(two)) = (read(&self.png), read(&other.png)) else {
+            return false;
+        };
+        let is_same = |(one, two): (&Rgba<u8>, &Rgba<u8>)| {
+            // What nobody sees can have any colour.
+            one == two || (one.0[3] == 0 && two.0[3] == 0)
+        };
+        self.slim == other.slim
+            && one.dimensions() == two.dimensions()
+            && one.pixels().zip(two.pixels()).all(is_same)
+    }
 }
 
 /// Like `Skin::head`, for the bytes of a PNG.
@@ -511,15 +533,12 @@ pub(super) fn head_of(png: &[u8]) -> Option<Drawing> {
         pixel.0[3] = 255;
     }
     imageops::overlay(&mut face, &*imageops::crop_imm(&skin, 40, 8, 8, 8), 0, 0);
-    let mut head = imageops::resize(&face, HEAD, HEAD, FilterType::Nearest);
-    for pixel in head.pixels_mut() {
-        pixel.0.swap(0, 2);
-    }
-    Some(Drawing {
-        width: HEAD,
-        height: HEAD,
-        pixels: head.into_raw(),
-    })
+    Some(drawing(imageops::resize(
+        &face,
+        HEAD,
+        HEAD,
+        FilterType::Nearest,
+    )))
 }
 
 /// A picture of the player from the `camera`, and grey without a skin.
@@ -581,25 +600,6 @@ pub fn draw_cape(cape: &[u8]) -> Option<Drawing> {
     let (width, height) = (side.width() * bigger, side.height() * bigger);
     let side = side.resize_exact(width, height, FilterType::Nearest);
     Some(drawing(side.into_rgba8()))
-}
-
-impl Skin {
-    /// Whether players look the same with both.
-    pub fn looks_like(&self, other: &Self) -> bool {
-        if self == other {
-            return true;
-        }
-        let (Some(one), Some(two)) = (read(&self.png), read(&other.png)) else {
-            return false;
-        };
-        let is_same = |(one, two): (&Rgba<u8>, &Rgba<u8>)| {
-            // What nobody sees can have any colour.
-            one == two || (one.0[3] == 0 && two.0[3] == 0)
-        };
-        self.slim == other.slim
-            && one.dimensions() == two.dimensions()
-            && one.pixels().zip(two.pixels()).all(is_same)
-    }
 }
 
 #[cfg(test)]
@@ -729,8 +729,8 @@ mod test_figure {
 
     #[test]
     fn shows_the_cape_from_behind_only() {
-        let cape = RgbaImage::from_pixel(64, 32, Rgba([0, 200, 0, 255]));
-        let cape = png_of(&cape);
+        let picture = RgbaImage::from_pixel(64, 32, Rgba([0, 200, 0, 255]));
+        let cape = png_of(&picture);
         for (yaw, is_visible) in [(0., false), (PI, true)] {
             let picture = draw_player(None, Some(Back::Cape(&cape)), from_side(yaw)).unwrap();
             let [blue, green, ..] = *middle(&picture) else {
@@ -742,14 +742,14 @@ mod test_figure {
 
     #[test]
     fn an_elytra_has_its_own_part_of_the_picture() {
-        let cape = RgbaImage::from_fn(64, 32, |x, _| {
+        let picture = RgbaImage::from_fn(64, 32, |x, _| {
             if x < 22 {
                 Rgba([200, 0, 0, 255])
             } else {
                 Rgba([0, 200, 0, 255])
             }
         });
-        let cape = png_of(&cape);
+        let cape = png_of(&picture);
         let colors = |back, yaw| {
             let picture = draw_player(None, Some(back), from_side(yaw)).unwrap();
             let solid = picture.pixels.chunks(4).filter(|it| it[3] == 255);
@@ -802,11 +802,11 @@ mod test_figure {
     fn the_underside_of_a_wing_is_at_its_edge() {
         // Only one row of the underside isn't empty.
         let start = |row| {
-            let cape = RgbaImage::from_fn(64, 32, |x, y| {
+            let picture = RgbaImage::from_fn(64, 32, |x, y| {
                 let is_filled = (34..44).contains(&x) && y == row;
                 Rgba([0, 200, 0, if is_filled { 255 } else { 0 }])
             });
-            let cape = png_of(&cape);
+            let cape = png_of(&picture);
             let picture =
                 draw_player(None, Some(Back::Elytra(Some(&cape))), from_side(PI / 2.)).unwrap();
             let is_green = |x: &usize| {
@@ -844,8 +844,8 @@ mod test_figure {
                 ..from_side(0.)
             };
             let picture = draw_player(None, None, camera).unwrap();
-            let line = if pitch > 0. { 235 } else { 165 };
-            let line = picture.pixels.chunks(picture.width as usize * 4).nth(line);
+            let row = if pitch > 0. { 235 } else { 165 };
+            let line = picture.pixels.chunks(picture.width as usize * 4).nth(row);
             line.unwrap().chunks(4).filter(|it| it[3] == 255).count()
         };
         let (above, below) = (width(PI / 2.), width(-PI / 2.));
@@ -856,13 +856,13 @@ mod test_figure {
     #[test]
     fn solid_parts_have_every_side() {
         // Only the outer layers are empty.
-        let skin = RgbaImage::from_fn(64, 64, |x, y| {
+        let picture = RgbaImage::from_fn(64, 64, |x, y| {
             let is_base = (y < 16 && x < 32) || (16..32).contains(&y) || (y >= 48 && x < 48);
             let is_base = is_base && !(y >= 48 && x < 16);
             Rgba([0, 200, 0, if is_base { 255 } else { 0 }])
         });
         let skin = Skin {
-            png: png_of(&skin),
+            png: png_of(&picture),
             slim: false,
         };
         let sides = [

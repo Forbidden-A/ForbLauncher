@@ -1,3 +1,5 @@
+//! Why a sign-in can fail.
+
 /// Why a player can't sign in.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
@@ -33,7 +35,7 @@ pub enum SignInError {
 }
 
 impl SignInError {
-    /// From the `XErr` that Xbox answers with.
+    /// The reason behind the `XErr` that Xbox answers with.
     pub(super) fn from_xbox(code: u64) -> Self {
         match code {
             2_148_916_227 => Self::XboxBanned,

@@ -20,6 +20,7 @@ pub struct Kit {
     projects: Vec<KitProject>,
 }
 
+/// A project in a kit, without its version.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct KitProject {
     platform: Platform,
@@ -43,6 +44,7 @@ impl Kit {
 }
 
 impl KitProject {
+    /// The project as something to install, without what only its page shows.
     fn project(&self) -> Project {
         Project {
             platform: self.platform,
@@ -71,6 +73,7 @@ impl Forb {
         Ok(file.kits)
     }
 
+    /// Saves the kits, sorted by name.
     async fn save_kits(&self, mut kits: Vec<Kit>) -> ForbResult<()> {
         kits.sort_by_key(|it| it.name.to_lowercase());
         let file = KitsFile {
@@ -111,23 +114,23 @@ impl Forb {
         Ok(())
     }
 
+    /// Saves `projects` as a kit, without what belongs to one world.
     async fn save_as_kit(&self, name: &str, projects: Vec<Project>) -> ForbResult<Kit> {
         let found = projects.into_iter();
-        // Data packs and worlds belong to one world.
-        let found = found.filter(|it| {
+        let found = found.filter(|project| {
             let kinds = [
                 ProjectKind::Mod,
                 ProjectKind::ResourcePack,
                 ProjectKind::Shader,
             ];
-            kinds.contains(&it.kind)
+            kinds.contains(&project.kind)
         });
         let mut projects: Vec<_> = found
-            .map(|it| KitProject {
-                platform: it.platform,
-                kind: it.kind,
-                id: it.id,
-                name: it.name,
+            .map(|project| KitProject {
+                platform: project.platform,
+                kind: project.kind,
+                id: project.id,
+                name: project.name,
             })
             .collect();
         if projects.is_empty() {
@@ -145,6 +148,7 @@ impl Forb {
         Ok(kit)
     }
 
+    /// Deletes a starter kit for good.
     pub async fn delete_kit(&self, name: &str) -> ForbResult<()> {
         let mut kits = self.kits().await?;
         kits.retain(|it| it.name != name);

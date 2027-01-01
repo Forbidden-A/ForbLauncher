@@ -1,3 +1,5 @@
+//! Every error of core, as data that the window turns into texts.
+
 use std::{fs::TryLockError, io, sync::Arc, time::Duration};
 
 use crate::{
@@ -205,18 +207,21 @@ impl ForbError {
 }
 
 impl From<io::Error> for ForbError {
+    /// Wraps the error, as it has to be cloned.
     fn from(err: io::Error) -> Self {
         Self::Io(Arc::new(err))
     }
 }
 
 impl From<serde_json::Error> for ForbError {
+    /// Wraps the error, as it has to be cloned.
     fn from(err: serde_json::Error) -> Self {
         Self::Json(Arc::new(err))
     }
 }
 
 impl From<TryLockError> for ForbError {
+    /// Tells a lock that's taken apart from other errors.
     fn from(err: TryLockError) -> Self {
         match err {
             TryLockError::Error(error) => Self::from(error),

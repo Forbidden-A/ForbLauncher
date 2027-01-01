@@ -1,3 +1,5 @@
+//! The panel with an instance's worlds or servers.
+
 mod server;
 mod world;
 
@@ -9,10 +11,12 @@ use gpui_kit::*;
 use crate::{pages::instance::panel::Space, pictures, store::Store, texts::texts, ui, widgets};
 use server::edit_server;
 
+/// How wide and high an icon is.
 const ICON_SIDE: Pixels = px(38.);
+/// How many pixels an icon has.
 const ICON_SIZE: (u32, u32) = (128, 128);
 
-/// What a page has.
+/// What the panel lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Shows {
     Worlds,
@@ -29,17 +33,18 @@ pub(crate) struct PlacesPage {
     /// Whether the version of Minecraft can start in a world.
     starts_in_worlds: bool,
     servers: Vec<Server>,
+    /// Whether the worlds or servers were read once.
     was_read: bool,
     /// By address, or `None` while a server is being asked.
     statuses: HashMap<String, Option<ForbResult<ServerStatus>>>,
     /// By path for worlds, and by address for servers.
     icons: HashMap<String, Arc<RenderImage>>,
-    file_changes: u64,
     _reading: Task<()>,
     _subscriptions: [Subscription; 3],
 }
 
 impl PlacesPage {
+    /// Creates the panel and reads what it shows.
     pub(crate) fn new(
         store: &Entity<Store>,
         id: InstanceId,
@@ -47,20 +52,11 @@ impl PlacesPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let [store_changes, returns] =
+            ui::on_file_changes(store, window, cx, |this: &mut Self, cx| this.read(cx));
         let subscriptions = [
-            cx.observe(store, |this, store, cx| {
-                let changes = store.read(cx).file_changes;
-                if this.file_changes != changes {
-                    this.file_changes = changes;
-                    this.read(cx);
-                }
-                cx.notify();
-            }),
-            cx.observe_window_activation(window, |this, window, cx| {
-                if window.is_window_active() {
-                    this.read(cx);
-                }
-            }),
+            store_changes,
+            returns,
             cx.on_release(|this: &mut Self, cx| {
                 for (_, icon) in this.icons.drain() {
                     cx.drop_image(icon, None);
@@ -68,7 +64,6 @@ impl PlacesPage {
             }),
         ];
         let mut page = Self {
-            file_changes: store.read(cx).file_changes,
             store: store.clone(),
             id,
             shows,
@@ -86,6 +81,7 @@ impl PlacesPage {
         page
     }
 
+    /// Reads the worlds or servers again.
     pub(crate) fn read(&mut self, cx: &mut Context<Self>) {
         let (forb, id) = (self.store.read(cx).forb.clone(), self.id.clone());
         let shows = self.shows;
@@ -108,6 +104,7 @@ impl PlacesPage {
         });
     }
 
+    /// Changes how much space the panel has.
     pub(crate) fn set_space(&mut self, space: Space, cx: &mut Context<Self>) {
         if self.space != space {
             self.space = space;
@@ -138,6 +135,7 @@ impl PlacesPage {
         }
     }
 
+    /// Loads the pictures of the worlds and servers.
     fn load_icons(&mut self, worlds: &[World], servers: &[Server], cx: &mut Context<Self>) {
         let worlds: Vec<PathBuf> = worlds.iter().filter_map(|it| it.icon.clone()).collect();
         let servers: Vec<_> = servers
@@ -164,6 +162,7 @@ impl PlacesPage {
         .detach();
     }
 
+    /// The picture of a world or server, or its first letter.
     fn icon(&self, key: &str, name: &str, cx: &App) -> Div {
         widgets::letter_tile(name, self.icons.get(key).cloned(), ICON_SIDE, cx)
     }
@@ -175,13 +174,14 @@ impl PlacesPage {
 }
 
 impl Render for PlacesPage {
+    /// Draws the worlds or servers.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = texts(cx);
         let page = div().id("places").size_full().overflow_y_scroll();
         if self.count() == Some(0) {
             let text = match self.shows {
-                Shows::Worlds => texts.no_worlds,
-                Shows::Servers => texts.no_servers,
+                Shows::Worlds => texts.common.no_worlds,
+                Shows::Servers => texts.places.no_servers,
             };
             return page.child(widgets::quiet(text, cx).pt(px(4.)));
         }

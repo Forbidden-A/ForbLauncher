@@ -40,6 +40,8 @@ const THEME_VERSION: i128 = 1;
 const PETALS: usize = 5;
 /// How big a patch of the gradient can be, in percent of the window.
 const MOST_PATCH_SIZE: u32 = 200;
+/// How long to wait for more changes, as many editors write a file in several steps.
+const WATCH_DELAY: Duration = Duration::from_millis(100);
 
 /// Every colour that a theme can change, with the ones from before that count for nothing.
 const COLORS: [&str; 24] = [
@@ -118,6 +120,7 @@ fn color(text: &str) -> Option<u32> {
     }
 }
 
+/// Reads a colour like "#RRGGBB".
 fn read_color(node: &KdlNode) -> Found<u32> {
     known(node, color(&text(node)?))
 }
@@ -128,6 +131,7 @@ fn read_colors<const COUNT: usize>(node: &KdlNode) -> Found<[u32; COUNT]> {
     known(node, colors.and_then(|it| it.try_into().ok()))
 }
 
+/// Reads the colour of one frame.
 fn read_frame(node: &KdlNode) -> Found<(Frame, u32)> {
     let Some(frame) = Frame::from_name(node.name().value()) else {
         return wrong(node, SettingsProblem::Unknown);
@@ -135,6 +139,7 @@ fn read_frame(node: &KdlNode) -> Found<(Frame, u32)> {
     Ok((frame, read_color(node)?))
 }
 
+/// Reads one patch of the gradient.
 fn read_patch(node: &KdlNode) -> Found<OwnPatch> {
     let mut patch = OwnPatch::default();
     for node in section(node)? {
@@ -150,6 +155,7 @@ fn read_patch(node: &KdlNode) -> Found<OwnPatch> {
     Ok(patch)
 }
 
+/// Reads a theme's file.
 fn read(document: &KdlDocument) -> Found<OwnTheme> {
     let mut theme = OwnTheme::default();
     for node in once_each(document)? {
@@ -185,18 +191,16 @@ fn read(document: &KdlDocument) -> Found<OwnTheme> {
     Ok(theme)
 }
 
-/// How long to wait for more changes, as many editors write a file in several steps.
-const WATCH_DELAY: Duration = Duration::from_millis(100);
-
 /// Notices changes in the folder with the player's own themes until it's dropped.
 pub struct ThemeWatch {
-    names: UnboundedReceiver<String>,
+    name_receiver: UnboundedReceiver<String>,
     _watcher: RecommendedWatcher,
 }
 
 impl ThemeWatch {
+    /// Starts watching `folder`, which has to exist.
     fn start(folder: &Path) -> notify::Result<Self> {
-        let (sender, names) = mpsc::unbounded();
+        let (name_sender, name_receiver) = mpsc::unbounded();
         let tell = move |event: notify::Result<Event>| {
             for path in event.into_iter().flat_map(|it| it.paths) {
                 let name = path
@@ -204,7 +208,7 @@ impl ThemeWatch {
                     .and_then(|it| it.to_str()?.strip_suffix(".kdl"));
                 // Hidden ones are from editors and other systems.
                 if let Some(name) = name.filter(|it| !it.starts_with('.')) {
-                    let _ = sender.unbounded_send(name.to_owned());
+                    let _ = name_sender.unbounded_send(name.to_owned());
                 }
             }
         };
@@ -213,7 +217,7 @@ impl ThemeWatch {
         let mut watcher = RecommendedWatcher::new(tell, config)?;
         watcher.watch(folder, RecursiveMode::NonRecursive)?;
         Ok(Self {
-            names,
+            name_receiver,
             _watcher: watcher,
         })
     }
@@ -221,12 +225,12 @@ impl ThemeWatch {
     /// Waits for the next change, and returns the names of the themes that were added,
     /// changed or removed.
     pub async fn changed(&mut self) -> BTreeSet<String> {
-        let Some(first) = self.names.next().await else {
+        let Some(first) = self.name_receiver.next().await else {
             return future::pending().await;
         };
         Timer::after(WATCH_DELAY).await;
         let mut names = BTreeSet::from([first]);
-        while let Some(Some(name)) = self.names.next().now_or_never() {
+        while let Some(Some(name)) = self.name_receiver.next().now_or_never() {
             names.insert(name);
         }
         names

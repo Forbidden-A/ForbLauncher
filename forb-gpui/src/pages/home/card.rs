@@ -5,7 +5,7 @@ use std::time::Duration;
 use forb_core::{Day, Instance, PlayState};
 use gpui_kit::{
     base::LogicalStyledExt,
-    component::{IconName, Sizable, button::Button, menu::ContextMenuExt, tooltip::Tooltip},
+    component::{IconName, Sizable, button::Button, menu::ContextMenuExt},
     prelude::FluentBuilder,
     *,
 };
@@ -15,23 +15,24 @@ use crate::{
     pages::instance::menus::instance_menu,
     store::{Page, Place, Store, how_it_failed},
     texts::texts,
-    theme::{RADIUS, at_least, look, text_size},
+    theme::{at_least, look, text_size},
     ui::{self, on_store},
     widgets::{self, Chunk, FrameLook},
 };
 
-pub(super) const CARD: Size<Pixels> = size(px(228.), px(306.));
+/// How big a card is.
+pub(in crate::pages) const CARD: Size<Pixels> = size(px(228.), px(306.));
 /// The name and the facts below the picture.
 const BOTTOM: Pixels = px(78.);
 /// Where the picture is in the card, and how big it is.
-const PICTURE: Bounds<Pixels> = Bounds {
+pub(in crate::pages) const PICTURE: Bounds<Pixels> = Bounds {
     origin: point(px(10.), px(10.)),
     size: size(px(208.), px(204.)),
 };
-/// The flower box is a little wider than the picture.
-const FLOWERS: (f32, f32) = (212., 72.);
+/// How big the flower box is, which is a little wider than the picture.
+pub(in crate::pages) const FLOWERS: (f32, f32) = (212., 72.);
 
-/// `is_last` says that it was played last and has the main button.
+/// An instance as a window, where the one that was played last (`is_last`) has the main button.
 pub(super) fn card(
     index: usize,
     instance: &Instance,
@@ -41,22 +42,77 @@ pub(super) fn card(
 ) -> AnyElement {
     let state = store.play_state(&instance.id);
     let frame = FrameLook::of(instance, state, cx);
-    let picture = store.window(&instance.id, Place::Card).map(|it| {
-        img(it)
+    let picture = store.window(&instance.id, Place::Card).map(|picture| {
+        img(picture)
             .absolute()
             .left(PICTURE.origin.x)
             .top(PICTURE.origin.y)
             .w(PICTURE.size.width)
             .h(PICTURE.size.height)
     });
+    let chunk = if is_last && !frame.is_lit {
+        Chunk::accent(cx)
+    } else {
+        frame.button
+    };
+    let bottom = widgets::row(cx)
+        .absolute()
+        .left_0()
+        .top(px(222.))
+        .w_full()
+        .h(at_least(BOTTOM))
+        .ps(px(20.), cx)
+        .pe(px(16.), cx)
+        .gap(px(3.))
+        .child(card_text(index, instance, &frame, store, cx))
+        .child(play(index, instance, state, Some(chunk), cx));
+    let flowers = div()
+        .absolute()
+        .left(px(8.))
+        .top(px(152.))
+        .child(widgets::flowers(
+            instance,
+            instance.card_flowers(),
+            FLOWERS,
+            cx,
+        ));
+    let glow = frame.is_lit.then(|| widgets::glow(px(12.), cx));
+
+    let menu_id = instance.id.clone();
+    widgets::pressable(div().id(("card", index)), &instance.name, cx)
+        .relative()
+        .flex_none()
+        .w(CARD.width)
+        .h(CARD.height + at_least(BOTTOM) - BOTTOM)
+        .cursor_pointer()
+        .on_click(ui::open(Page::Instance(instance.id.clone())))
+        .children(glow)
+        .child(
+            widgets::stepped(frame.color, widgets::STEP)
+                .size_full()
+                .children(picture)
+                .child(flowers)
+                .child(bottom),
+        )
+        .context_menu(move |menu, window, cx| instance_menu(menu, &menu_id, window, cx))
+        .into_any_element()
+}
+
+/// The name, the version and the facts on a card, or how the last game failed.
+fn card_text(index: usize, instance: &Instance, frame: &FrameLook, store: &Store, cx: &App) -> Div {
     let failed = store.failed(&instance.id);
     let facts = match failed {
         Some(ended) => vec![how_it_failed(ended, texts(cx)).to_owned()],
         // There's no space for minutes next to the button.
-        None => widgets::played(instance, whole_hours(instance.time_played), state, cx),
+        None => widgets::played(
+            instance,
+            whole_hours(instance.time_played),
+            store.play_state(&instance.id),
+            cx,
+        ),
     };
     let last = last_played(instance, cx);
-    let text = div()
+    div()
         .flex_1()
         .min_w_0()
         .child(
@@ -84,67 +140,11 @@ pub(super) fn card(
                         })
                 })
                 .id(("card-facts", index))
-                .when_some(last, |it, last| {
-                    it.tooltip(move |window, cx| Tooltip::new(last.clone()).build(window, cx))
-                }),
-        );
-    let chunk = if is_last && !frame.is_lit {
-        Chunk::accent(cx)
-    } else {
-        frame.button
-    };
-    let bottom = widgets::row(cx)
-        .absolute()
-        .left_0()
-        .top(px(222.))
-        .w_full()
-        .h(at_least(BOTTOM))
-        .ps(px(20.), cx)
-        .pe(px(16.), cx)
-        .gap(px(3.))
-        .child(text)
-        .child(play(index, instance, state, Some(chunk), cx));
-    let flowers = div()
-        .absolute()
-        .left(px(8.))
-        .top(px(152.))
-        .child(widgets::flowers(
-            instance,
-            instance.card_flowers(),
-            FLOWERS,
-            cx,
-        ));
-    let glow = frame.is_lit.then(|| widgets::glow(px(12.), cx));
-
-    let menu_id = instance.id.clone();
-    div()
-        .id(("card", index))
-        .relative()
-        .flex_none()
-        .w(CARD.width)
-        .h(CARD.height + at_least(BOTTOM) - BOTTOM)
-        .cursor_pointer()
-        .tab_index(0)
-        .role(Role::Button)
-        .aria_label(SharedString::from(&instance.name))
-        .border_1()
-        .border_color(transparent_black())
-        .focus_visible(|it| it.border_color(look(cx).green))
-        .rounded(RADIUS)
-        .on_click(ui::open(Page::Instance(instance.id.clone())))
-        .children(glow)
-        .child(
-            widgets::stepped(frame.color, widgets::STEP)
-                .size_full()
-                .children(picture)
-                .child(flowers)
-                .child(bottom),
+                .when_some(last, |it, last| it.tooltip(widgets::tooltip(last))),
         )
-        .context_menu(move |menu, window, cx| instance_menu(menu, &menu_id, window, cx))
-        .into_any_element()
 }
 
-/// The same as `card` in a list.
+/// An instance in the list, which can replace the cards.
 pub(super) fn row(
     index: usize,
     instance: &Instance,
@@ -166,26 +166,17 @@ pub(super) fn row(
                 .text_color(look(cx).coral)
         })
         .id(("row-facts", index))
-        .when_some(last, |it, last| {
-            it.tooltip(move |window, cx| Tooltip::new(last.clone()).build(window, cx))
-        });
+        .when_some(last, |it, last| it.tooltip(widgets::tooltip(last)));
     let menu_id = instance.id.clone();
     let chunk = (is_last && state == PlayState::Ready).then(|| Chunk::accent(cx));
-    let content = widgets::row(cx)
-        .id(("instance-row", index))
+    let content = widgets::row(cx).id(("instance-row", index));
+    let content = widgets::pressable(content, &instance.name, cx)
         .h(px(56.).max(text_size(50.)))
         .mx(px(6.))
         .px(px(10.))
         .gap(px(12.))
-        .rounded(RADIUS)
         .cursor_pointer()
         .hover(|it| it.bg(look(cx).card))
-        .tab_index(0)
-        .role(Role::Button)
-        .aria_label(SharedString::from(&instance.name))
-        .border_1()
-        .border_color(transparent_black())
-        .focus_visible(|it| it.border_color(look(cx).green))
         .on_click(ui::open(Page::Instance(instance.id.clone())))
         .child(widgets::instance_tile(instance, px(38.), cx))
         .child(widgets::two_lines(
@@ -202,7 +193,7 @@ pub(super) fn row(
 /// The day behind a short "Monday" or "22 Nov".
 fn last_played(instance: &Instance, cx: &App) -> Option<SharedString> {
     let day = Day::full_date(instance.last_played?);
-    Some((texts(cx).last_played)(day).into())
+    Some((texts(cx).home.last_played)(day).into())
 }
 
 /// `time` without its minutes, if it's at least an hour.

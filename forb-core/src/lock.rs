@@ -1,3 +1,5 @@
+//! Locks, and telling the window when something changed.
+
 use std::sync::{Mutex, MutexGuard, PoisonError, atomic::Ordering};
 
 use crate::forb::InnerForb;

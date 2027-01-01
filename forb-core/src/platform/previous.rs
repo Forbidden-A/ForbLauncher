@@ -13,9 +13,11 @@ use crate::{
     game::{GameFolder, copy_with_links},
     if_there::IfThere,
     instance::config::with_version,
+    metadata::parse_json,
 };
 
 const PREVIOUS_VERSION: u32 = 1;
+/// The file that says what the version from before was.
 const ABOUT: &str = "previous.json";
 /// What belongs to the player, whichever version the modpack has.
 pub(super) const STAYS: [&str; 8] = [
@@ -61,6 +63,7 @@ struct About {
 }
 
 impl About {
+    /// What `instance` plays right now.
     fn of(instance: &Instance, is: PreviousPack) -> Self {
         let loader = instance.loader.as_ref();
         Self {
@@ -71,11 +74,12 @@ impl About {
         }
     }
 
+    /// Reads what was saved, blocking.
     fn load(folder: &GameFolder) -> ForbResult<Self> {
-        let bytes = fs::read(folder.previous().join(ABOUT))?;
-        Ok(serde_json::from_slice(&bytes)?)
+        parse_json(&folder.previous().join(ABOUT))
     }
 
+    /// The mod loader from before, if there was one.
     fn loader(&self) -> ForbResult<Option<Loader>> {
         let Some((kind, version)) = &self.loader else {
             return Ok(None);
@@ -93,9 +97,9 @@ pub(crate) fn previous_pack(folder: &GameFolder) -> Option<PreviousPack> {
     About::load(folder).ok().map(|it| it.is)
 }
 
-/// The names of everything in `minecraft` that a modpack can have, without links to a
-/// preset.
-fn parts(minecraft: &Path) -> io::Result<Vec<String>> {
+/// The names of everything in `minecraft` that a modpack can have, without links to a preset,
+/// blocking.
+fn pack_parts(minecraft: &Path) -> io::Result<Vec<String>> {
     let mut names = Vec::new();
     for entry in fs::read_dir(minecraft)? {
         let entry = entry?;
@@ -110,7 +114,7 @@ fn parts(minecraft: &Path) -> io::Result<Vec<String>> {
     Ok(names)
 }
 
-/// A new folder next to the previous one.
+/// Makes a new folder next to the previous version, blocking.
 fn staged(folder: &GameFolder) -> ForbResult<tempfile::TempDir> {
     let previous = folder.previous();
     let staged = tempfile::Builder::new()
@@ -120,6 +124,7 @@ fn staged(folder: &GameFolder) -> ForbResult<tempfile::TempDir> {
     Ok(staged)
 }
 
+/// Writes `previous.json` into the folder `to`, blocking.
 fn write_about(about: &About, to: &Path) -> ForbResult<()> {
     Ok(fs::write(
         to.join(ABOUT),
@@ -127,8 +132,8 @@ fn write_about(about: &About, to: &Path) -> ForbResult<()> {
     )?)
 }
 
-/// Makes the folder `staged` the previous version.
-fn finish(folder: &GameFolder, staged: &Path) -> ForbResult<()> {
+/// Makes the folder `staged` the previous version, blocking.
+fn make_previous(folder: &GameFolder, staged: &Path) -> ForbResult<()> {
     fs::remove_dir_all(folder.previous()).if_there()?;
     Ok(fs::rename(staged, folder.previous())?)
 }
@@ -138,12 +143,14 @@ fn finish(folder: &GameFolder, staged: &Path) -> ForbResult<()> {
 struct Moves(Vec<(PathBuf, PathBuf)>);
 
 impl Moves {
+    /// Moves something and remembers it, blocking.
     fn rename(&mut self, from: PathBuf, to: PathBuf) -> io::Result<()> {
         fs::rename(&from, &to)?;
         self.0.push((from, to));
         Ok(())
     }
 
+    /// Moves everything back, the last one first, blocking.
     fn undo(self) {
         for (from, to) in self.0.into_iter().rev() {
             if let Err(error) = fs::rename(&to, &from) {
@@ -158,7 +165,7 @@ impl Moves {
 pub(super) fn keep(folder: &GameFolder, instance: &Instance) -> ForbResult<()> {
     let staged = staged(folder)?;
     let minecraft = folder.minecraft();
-    for name in parts(&minecraft)? {
+    for name in pack_parts(&minecraft)? {
         let (from, to) = (
             minecraft.join(&name),
             staged.path().join("minecraft").join(&name),
@@ -173,7 +180,7 @@ pub(super) fn keep(folder: &GameFolder, instance: &Instance) -> ForbResult<()> {
         fs::copy(folder.content(), staged.path().join("content.json"))?;
     }
     write_about(&About::of(instance, PreviousPack::Older), staged.path())?;
-    finish(folder, &staged.keep())
+    make_previous(folder, &staged.keep())
 }
 
 /// Puts the previous version in the place of the current one, which `now` describes, or
@@ -189,13 +196,14 @@ fn swap(folder: &GameFolder, now: &About) -> ForbResult<()> {
         }
         return Err(error);
     }
-    finish(folder, &staged)
+    make_previous(folder, &staged)
 }
 
+/// Swaps the instance's files with the ones from before, blocking.
 fn exchange(folder: &GameFolder, now: &About, staged: &Path, moves: &mut Moves) -> ForbResult<()> {
     let (minecraft, previous) = (folder.minecraft(), folder.previous());
     write_about(now, staged)?;
-    for name in parts(&minecraft)? {
+    for name in pack_parts(&minecraft)? {
         moves.rename(minecraft.join(&name), staged.join("minecraft").join(&name))?;
     }
     let content = folder.content();
@@ -218,10 +226,18 @@ fn exchange(folder: &GameFolder, now: &About, staged: &Path, moves: &mut Moves) 
     Ok(())
 }
 
-/// Takes back a change of the modpack that failed, blocking.
-pub(super) fn go_back(folder: &GameFolder, instance: &Instance) -> ForbResult<()> {
+/// Goes back to the files from before without keeping the current ones, blocking.
+fn go_back(folder: &GameFolder, instance: &Instance) -> ForbResult<()> {
     swap(folder, &About::of(instance, PreviousPack::Newer))?;
     Ok(fs::remove_dir_all(folder.previous())?)
+}
+
+/// Takes back a change of the modpack that failed, or warns if that fails too, where `before` is
+/// the instance without the change, blocking.
+pub(super) fn take_back(folder: &GameFolder, before: &Instance) {
+    if let Err(error) = go_back(folder, before) {
+        warn!("can't take the change back: {error}");
+    }
 }
 
 impl Forb {

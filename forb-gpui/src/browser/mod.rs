@@ -1,3 +1,5 @@
+//! The browser for projects on Modrinth and CurseForge.
+
 mod details;
 mod search;
 
@@ -16,7 +18,7 @@ use gpui_kit::{
 };
 
 use crate::{
-    collection,
+    dialogs,
     names::Names,
     store::{InstallKey, Store},
     texts::texts,
@@ -25,13 +27,15 @@ use crate::{
 use details::{Details, Versions};
 use search::SEARCH_DELAY;
 
+/// How wide and high an icon is.
 const ICON_SIDE: Pixels = px(44.);
-/// Big enough for a sharp icon on a Retina display.
+/// How many pixels an icon has, enough to be sharp on a Retina display.
 const ICON_SIZE: (u32, u32) = (96, 96);
 
 /// Finds mods and more for an instance, or modpacks that become new ones.
 pub(crate) struct Browser {
     store: Entity<Store>,
+    /// The instance that gets what's installed, or `None` for modpacks.
     instance: Option<InstanceId>,
     platform: Platform,
     kind: ProjectKind,
@@ -46,6 +50,7 @@ pub(crate) struct Browser {
     projects: Vec<Project>,
     /// How many projects to skip to find more.
     next: Option<usize>,
+    /// Why the last search failed.
     problem: Option<ForbError>,
     searching: Option<Task<()>>,
     /// By address.
@@ -58,15 +63,16 @@ pub(crate) struct Browser {
 }
 
 impl Browser {
+    /// A browser for `instance`, or for modpacks without one.
     pub(crate) fn new(
         store: &Entity<Store>,
         instance: Option<InstanceId>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let search = texts(cx).search;
+        let search = texts(cx).common.search;
         let text = cx.new(|cx| InputState::new(window, cx).placeholder(search));
-        text.update(cx, |text, cx| text.focus(window, cx));
+        ui::focus(&text, window, cx);
         let subscriptions = [
             cx.observe(store, |this, store, cx| {
                 this.look_for_key(&store, cx);
@@ -78,7 +84,7 @@ impl Browser {
                     if let Some(id) = &this.instance
                         && collection_id(&value).is_some()
                     {
-                        collection::show(id.clone(), value.to_string(), window, cx);
+                        dialogs::add_collection::show(id.clone(), value.to_string(), window, cx);
                         text.update(cx, |text, cx| text.set_value("", window, cx));
                         this.search(0, Duration::ZERO, cx);
                         return;
@@ -134,7 +140,7 @@ impl Browser {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.text.update(cx, |text, cx| text.focus(window, cx));
+        ui::focus(&self.text, window, cx);
         if self.kind != kind {
             self.kind = kind;
             self.details = None;
@@ -154,19 +160,20 @@ impl Browser {
 
     /// Lets the player type what to search for.
     pub(crate) fn find(&self, window: &mut Window, cx: &mut Context<Self>) {
-        self.text.update(cx, |it, cx| it.focus(window, cx));
+        ui::focus(&self.text, window, cx);
     }
 
-    /// Asks what's already in the instance.
+    /// Reads what's already in the instance, and searches for updates if that was long ago.
     fn look_at_instance(&self, cx: &mut Context<Self>) {
         if let Some(id) = &self.instance {
             self.store.update(cx, |store, cx| {
                 store.reload_installed(id, cx);
-                store.search_updates_sometimes(id, cx);
+                store.search_updates_if_old(id, cx);
             });
         }
     }
 
+    /// Forgets every icon, and stops loading more.
     fn forget_icons(&mut self, cx: &mut App) {
         self.loading_icons.clear();
         for (_, icon) in self.icons.drain() {
@@ -174,7 +181,7 @@ impl Browser {
         }
     }
 
-    /// Shows the versions of `project`, or hides them again.
+    /// Opens the details of `project`, or closes them again.
     fn toggle(&mut self, project: &Project, window: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
         if self.is_open(project) {
@@ -199,10 +206,10 @@ impl Browser {
         });
         let versions = {
             let project = project.clone();
-            cx.background_spawn(async move {
+            async move {
                 let version_id = version_id.as_deref();
                 forb.project_versions(&project, version_id, loader).await
-            })
+            }
         };
         self.details = Some(Details {
             project: project.clone(),
@@ -212,12 +219,7 @@ impl Browser {
             versions: None,
             list,
             chosen: None,
-            _loading: cx.spawn_in(window, async move |this, cx| {
-                let versions = versions.await;
-                let _ = this.update_in(cx, |this, window, cx| {
-                    this.show_versions(versions, window, cx);
-                });
-            }),
+            _loading: ui::run_with_window(window, cx, versions, Self::show_versions),
             _page: Task::ready(()),
             _changelog: Task::ready(()),
             _chosen: chosen,
@@ -225,11 +227,13 @@ impl Browser {
         self.load_page(project, cx);
     }
 
+    /// Whether the details of `project` are open.
     fn is_open(&self, project: &Project) -> bool {
         let details = self.details.as_ref();
         details.is_some_and(|it| it.shows(project))
     }
 
+    /// What the store knows an install of `project` by.
     fn key(&self, project: &Project) -> InstallKey {
         InstallKey {
             instance: self.instance.clone(),
@@ -238,13 +242,14 @@ impl Browser {
         }
     }
 
-    /// The version that the instance has.
+    /// The version of `project` that the instance has, if any.
     fn installed<'a>(&self, project: &Project, store: &'a Store) -> Option<&'a str> {
         // Each world has its own.
         if project.kind == ProjectKind::DataPack {
             return None;
         }
         let found = store
+            .installing
             .installed
             .get(self.instance.as_ref()?)?
             .iter()
@@ -261,6 +266,7 @@ impl Browser {
         found.updates.iter().find(|it| it.installed.is_of(project))
     }
 
+    /// Installs a project, after asking for the world if it's a data pack.
     fn install(
         &self,
         project: Project,
@@ -303,8 +309,9 @@ impl Browser {
                 .project_versions(&wanted, version_id.as_deref(), None)
                 .await?;
             // Not every author on CurseForge says which one a modpack has.
-            versions.retain(|it| {
-                it.loaders.is_empty() || loader.is_none_or(|loader| it.loaders.contains(&loader))
+            versions.retain(|version| {
+                version.loaders.is_empty()
+                    || loader.is_none_or(|loader| version.loaders.contains(&loader))
             });
             let best = ProjectVersion::best(&versions).and_then(|it| versions.into_iter().nth(it));
             let nothing = || ForbError::NothingFits(wanted.name.clone());
@@ -346,6 +353,7 @@ fn choose_world(
 }
 
 impl Render for Browser {
+    /// Draws the search with its results, and the open project next to them if there's space.
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // There's no room for both next to each other.
         let is_narrow = widgets::content_size(window).width < px(980.);

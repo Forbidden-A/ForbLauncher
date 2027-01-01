@@ -57,7 +57,7 @@ pub enum GameSwitch {
 
 impl GameSwitch {
     /// What counts without a choice.
-    fn is_usually_on(self) -> bool {
+    fn is_on_by_default(self) -> bool {
         matches!(
             self,
             Self::Sandbox | Self::Warnings | Self::MemoryWarning | Self::Discord
@@ -67,16 +67,16 @@ impl GameSwitch {
 
 // What a form for these settings needs.
 impl GameSettings {
-    /// `global` counts for what these settings don't say.
+    /// Whether something is on, by these settings, then by `global`, then by default.
     pub fn is_on(&self, switch: GameSwitch, global: Option<&Self>) -> bool {
         let choice = self.choice(switch);
         let inherited = global.and_then(|it| it.choice(switch));
-        choice.or(inherited).unwrap_or(switch.is_usually_on())
+        choice.or(inherited).unwrap_or(switch.is_on_by_default())
     }
 
-    /// Only a choice that changes something is kept.
+    /// Switches something on or off, keeping only a choice that differs from the default.
     pub fn switch(&mut self, switch: GameSwitch, on: bool, global: Option<&Self>) {
-        let usual = Self::default().is_on(switch, global);
+        let is_on_without_choice = Self::default().is_on(switch, global);
         let choice = match switch {
             GameSwitch::Sandbox => &mut self.sandbox.on,
             GameSwitch::Warnings => &mut self.warnings,
@@ -86,9 +86,10 @@ impl GameSettings {
             GameSwitch::KosmicKrisp => &mut self.kosmickrisp,
             GameSwitch::Discord => &mut self.discord,
         };
-        *choice = (on != usual).then_some(on);
+        *choice = (on != is_on_without_choice).then_some(on);
     }
 
+    /// What the player chose, or `None` if they didn't.
     fn choice(&self, switch: GameSwitch) -> Option<bool> {
         match switch {
             GameSwitch::Sandbox => self.sandbox.on,

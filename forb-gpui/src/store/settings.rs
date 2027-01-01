@@ -1,6 +1,6 @@
-//! Settings, saved a moment after the last change.
+//! Settings, used right away and saved a moment after the last change.
 
-use std::{future::Future, io::ErrorKind, path::PathBuf, time::Duration};
+use std::{collections::HashMap, future::Future, io::ErrorKind, path::PathBuf, time::Duration};
 
 use forb_core::{
     Background, Forb, ForbError, ForbResult, GameSettings, InstanceId, OwnTheme, Settings, Theme,
@@ -12,7 +12,7 @@ use tracing::warn;
 use super::Store;
 use crate::{set_menus, texts, theme, ui};
 
-/// The settings of every instance, or of one.
+/// Whose settings are meant, those for every instance or for one.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(super) enum SettingsOf {
     Everything,
@@ -22,10 +22,29 @@ pub(super) enum SettingsOf {
 /// How long to wait for the next key press before saving.
 pub(super) const SAVE_DELAY: Duration = Duration::from_millis(400);
 
+/// What Forb remembers about the player's own themes.
+#[derive(Default)]
+pub(crate) struct OwnThemes {
+    /// Counts changes of the player's own themes.
+    pub(crate) changes: u64,
+    /// The own theme that was shown last, which stays while its file has a mistake.
+    pub(super) last_shown: Option<(String, OwnTheme)>,
+    /// The own theme whose mistake the player was told about, and the mistake.
+    pub(super) mistake: Option<(String, String)>,
+}
+
+/// What's saved a moment after the last change.
+#[derive(Default)]
+pub(crate) struct Unsaved {
+    pub(super) settings: HashMap<SettingsOf, (GameSettings, Task<()>)>,
+    /// The notes that are saved soon, where new ones take the place of those before.
+    pub(super) notes: HashMap<InstanceId, (String, Task<()>)>,
+}
+
 impl Store {
     /// Reads `settings.kdl` again, unless something's about to be saved.
     pub(crate) fn reload_settings(&mut self, cx: &mut Context<Self>) {
-        if !self.saves.is_empty() {
+        if !self.unsaved.settings.is_empty() {
             return;
         }
 
@@ -37,6 +56,7 @@ impl Store {
         .detach();
     }
 
+    /// Takes over settings that were just read, or shows why they can't be.
     pub(super) fn use_settings(&mut self, loaded: ForbResult<Settings>, cx: &mut Context<Self>) {
         match loaded {
             Ok(settings) => self.settings = settings,
@@ -46,8 +66,9 @@ impl Store {
         self.show_menu_bar(cx);
     }
 
+    /// Applies the appearance settings to the window.
     pub(crate) fn show_appearance(&mut self, cx: &mut Context<Self>) {
-        let own = match theme::shown(&self.settings.appearance, cx) {
+        let own_theme = match theme::shown(&self.settings.appearance, cx) {
             Theme::Own(name) => {
                 let name = name.clone();
                 self.own_theme(&name)
@@ -64,7 +85,7 @@ impl Store {
         cx.set_reduce_motion(less_motion.unwrap_or_else(theme::system_wants_less_motion));
         theme::show(
             theme,
-            own.as_ref(),
+            own_theme.as_ref(),
             follows_system,
             appearance.font.as_deref(),
             cx,
@@ -81,7 +102,7 @@ impl Store {
         match self.forb.own_theme(name) {
             Ok(theme) => {
                 self.forget_mistake(name);
-                self.last_own_theme = Some((name.to_owned(), theme.clone()));
+                self.own_themes.last_shown = Some((name.to_owned(), theme.clone()));
                 return Some(theme);
             }
             Err(ForbError::Io(error)) if error.kind() == ErrorKind::NotFound => {
@@ -90,22 +111,22 @@ impl Store {
             }
             Err(error) => self.show_mistake(name, error),
         }
-        let last = self.last_own_theme.as_ref();
-        last.filter(|it| it.0 == name).map(|it| it.1.clone())
+        let last_shown = self.own_themes.last_shown.as_ref();
+        last_shown.filter(|it| it.0 == name).map(|it| it.1.clone())
     }
 
     /// Shows a mistake in a theme's file, once.
     fn show_mistake(&mut self, name: &str, error: ForbError) {
         let mistake = Some((name.to_owned(), error.to_string()));
-        if self.theme_mistake != mistake {
-            self.theme_mistake = mistake;
+        if self.own_themes.mistake != mistake {
+            self.own_themes.mistake = mistake;
             self.show_problem(error);
         }
     }
 
     /// Stops showing the mistake in a theme's file, which is gone.
     fn forget_mistake(&mut self, name: &str) {
-        let Some((_, mistake)) = self.theme_mistake.take_if(|it| it.0 == name) else {
+        let Some((_, mistake)) = self.own_themes.mistake.take_if(|it| it.0 == name) else {
             return;
         };
         if self
@@ -126,7 +147,7 @@ impl Store {
             };
             loop {
                 let names = watch.changed().await;
-                let shown = this.update(cx, |this, cx| {
+                let update_result = this.update(cx, |this, cx| {
                     for name in names {
                         match this.forb.own_theme(&name) {
                             Err(error @ ForbError::InvalidSettings { .. }) => {
@@ -135,11 +156,11 @@ impl Store {
                             _ => this.forget_mistake(&name),
                         }
                     }
-                    this.theme_changes += 1;
+                    this.own_themes.changes += 1;
                     this.show_appearance(cx);
                     cx.notify();
                 });
-                if shown.is_err() {
+                if update_result.is_err() {
                     return;
                 }
             }
@@ -148,15 +169,15 @@ impl Store {
 
     /// Makes the theme in a file one of the player's own, and shows it with its background.
     pub(crate) fn import_theme(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        self.act_and(
+        self.run_command_then(
             cx,
             move |forb| async move { forb.import_theme(&path).await },
             |this, imported, cx| {
-                this.theme_changes += 1;
-                this.change_settings(cx, |it| {
-                    it.appearance.theme = Some(Theme::Own(imported.name));
+                this.own_themes.changes += 1;
+                this.change_settings(cx, |settings| {
+                    settings.appearance.theme = Some(Theme::Own(imported.name));
                     if let Some(picture) = imported.background {
-                        it.appearance.background = Some(Background::Picture(picture));
+                        settings.appearance.background = Some(Background::Picture(picture));
                     }
                 });
                 cx.notify();
@@ -167,26 +188,20 @@ impl Store {
     /// Asks where a theme goes, and writes it there with the background that the player chose.
     pub(crate) fn export_theme(&mut self, name: String, cx: &mut Context<Self>) {
         let folder = downloads_folder().unwrap_or_default();
-        let to = cx.prompt_for_new_path(&folder, Some(&Forb::theme_file_name(&name)));
+        let destination = cx.prompt_for_new_path(&folder, Some(&Forb::theme_file_name(&name)));
         // A screenshot of a game isn't part of the theme.
         let background = match &self.settings.appearance.background {
             Some(Background::Picture(path)) => Some(path.clone()),
             _ => None,
         };
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(to))) = to.await else {
+            let Ok(Ok(Some(destination))) = destination.await else {
                 return;
             };
             let _ = this.update(cx, |this, cx| {
-                let written = to.clone();
-                this.act_and(
-                    cx,
-                    move |forb| async move { forb.export_theme(&name, background, &to).await },
-                    move |_, (), cx| {
-                        ui::say(texts::texts(cx).exported, cx);
-                        cx.reveal_path(&written);
-                    },
-                );
+                this.run_export(cx, destination, |forb, to| async move {
+                    forb.export_theme(&name, background, &to).await
+                });
             });
         })
         .detach();
@@ -211,7 +226,7 @@ impl Store {
         change: impl FnOnce(&mut Vec<PathBuf>),
     ) {
         self.change_settings(cx, |it| change(&mut it.launcher.instance_folders));
-        if let Some(save) = self.take_save(&SettingsOf::Everything) {
+        if let Some(save) = self.take_waiting_save(&SettingsOf::Everything) {
             Self::run_or_show(cx, save, |this, (), cx| {
                 this.draw_windows(cx);
                 // The window can have read the old ones when the file dialog closed.
@@ -221,6 +236,7 @@ impl Store {
         }
     }
 
+    /// Replaces the game settings of one instance, saving them soon.
     pub(crate) fn change_instance_settings(
         &mut self,
         id: &InstanceId,
@@ -230,48 +246,56 @@ impl Store {
         self.save_soon(SettingsOf::Instance(id.clone()), settings, cx);
     }
 
-    fn save_soon(&mut self, of: SettingsOf, game: GameSettings, cx: &mut Context<Self>) {
+    /// Saves the settings after `SAVE_DELAY`, where a newer change starts the wait again.
+    fn save_soon(
+        &mut self,
+        scope: SettingsOf,
+        game_settings: GameSettings,
+        cx: &mut Context<Self>,
+    ) {
         let task = cx.spawn({
-            let of = of.clone();
+            let scope = scope.clone();
             async move |this, cx| {
                 cx.background_executor().timer(SAVE_DELAY).await;
-                let _ = this.update(cx, |this, cx| this.save_now(&of, cx));
+                let _ = this.update(cx, |this, cx| this.save_now(&scope, cx));
             }
         });
-        self.saves.insert(of, (game, task));
+        self.unsaved.settings.insert(scope, (game_settings, task));
         cx.notify();
     }
 
-    fn save_now(&mut self, of: &SettingsOf, cx: &mut Context<Self>) {
-        if let Some(save) = self.take_save(of) {
+    /// Saves the settings that are waiting, if there are any.
+    fn save_now(&mut self, scope: &SettingsOf, cx: &mut Context<Self>) {
+        if let Some(save) = self.take_waiting_save(scope) {
             // The background is one of the settings.
             Self::run_or_show(cx, save, |this, (), cx| this.draw_windows(cx));
         }
     }
 
-    /// The save that's waiting, to be run right away.
-    pub(super) fn take_save(
+    /// Takes the save that's waiting, for the caller to run right away.
+    pub(super) fn take_waiting_save(
         &mut self,
-        of: &SettingsOf,
+        scope: &SettingsOf,
     ) -> Option<impl Future<Output = ForbResult<()>> + Send + use<>> {
-        let (game, waiting) = self.saves.remove(of)?;
+        let (game_settings, waiting_task) = self.unsaved.settings.remove(scope)?;
         // It can be the task that called this.
-        waiting.detach();
+        waiting_task.detach();
 
-        let (forb, of) = (self.forb.clone(), of.clone());
+        let (forb, scope) = (self.forb.clone(), scope.clone());
         let settings = self.settings.clone();
-        Some(async move { save(&forb, &of, &settings, &game).await })
+        Some(async move { save(&forb, &scope, &settings, &game_settings).await })
     }
 }
 
+/// Writes the settings of `scope`.
 pub(super) async fn save(
     forb: &Forb,
-    of: &SettingsOf,
+    scope: &SettingsOf,
     settings: &Settings,
-    game: &GameSettings,
+    game_settings: &GameSettings,
 ) -> ForbResult<()> {
-    match of {
+    match scope {
         SettingsOf::Everything => forb.save_settings(settings).await,
-        SettingsOf::Instance(id) => forb.save_instance_settings(id, game).await,
+        SettingsOf::Instance(id) => forb.save_instance_settings(id, game_settings).await,
     }
 }

@@ -1,17 +1,21 @@
-use sha1::{Digest, Sha1};
-use sha2::{Sha256, Sha512};
+//! Hashes that prove a file is whole.
+
 use std::{
     fmt,
     fs::File,
-    io::{Error, Read},
+    io::{self, Read},
     path::Path,
 };
 
-/// Lowercase hex digest.
+use sha1::{Digest, Sha1};
+use sha2::{Sha256, Sha512};
+
+/// A hash as text, in lowercase hex.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hex(String);
 
 impl Hex {
+    /// The hash in `hex`, whose letters become lowercase, so that equal hashes are equal texts.
     fn new(hex: impl Into<String>) -> Self {
         let mut hex = hex.into();
         hex.make_ascii_lowercase();
@@ -19,7 +23,7 @@ impl Hex {
     }
 }
 
-/// A file's hash.
+/// A file's hash, and how it was calculated.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Hash {
     Sha1(Hex),
@@ -28,23 +32,24 @@ pub enum Hash {
 }
 
 impl Hash {
-    /// SHA-1 from hex in any case.
+    /// A SHA-1 hash from hex in upper or lower case.
     pub(crate) fn sha1(hex: impl Into<String>) -> Self {
         Self::Sha1(Hex::new(hex))
     }
 
-    /// SHA-256 from hex in any case.
+    /// A SHA-256 hash from hex in upper or lower case.
     pub(crate) fn sha256(hex: impl Into<String>) -> Self {
         Self::Sha256(Hex::new(hex))
     }
 
-    /// SHA-512 from hex in any case.
+    /// A SHA-512 hash from hex in upper or lower case.
     pub(crate) fn sha512(hex: impl Into<String>) -> Self {
         Self::Sha512(Hex::new(hex))
     }
 }
 
 impl fmt::Display for Hash {
+    /// Writes the kind and the hash, e.g., "sha1:da39…".
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Sha1(hex) => write!(f, "sha1:{}", hex.0),
@@ -54,7 +59,7 @@ impl fmt::Display for Hash {
     }
 }
 
-/// Running hash of the same kind as the expected one.
+/// A hash that's still being calculated, piece by piece.
 pub(super) enum Hasher {
     Sha1(Sha1),
     Sha256(Sha256),
@@ -62,6 +67,7 @@ pub(super) enum Hasher {
 }
 
 impl Hasher {
+    /// Starts a hash of the same kind as `expected`.
     pub(super) fn new(expected: &Hash) -> Self {
         match expected {
             Hash::Sha1(_) => Self::Sha1(Sha1::new()),
@@ -70,6 +76,7 @@ impl Hasher {
         }
     }
 
+    /// Adds more bytes of the file.
     pub(super) fn update(&mut self, bytes: &[u8]) {
         match self {
             Self::Sha1(hasher) => hasher.update(bytes),
@@ -78,6 +85,7 @@ impl Hasher {
         }
     }
 
+    /// The hash of everything that was added.
     pub(super) fn finish(self) -> Hash {
         match self {
             Self::Sha1(hasher) => Hash::sha1(hex::encode(hasher.finalize())),
@@ -87,25 +95,25 @@ impl Hasher {
     }
 }
 
-/// Hash of a file, same kind as `expected`, blocking.
-pub(crate) fn hash_of(path: &Path, expected: &Hash) -> Result<Hash, Error> {
+/// The hash of the file at `path`, of the same kind as `expected`, blocking.
+pub(crate) fn hash_of(path: &Path, expected: &Hash) -> io::Result<Hash> {
     let mut file = File::open(path)?;
     let mut hasher = Hasher::new(expected);
     let mut buffer = vec![0u8; 64 * 1024];
 
     loop {
-        let bytes = file.read(&mut buffer)?;
-        if bytes == 0 {
+        let length = file.read(&mut buffer)?;
+        if length == 0 {
             break;
         }
-        hasher.update(&buffer[..bytes]);
+        hasher.update(&buffer[..length]);
     }
 
     Ok(hasher.finish())
 }
 
-/// SHA-1 of a file in lowercase hex, blocking.
-pub(crate) fn sha1_of(path: &Path) -> Result<String, Error> {
+/// The SHA-1 of the file at `path` in lowercase hex, blocking.
+pub(crate) fn sha1_of(path: &Path) -> io::Result<String> {
     let (Hash::Sha1(Hex(hex)) | Hash::Sha256(Hex(hex)) | Hash::Sha512(Hex(hex))) =
         hash_of(path, &Hash::sha1(""))?;
     Ok(hex)

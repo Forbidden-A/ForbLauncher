@@ -1,3 +1,5 @@
+//! The files that a game may use, as rules for any system's sandbox.
+
 use std::path::{Path, PathBuf};
 
 use super::limits::real;
@@ -28,16 +30,17 @@ pub(super) struct Rule {
 }
 
 impl Profile {
-    /// Leaves out what isn't there, blocking.
+    /// Lets the game read these paths, leaving out what isn't there, blocking.
     pub(super) fn read(&mut self, path: &Path) {
         self.add(path, false);
     }
 
-    /// Like `read`, but the game can also change it, blocking.
+    /// Lets the game read and change these paths, leaving out what isn't there, blocking.
     pub(super) fn write(&mut self, path: &Path) {
         self.add(path, true);
     }
 
+    /// Adds a rule for where `path` really is, blocking.
     fn add(&mut self, path: &Path, write: bool) {
         // The system only looks at where links end.
         if let Ok(real) = real(path) {
@@ -50,10 +53,12 @@ impl Profile {
         }
     }
 
+    /// How many rules there are.
     pub(super) fn len(&self) -> usize {
         self.rules.len()
     }
 
+    /// The rules in the order that they were added.
     #[cfg(any(target_os = "linux", windows))]
     pub(super) fn rules(&self) -> &[Rule] {
         &self.rules
@@ -100,6 +105,7 @@ impl Profile {
     }
 }
 
+/// The name of a path in the profile's text.
 #[cfg(any(target_os = "macos", all(test, unix)))]
 fn parameter(index: usize) -> String {
     format!("PATH_{index}")

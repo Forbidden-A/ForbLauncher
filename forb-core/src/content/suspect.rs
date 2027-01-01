@@ -24,7 +24,7 @@ pub struct NamedMod {
 }
 
 impl NamedMod {
-    /// Like `Mod::path`.
+    /// The mod's path in the `minecraft` folder while it's switched on.
     pub fn path(&self) -> String {
         format!("mods/{}", self.file)
     }
@@ -33,6 +33,7 @@ impl NamedMod {
 /// Mods that can have caused something, with what's in their files.
 pub(crate) struct Suspects(Vec<Suspect>);
 
+/// A mod that can have caused something.
 struct Suspect {
     known_as: NamedMod,
     info: ModInfo,
@@ -41,7 +42,7 @@ struct Suspect {
 }
 
 impl Suspects {
-    /// Opens every mod in the folder `mods` that's switched on, blocking.
+    /// Opens every mod in the folder `mods` that's switched on, skipping broken ones, blocking.
     pub(crate) fn read(mods: &Path) -> ForbResult<Self> {
         let jars = jars(mods)?.into_par_iter().filter(|it| it.on);
         let suspects = jars.filter_map(|jar| {
@@ -66,6 +67,7 @@ impl Suspects {
         Ok(Self(suspects.collect()))
     }
 
+    /// The first mod that `is_it` is true for.
     fn find(&self, is_it: impl FnMut(&&Suspect) -> bool) -> Option<NamedMod> {
         self.0.iter().find(is_it).map(|it| it.known_as.clone())
     }
@@ -91,15 +93,23 @@ impl Suspects {
         let mut calls = lines.filter_map(|it| it.strip_prefix("at "));
         calls.find_map(|call| {
             let class = class_file(call);
-            self.find(|it| {
-                let has_class = class.as_ref().is_some_and(|class| it.files.contains(class));
-                has_class || it.info.id.as_ref().is_some_and(|id| mentions(call, id))
+            self.find(|suspect| {
+                let has_class = class
+                    .as_ref()
+                    .is_some_and(|class| suspect.files.contains(class));
+                has_class
+                    || suspect
+                        .info
+                        .id
+                        .as_ref()
+                        .is_some_and(|id| mentions(call, id))
             })
         })
     }
 }
 
-/// The mod in the folder `mods` that has a class which names all of `names`, blocking.
+/// The first mod in the folder `mods` that's switched on and has a class that names all of
+/// `names`, blocking.
 pub(crate) fn mod_naming(mods: &Path, names: &[String]) -> ForbResult<Option<NamedMod>> {
     let jars = jars(mods)?.into_par_iter().filter(|it| it.on);
     let found = jars.find_map_first(|jar| {
@@ -118,7 +128,8 @@ pub(crate) fn mod_naming(mods: &Path, names: &[String]) -> ForbResult<Option<Nam
     found.transpose()
 }
 
-/// Also looks into jars inside of the jar, skipping broken ones.
+/// Whether a jar or one inside of it has a class that names all of `names`, skipping broken
+/// ones, blocking.
 fn has_class_naming(jar: impl Read + Seek, names: &[String]) -> bool {
     let Ok(mut archive) = ZipArchive::new(jar) else {
         return false;
@@ -141,7 +152,7 @@ fn has_class_naming(jar: impl Read + Seek, names: &[String]) -> bool {
     })
 }
 
-/// Every text in a class file, which includes what it calls:
+/// Every text in a class file, which includes what it calls, or `None` for something else:
 /// <https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-4.html#jvms-4.4>.
 fn class_texts(class: &[u8]) -> Option<HashSet<&[u8]>> {
     let number = |at: usize| Some(u16::from_be_bytes([*class.get(at)?, *class.get(at + 1)?]));
@@ -171,7 +182,8 @@ fn class_texts(class: &[u8]) -> Option<HashSet<&[u8]>> {
     Some(texts)
 }
 
-/// "net/example/Mod.class" for "knot//net.example.Mod$1.run(Mod.java:7)".
+/// The file of the class in a line of a stack trace, e.g., "net/example/Mod.class" for
+/// "knot//net.example.Mod$1.run(Mod.java:7)".
 fn class_file(call: &str) -> Option<String> {
     let (method, _) = call.split_once('(')?;
     let method = method.rsplit('/').next()?;
